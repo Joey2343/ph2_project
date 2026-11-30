@@ -21,7 +21,18 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'saved']);
 
-const TYPES = ['วาตภัย', 'อุทกภัย', 'อัคคีภัย', 'ภัยแล้ง', 'เหตุฉุกเฉินอื่น ๆ'];
+/*
+ * ประเภทการแจ้งเหตุ — ผู้ใช้สั่ง 30 พ.ย. 2569 (6 ด้านตามนโยบายความปลอดภัย)
+ * ข้อความต้องตรงตามที่ผู้ใช้กำหนดทุกตัวอักษร
+ */
+const BASE_TYPES = [
+  'การคุ้มครองสิทธิเสรีภาพ และศักดิ์ศรีความเป็นมนุษย์ทางการศึกษา',
+  'ความรุนแรง การคุกคาม การล่วงละเมิด การทอดทิ้ง และการแสวงประโยชน์',
+  'สุขภาวะ สุขภาพจิต และพฤติกรรมเสี่ยง',
+  'ภัยดิจิทัล เทคโนโลยี และความมั่นคงปลอดภัยสารสนเทศ',
+  'ภัยจากสังคม สิ่งแวดล้อม และปัจจัยแวดล้อมภายนอก',
+  'ภัยพิบัติอุบัติเหตุเหตุฉุกเฉิน และความไม่ปลอดภัยทางกายภาพ',
+];
 const STATUSES = [
   { value: 'reported', label: 'แจ้งเหตุ' },
   { value: 'in_progress', label: 'กำลังดำเนินการ' },
@@ -32,7 +43,7 @@ const d = computed(() => props.record || {});
 const isEdit = computed(() => !!props.record);
 
 const f = ref({
-  type: d.value.type || 'วาตภัย',
+  type: d.value.type || BASE_TYPES[0],
   title: d.value.title || '',
   location: d.value.location || '',
   district: d.value.district || '',
@@ -41,6 +52,12 @@ const f = ref({
   detail: d.value.detail || '',
   damage: d.value.damage || '',
   status: d.value.status || 'reported',
+});
+
+/** ตัวเลือกประเภท — ถ้าเป็นข้อมูลเก่าที่ไม่ตรงรายการใหม่ ให้แสดงค่าของเดิมไว้ด้วย (ไม่เปลี่ยนประเภทให้เอง) */
+const TYPES = computed(() => {
+  const t = String(f.value.type || '');
+  return t && !BASE_TYPES.includes(t) ? [...BASE_TYPES, t] : BASE_TYPES;
 });
 
 const saving = ref(false);
@@ -76,15 +93,16 @@ async function save() {
   >
     <div class="form-grid">
       <div class="form-group">
+        <label>วันที่เกิดเหตุ<span class="req"> *</span></label>
+        <ThaiDateField id="inc-date" v-model="f.date" />
+      </div>
+
+      <!-- ผู้ใช้สั่ง 30 พ.ย. 2569: ประเภทการแจ้งเหตุ อยู่ต่อจาก "วันที่เกิดเหตุ" -->
+      <div class="form-group">
         <label>ประเภทการแจ้งเหตุ<span class="req"> *</span></label>
         <select id="inc-type" v-model="f.type">
           <option v-for="t in TYPES" :key="t" :value="t">{{ t }}</option>
         </select>
-      </div>
-
-      <div class="form-group">
-        <label>วันที่เกิดเหตุ<span class="req"> *</span></label>
-        <ThaiDateField id="inc-date" v-model="f.date" />
       </div>
 
       <div class="form-group full">

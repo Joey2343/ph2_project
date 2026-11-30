@@ -921,6 +921,23 @@ check(/\.incident-blink \{[\s\S]{0,200}?animation: incident-blink/.test(incident
 check(/api\.get\('\/incidents'/.test(incidentsPageSrc), 'หน้ารายการเรียก GET /incidents');
 check(/id="inc-type"/.test(incidentFormSrc) && /id="inc-title"/.test(incidentFormSrc) &&
       /id="inc-date"/.test(incidentFormSrc), 'ฟอร์มแจ้งเหตุมีประเภท/เรื่อง/วันที่');
+{
+  // ผู้ใช้สั่ง 30 พ.ย. 2569: ประเภทอยู่ต่อจากวันที่ + ตัวเลือก 6 ด้าน (ข้อความตรงตามที่กำหนด)
+  const dateIdx = incidentFormSrc.indexOf('id="inc-date"');
+  const typeIdx = incidentFormSrc.indexOf('id="inc-type"');
+  check(dateIdx > -1 && typeIdx > dateIdx, 'ช่องประเภทการแจ้งเหตุอยู่ต่อจาก "วันที่เกิดเหตุ"',
+    `ตำแหน่ง: date=${dateIdx} type=${typeIdx}`);
+  const TYPES6 = [
+    'การคุ้มครองสิทธิเสรีภาพ และศักดิ์ศรีความเป็นมนุษย์ทางการศึกษา',
+    'ความรุนแรง การคุกคาม การล่วงละเมิด การทอดทิ้ง และการแสวงประโยชน์',
+    'สุขภาวะ สุขภาพจิต และพฤติกรรมเสี่ยง',
+    'ภัยดิจิทัล เทคโนโลยี และความมั่นคงปลอดภัยสารสนเทศ',
+    'ภัยจากสังคม สิ่งแวดล้อม และปัจจัยแวดล้อมภายนอก',
+    'ภัยพิบัติอุบัติเหตุเหตุฉุกเฉิน และความไม่ปลอดภัยทางกายภาพ',
+  ];
+  const missing = TYPES6.filter((t) => !incidentFormSrc.includes(`'${t}'`));
+  check(missing.length === 0, 'ตัวเลือกประเภทครบ 6 ด้านตามที่กำหนด', JSON.stringify(missing));
+}
 check(/api\.put\('\/incident-staff'/.test(incidentStaffSrc) && /'inc-staff-' \+ u\.id/.test(incidentStaffSrc),
   'หน้าต่างกำหนดเจ้าหน้าที่บันทึกผ่าน PUT /incident-staff');
 check(/router\.get\('\/incidents'/.test(opsIncidentSrc) && /router\.post\('\/incidents'/.test(opsIncidentSrc) &&
