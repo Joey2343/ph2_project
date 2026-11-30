@@ -310,6 +310,11 @@ function travelFinalLevel(group) {
   return group === 'school' ? 3 : 2;
 }
 
+/** ขั้น "ผู้บังคับบัญชาขั้นต้น" ของแต่ละสาย — office = 1 · school = 2 */
+function travelSupervisorLevel(group) {
+  return group === 'school' ? 2 : 1;
+}
+
 /**
  * ผู้อนุมัติขั้นสุดท้ายที่ "ผู้บังคับบัญชาขั้นต้น" เลือกเอง (ผู้ใช้สั่ง 26 พ.ย. 2569)
  *   เก็บใน travel_requests.final_approver_id — ไม่ตั้ง = ใช้สายตามปกติ
@@ -331,9 +336,13 @@ async function travelLevelsForRequest(row) {
   const base = await travelChainLevels(row.user_id);
   const group = await userGroupOf(row.user_id);
   let levels = base;
-  // ผู้ตรวจสอบเลือกผู้บังคับบัญชาขั้นต้น (ขั้นที่ 2) เอง — สายสถานศึกษาเท่านั้น
-  if (Number(row.chosen_supervisor_id) && group === 'school' && !levels.includes(2)) {
-    levels = [...levels, 2].sort((a, b) => a - b);
+  /*
+   * ผู้ยื่น/ผู้ตรวจสอบเลือก "ผู้บังคับบัญชาขั้นต้น" เอง
+   *   สาย สพป. = ขั้น 1 · สายสถานศึกษา = ขั้น 2 → ต้องมีขั้นนั้นอยู่ในสายเสมอ
+   */
+  const supLv = travelSupervisorLevel(group);
+  if (Number(row.chosen_supervisor_id) && !levels.includes(supLv)) {
+    levels = [...levels, supLv].sort((a, b) => a - b);
   }
   const override = Number(row.final_approver_id) || 0;
   if (!override) return levels;
@@ -363,11 +372,13 @@ async function canTravelApprover(user, level, travelRequestId) {
   // ผู้อนุมัติทุกขั้น (ทั้งสาย office และ school) ต้องเป็นเจ้าหน้าที่ สพป.แพร่ เขต 2 เท่านั้น
   if (!await isOfficeUser(user.id)) return false;
   /*
-   * ผู้ตรวจสอบเลือกผู้บังคับบัญชาขั้นต้นเอง (ผู้ใช้สั่ง 26 พ.ย. 2569)
-   *   → ขั้นที่ 2 ของสายสถานศึกษาเป็นของคนที่เลือก
+   * ผู้อื่นเลือกผู้บังคับบัญชาขั้นต้นเอง (ผู้ใช้สั่ง 26–30 พ.ย. 2569)
+   *   · สาย สพป.        : ผู้ยื่นเลือกเองตอนยื่นคำขอ (ขั้น 1)
+   *   · สายสถานศึกษา    : ผู้ตรวจสอบเลือกตอนเสนอเรื่อง (ขั้น 2)
+   *   → ขั้นนั้นเป็นของคนที่เลือกเท่านั้น
    */
   const supOverride = Number(row.chosen_supervisor_id) || 0;
-  if (chain.group === 'school' && supOverride && Number(level) === 2) {
+  if (supOverride && Number(level) === travelSupervisorLevel(chain.group)) {
     return supOverride === Number(user.id);
   }
   /*
@@ -634,5 +645,6 @@ module.exports = {
   getMemoApproversPerPerson, getMemoApproverFor, canApproveMemoFor,
   canTravelApprover, isSchoolTravelApprover, sameTravelGroup, userGroupOf, isOfficeUser, getTravelChain, travelChainLevels, travelRequiredLevels, travelLevelLabel,
   travelFinalLevel, travelFinalApproverId, travelLevelsForRequest, travelFinalApproverCandidates, travelSupervisorCandidates,
+  travelSupervisorLevel,
   approveRequest, rejectRequest,
 };

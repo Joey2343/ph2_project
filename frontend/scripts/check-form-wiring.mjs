@@ -825,6 +825,31 @@ check(/const perId = Number\(\(\(perPerson\.value\[next\] \|\| \{\}\)\[String\(m
 check(/Number\(m\.next_approver_id\) === Number\(Auth\.user\?\.id\)/.test(memosPageSrc),
   'MemosPage: ผู้ที่ถูก "เรียนเสนอ" เจาะจงเห็นปุ่มอนุมัติ');
 
+/* ── ㉙ ผู้ยื่นคำขอไปราชการ (สพป.) เลือกผู้บังคับบัญชาขั้นต้นเอง (ผู้ใช้สั่ง 30 พ.ย. 2569) ── */
+console.log('\n㉙ ฟอร์มไปราชการ (สพป.): เลือกผู้บังคับบัญชาขั้นต้น');
+
+const travelFormSrc2 = readFileSync(join(ROOT, 'src', 'components', 'ui', 'TravelForm.vue'), 'utf8')
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .replace(/<!--[\s\S]*?-->/g, '');
+check(/id="tf-supervisor"/.test(travelFormSrc2), 'ฟอร์มมีช่องเลือกผู้บังคับบัญชาขั้นต้น (#tf-supervisor)');
+check(/api\.get\('\/travel\/supervisor-candidates'\)/.test(travelFormSrc2),
+  'ดึงรายชื่อจาก GET /travel/supervisor-candidates (คอลัมน์ผู้บังคับบัญชาขั้นต้น)');
+check(/v-if="!isSchoolScope"/.test(travelFormSrc2), 'แสดงเฉพาะฟอร์มของเจ้าหน้าที่ สพป.');
+check(/chosen_supervisor_id: isSchoolScope\.value \? '' : \(Number\(v\.chosen_supervisor_id\) \|\| 0\)/.test(travelFormSrc2),
+  'ส่ง chosen_supervisor_id ไปกับคำขอ');
+{
+  const docIdx = travelFormSrc2.indexOf('เอกสารต้นเรื่อง');
+  const supIdx = travelFormSrc2.indexOf('id="tf-supervisor"');
+  check(docIdx > -1 && supIdx > docIdx, 'ช่องนี้อยู่ต่อจากส่วน "เอกสารต้นเรื่อง"',
+    `ตำแหน่ง: doc=${docIdx} sup=${supIdx}`);
+}
+check(/Number\(r\.chosen_supervisor_id\) && next === 1/.test(travelPageSrc),
+  'TravelPage: ปุ่มอนุมัติขั้นที่ 1 เป็นของคนที่ผู้ยื่นเลือก');
+check(/chosen_supervisor_id/.test(tripsBackend) && /INSERT INTO travel_requests[\s\S]{0,200}?chosen_supervisor_id/.test(tripsBackend),
+  'เซิร์ฟเวอร์: บันทึก chosen_supervisor_id ตอนยื่นคำขอ');
+check(/travelSupervisorLevel/.test(approvalsSrc),
+  'approvals: ขั้นผู้บังคับบัญชาขั้นต้นใช้คนที่เลือก (สพป. ขั้น 1 · สถานศึกษา ขั้น 2)');
+
 /* ── ㉒ ผู้อนุมัติขั้นต้น (สายสถานศึกษา) เลือกผู้อนุมัติ (ผู้ใช้สั่ง 26 พ.ย. 2569) ──
  *
  * ขั้นที่ 2 (อนุมัติขั้นต้น) → เลือกผู้อนุมัติ (ขั้นที่ 3) จากคอลัมน์ "ผู้อนุมัติ"

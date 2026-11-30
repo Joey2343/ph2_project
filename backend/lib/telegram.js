@@ -1146,8 +1146,11 @@ async function notifyTravelSubmitted(id) {
     let mapping = {};
     try { mapping = JSON.parse(settingRow ? settingRow.value : '{}'); } catch (e) { /* ignore */ }
     const entry = mapping[String(b.user_id)];
-    if (!entry) return;
-    const supervisorId = isSchool ? Number(entry.reviewer) : Number(entry.supervisor);
+    /*
+     * ผู้ยื่น (สาย สพป.) เลือกผู้บังคับบัญชาขั้นต้นเอง → แจ้งคนที่เลือก (ผู้ใช้สั่ง 30 พ.ย. 2569)
+     */
+    let supervisorId = isSchool ? Number(entry && entry.reviewer) : Number(entry && entry.supervisor);
+    if (!isSchool && Number(b.chosen_supervisor_id)) supervisorId = Number(b.chosen_supervisor_id);
     if (!supervisorId) return;
     const u = await db.prepare('SELECT telegram_token, telegram_chat_id FROM users WHERE id = ?').get(supervisorId);
     if (u && u.telegram_token && u.telegram_chat_id) {

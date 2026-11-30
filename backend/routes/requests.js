@@ -767,7 +767,7 @@ router.get('/travel/final-approvers', auth.requireApprover, async (req, res) => 
  * สำหรับหน้าต่างของผู้ตรวจสอบ (สายสถานศึกษา · ขั้นที่ 1) — ผู้ใช้สั่ง 26 พ.ย. 2569
  * ดึงจากคอลัมน์ "ผู้บังคับบัญชาขั้นต้น" ในหน้า ⊛ กำหนดผู้อนุมัติไปราชการ
  */
-router.get('/travel/supervisor-candidates', auth.requireApprover, async (req, res) => {
+router.get('/travel/supervisor-candidates', auth.requireAuth, async (req, res) => {
   const supervisors = await approvals.travelSupervisorCandidates();
   res.json({ supervisors });
 });
@@ -796,14 +796,33 @@ router.post('/travel', auth.requireAuth, uploadTravelDyn.single('attachment'), u
   }
   const attachment = req.file ? getSchoolPrefix(req) + 'travel/' + req.file.filename : null;
   if (attachment) form_data.attachment = attachment;
+  /*
+   * ผู้ยื่นเลือก "ผู้บังคับบัญชาขั้นต้น" เองได้ (เฉพาะสาย สพป. · ผู้ใช้สั่ง 30 พ.ย. 2569)
+   *   ต้องเป็นคนที่ถูกกำหนดไว้ในคอลัมน์ผู้บังคับบัญชาขั้นต้น (หน้า ⊛ กำหนดผู้อนุมัติไปราชการ)
+   */
+  let chosenSupervisorId = null;
+  if (b.chosen_supervisor_id) {
+    const wantId = Number(b.chosen_supervisor_id) || 0;
+    if (wantId) {
+      const group = await approvals.userGroupOf(req.user.id);
+      if (group === 'school') {
+        return res.status(400).json({ error: 'การเลือกผู้บังคับบัญชาขั้นต้นใช้กับเจ้าหน้าที่ สพป.แพร่ เขต 2 เท่านั้น' });
+      }
+      const supervisors = await approvals.travelSupervisorCandidates();
+      if (!supervisors.some((s) => Number(s.id) === wantId)) {
+        return res.status(400).json({ error: 'ผู้บังคับบัญชาขั้นต้นที่เลือกไม่ได้อยู่ในรายชื่อที่กำหนดไว้' });
+      }
+      chosenSupervisorId = wantId;
+    }
+  }
   const info = await db.prepare(`INSERT INTO travel_requests
-    (travel_no, user_id, title, destination, date_from, date_to, days, vehicle_id, budget, detail, form_data)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
+    (travel_no, user_id, title, destination, date_from, date_to, days, vehicle_id, budget, detail, form_data, chosen_supervisor_id)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`)
     // ⚠️ nextDocNo เป็น async — ไม่ await จะส่ง Promise ไปแทนเลขที่ → HTTP 500
     .run(await nextDocNo('travel_requests', 'travel_no'), req.user.id,
     String(b.travel_subject || b.title || '').trim(), String(b.destination).trim(), dateFrom, dateTo, days,
     b.vehicle_id ? Number(b.vehicle_id) : null, Number(b.budget) || 0, (b.detail || '').trim(),
-    JSON.stringify(form_data));
+    JSON.stringify(form_data), chosenSupervisorId);
   // แจ้งเตือนผู้บังคับบัญชาขั้นต้นผ่าน Telegram
   await telegram.notifyTravelSubmitted(info.lastInsertRowid);
   res.json({ ok: true, id: info.lastInsertRowid, message: 'ส่งคำขออนุญาตไปราชการเรียบร้อย รอผู้ดูแลระบบอนุมัติ' });
@@ -877,8 +896,32 @@ router.put('/travel/:id', auth.requireAuth, uploadTravelDyn.single('attachment')
     dateTo = pickedDates[pickedDates.length - 1];
     days = pickedDates.length;
   }
+  /*
+   * ผู้บังคับบัญชาขั้นต้นที่เลือกเอง (ฝั่ง สพป.) — บันทึกได้ตราบที่ยังไม่มีใครอนุมัติ
+   *   `b.chosen_supervisor_id` ไม่ส่งมา = คงค่าเดิมไว้ (ผู้ใช้สั่ง 30 พ.ย. 2569)
+   */
+  let chosenSupervisorId = Number(row.chosen_supervisor_id) || null;
+  if (b.chosen_supervisor_id !== undefined) {
+    const wantId = Number(b.chosen_supervisor_id) || 0;
+    if (Number(row.approval_level) > 0) {
+      return res.status(403).json({ error: 'อนุมัติขั้นต้นแล้ว แก้ไขผู้บังคับบัญชาขั้นต้นไม่ได้' });
+    }
+    if (wantId) {
+      const group = await approvals.userGroupOf(row.user_id);
+      if (group === 'school') {
+        return res.status(400).json({ error: 'การเลือกผู้บังคับบัญชาขั้นต้นใช้กับเจ้าหน้าที่ สพป.แพร่ เขต 2 เท่านั้น' });
+      }
+      const supervisors = await approvals.travelSupervisorCandidates();
+      if (!supervisors.some((s) => Number(s.id) === wantId)) {
+        return res.status(400).json({ error: 'ผู้บังคับบัญชาขั้นต้นที่เลือกไม่ได้อยู่ในรายชื่อที่กำหนดไว้' });
+      }
+      chosenSupervisorId = wantId;
+    } else {
+      chosenSupervisorId = null;
+    }
+  }
   await db.prepare(`UPDATE travel_requests
-    SET title = ?, destination = ?, date_from = ?, date_to = ?, days = ?, budget = ?, detail = ?, form_data = ?
+    SET title = ?, destination = ?, date_from = ?, date_to = ?, days = ?, budget = ?, detail = ?, form_data = ?, chosen_supervisor_id = ?
     WHERE id = ?`).run(
     String(b.travel_subject || b.title || '').trim(),
     String(b.destination).trim(),
@@ -886,6 +929,7 @@ router.put('/travel/:id', auth.requireAuth, uploadTravelDyn.single('attachment')
     Number(b.budget) || 0,
     String(b.detail || '').trim(),
     JSON.stringify(form_data),
+    chosenSupervisorId,
     id,
   );
 

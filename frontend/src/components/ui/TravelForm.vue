@@ -82,7 +82,12 @@ const f = ref({
   date_from: todayISO,
   date_to: todayISO,
   days: 1,
+  /** ผู้บังคับบัญชาขั้นต้นที่เลือกเอง (เฉพาะฝั่ง สพป.) — ผู้ใช้สั่ง 30 พ.ย. 2569 */
+  chosen_supervisor_id: '',
 });
+
+/** รายชื่อผู้บังคับบัญชาขั้นต้น (จากหน้า ⊛ กำหนดผู้อนุมัติไปราชการ คอลัมน์ผู้บังคับบัญชาขั้นต้น) */
+const supervisorOptions = ref([]);
 
 const attachment = ref(null);
 const attachmentName = ref('');
@@ -100,6 +105,18 @@ onMounted(async () => {
     staff.value = (res.users || []).filter((u) => u.user_group !== 'school');
   } catch {
     /* โหลดรายชื่อไม่ได้ → ยังใช้ฟอร์มได้ (ช่องเลือกจะว่าง) */
+  }
+  /*
+   * ผู้บังคับบัญชาขั้นต้น (เฉพาะสาย สพป.) — ผู้ใช้สั่ง 30 พ.ย. 2569
+   *   ตัวเลือกมาจากหน้า ⊛ กำหนดผู้อนุมัติไปราชการ (คอลัมน์ผู้บังคับบัญชาขั้นต้น)
+   */
+  if (!isSchoolScope.value) {
+    try {
+      const d = await api.get('/travel/supervisor-candidates');
+      supervisorOptions.value = d.supervisors || [];
+    } catch {
+      supervisorOptions.value = [];
+    }
   }
   // โหมดแก้ไข: เติมค่าจาก record เดิม (ต้องรอ staff โหลดก่อน เพื่อจับคู่ชื่อ→id ได้)
   if (props.record) fillFromRecord(props.record);
@@ -145,6 +162,7 @@ function fillFromRecord(rec) {
     date_from: String(rec.date_from || '').slice(0, 10) || todayISO,
     date_to: String(rec.date_to || rec.date_from || '').slice(0, 10) || todayISO,
     days: Number(rec.days) || 1,
+    chosen_supervisor_id: rec.chosen_supervisor_id ? String(rec.chosen_supervisor_id) : '',
   };
 
   companionNames.value = names.slice(0, Math.min(50, Math.max(names.length, f.value.companions)));
@@ -262,6 +280,7 @@ function reset() {
     date_from: '',
     date_to: '',
     days: 1,
+    chosen_supervisor_id: '',
   };
   attachment.value = null;
   attachmentName.value = '';
@@ -460,6 +479,8 @@ function submit() {
     detail: '',
     form_data,
     attachment: attachment.value,
+    // ผู้บังคับบัญชาขั้นต้นที่เลือกเอง (เฉพาะฝั่ง สพป.) — ผู้ใช้สั่ง 30 พ.ย. 2569
+    chosen_supervisor_id: isSchoolScope.value ? '' : (Number(v.chosen_supervisor_id) || 0),
   });
 }
 
@@ -750,6 +771,32 @@ const checkboxStyle = { width: '16px', height: '16px', flexShrink: '0', vertical
         <input id="tf-attachment" type="file" style="font-size: 13px" @change="onFile" />
         <span v-if="attachmentName" class="hint"> เลือกแล้ว: {{ attachmentName }}</span>
       </div>
+
+      <!-- ---------- ผู้บังคับบัญชาขั้นต้น (เฉพาะฝั่ง สพป.) — ผู้ใช้สั่ง 30 พ.ย. 2569 ---------- -->
+      <template v-if="!isSchoolScope">
+        <div style="font-weight: bold; text-decoration: underline; margin-top: 10px; margin-bottom: 5px">
+          เลือกผู้บังคับบัญชาขั้นต้น
+        </div>
+        <div style="padding-left: 20px; margin-bottom: 10px">
+          <select
+            id="tf-supervisor"
+            v-model="f.chosen_supervisor_id"
+            style="width: 460px; max-width: 100%; font-size: 14px"
+          >
+            <option value="">— ไม่ระบุ (ใช้ผู้บังคับบัญชาตามที่กำหนดไว้) —</option>
+            <option v-for="s in supervisorOptions" :key="s.id" :value="String(s.id)">
+              {{ s.name }}{{ s.position ? ' · ' + s.position : '' }}
+            </option>
+          </select>
+          <div v-if="!supervisorOptions.length" class="hint" style="margin-top: 6px; color: #b45309">
+            ยังไม่มีรายชื่อผู้บังคับบัญชาขั้นต้น — กำหนดได้ที่ปุ่ม "⊛ กำหนดผู้อนุมัติไปราชการ"
+            (คอลัมน์ผู้บังคับบัญชาขั้นต้น)
+          </div>
+          <div v-else class="hint" style="margin-top: 6px">
+            คนที่เลือกจะลงนามในช่อง "ผู้บังคับบัญชาขั้นต้น" ของคำขอนี้
+          </div>
+        </div>
+      </template>
     </div>
 
     <template #footer>
