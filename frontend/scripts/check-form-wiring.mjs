@@ -869,6 +869,16 @@ check(/watch\(roomFilter, \(\) => \{[\s\S]{0,120}?page\.value = pageCount\.value
 check(/if \(roomFilter\.value\) rows = rows\.filter\(\(r\) => Number\(r\.room_id\) === Number\(roomFilter\.value\)\)/.test(roomsPageSrc),
   'ไฟล์ Excel เคารพตัวกรองห้องประชุม');
 
+/* ── ㉛ จองห้องประชุม: แจ้ง "วันที่" ของรายการที่ชนเวลา + สรุปช่วงวันที่จอง (ผู้ใช้สั่ง 30 พ.ย. 2569) ── */
+console.log('\n㉛ จองห้องประชุม: แสดงวันที่ของรายการที่ชน');
+
+check(/function conflictDayText\(c\)/.test(roomsPageSrc) && /'วันที่ ' \+ dateRangeText\(c\)/.test(roomsPageSrc),
+  'กล่องแจ้งเตือนชนเวลาแสดงวันที่ของรายการนั้นด้วย');
+check(/\{\{ conflictDayText\(c\) \}\}/.test(roomsPageSrc), 'ตารางแจ้งเตือนเรียก conflictDayText()');
+check(/id="rb-range-summary"/.test(roomsPageSrc), 'มีบรรทัดสรุปช่วงที่จอง (#rb-range-summary)');
+check(/const bookingRangeDays = computed/.test(roomsPageSrc) && /const bookingRangeText = computed/.test(roomsPageSrc),
+  'สรุปช่วงวันที่จองคำนวณจากวันที่ใช้–ถึงวันที่');
+
 /* ── ㉒ ผู้อนุมัติขั้นต้น (สายสถานศึกษา) เลือกผู้อนุมัติ (ผู้ใช้สั่ง 26 พ.ย. 2569) ──
  *
  * ขั้นที่ 2 (อนุมัติขั้นต้น) → เลือกผู้อนุมัติ (ขั้นที่ 3) จากคอลัมน์ "ผู้อนุมัติ"

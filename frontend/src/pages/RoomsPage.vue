@@ -157,6 +157,24 @@ const bk = ref({ room_id: '', date: '', date_to: '', start_time: '', end_time: '
 const conflict = ref([]);
 const conflictBusy = ref(false);
 
+/* ---------- สรุปช่วงวันที่จอง (แสดงใต้ช่องวันที่) ---------- */
+const bookingRangeDays = computed(() => {
+  const a = String(bk.value.date || '').slice(0, 10);
+  const b = String(bk.value.date_to || bk.value.date || '').slice(0, 10);
+  if (!a || !b) return 0;
+  const d1 = new Date(a + 'T00:00:00');
+  const d2 = new Date(b + 'T00:00:00');
+  if (isNaN(d1) || isNaN(d2)) return 0;
+  return Math.max(1, Math.round((d2 - d1) / 86400000) + 1);
+});
+const bookingRangeText = computed(() => {
+  const a = String(bk.value.date || '').slice(0, 10);
+  if (!a) return '';
+  const b = String(bk.value.date_to || '').slice(0, 10);
+  if (!b || b === a) return UI.date(a);
+  return UI.date(a) + ' – ' + UI.date(b);
+});
+
 const availableRooms = computed(() => rooms.value.filter((r) => r.status === 'available'));
 
 /** ห้องที่เลือกในฟอร์มจอง — ใช้แสดงอุปกรณ์และสถานะใต้ช่องเลือกห้อง */
@@ -236,6 +254,15 @@ function dateRangeText(r) {
   const to = r.date_to ? String(r.date_to).slice(0, 10) : '';
   if (!to || to === String(r.date || '').slice(0, 10)) return from;
   return from + ' – ' + UI.date(to);
+}
+
+/**
+ * ข้อความ "วันที่" ของรายการที่ชนเวลา — ใช้ในกล่องแจ้งเตือนตอนจอง
+ *   ผู้ใช้สั่ง 30 พ.ย. 2569: ต้องเห็นว่าชนกับ "วันไหน" ไม่ใช่แค่เวลา
+ *   (เจอจริง: ผู้ใช้คิดว่ากำลังจอง 4 ธ.ค. แต่รายการที่ชนเป็น 30 พ.ย.)
+ */
+function conflictDayText(c) {
+  return 'วันที่ ' + dateRangeText(c);
 }
 
 /* ---------- อนุมัติ ---------- */
@@ -684,6 +711,11 @@ function openExportDialog() {
         <label>ถึงวันที่</label>
         <input id="rb-date-to" v-model="bk.date_to" type="date" :min="bk.date || UI.today()" />
       </div>
+      <!-- สรุปช่วงวันที่ที่จะจอง (กันเข้าใจผิดว่าจองวันเดียว ในขณะที่ช่วงครอบวันอื่นด้วย)
+           ผู้ใช้สั่ง 30 พ.ย. 2569 -->
+      <div v-if="bookingRangeText" id="rb-range-summary" class="hint full" style="margin-top: -4px">
+        ช่วงที่จอง: {{ bookingRangeText }}{{ bookingRangeDays > 1 ? ' (' + bookingRangeDays + ' วัน)' : '' }}
+      </div>
       <div class="form-group">
         <label>เวลาเริ่ม</label>
         <input id="rb-start" v-model="bk.start_time" type="time" />
@@ -706,7 +738,10 @@ function openExportDialog() {
         <div style="background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; border-radius: 10px; padding: 12px 14px">
           <div style="font-weight: 700; margin-bottom: 6px">⚠️ ช่วงเวลานี้มีผู้จองไว้ก่อนแล้ว — ไม่สามารถจองได้</div>
           <div v-for="(c, i) in conflict" :key="i" style="margin-top: 4px">
-            • {{ UI.personName(c) }} — {{ c.topic }} ({{ UI.time(c.start_time) }} - {{ UI.time(c.end_time) }})
+            <!-- แสดง "วันที่" ของรายการที่ชนด้วย — กันเข้าใจผิดว่าเป็นวันเดียวกับที่กำลังจอง
+                 (เจอจริง 30 พ.ย. 2569: ผู้ใช้คิดว่าจอง 4 ธ.ค. แต่ช่องวันที่ใช้ยังเป็นวันอื่น) -->
+            • <b>{{ conflictDayText(c) }}</b> · {{ UI.personName(c) }} — {{ c.topic }}
+            ({{ UI.time(c.start_time) }} - {{ UI.time(c.end_time) }})
           </div>
         </div>
       </div>
