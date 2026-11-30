@@ -850,6 +850,25 @@ check(/chosen_supervisor_id/.test(tripsBackend) && /INSERT INTO travel_requests[
 check(/travelSupervisorLevel/.test(approvalsSrc),
   'approvals: ขั้นผู้บังคับบัญชาขั้นต้นใช้คนที่เลือก (สพป. ขั้น 1 · สถานศึกษา ขั้น 2)');
 
+/* ── ㉚ จองห้องประชุม: ตัวกรองห้องประชุม (ผู้ใช้สั่ง 30 พ.ย. 2569) ───────── */
+console.log('\n㉚ จองห้องประชุม: ตัวกรองห้องประชุม');
+
+const roomsPageSrc = readFileSync(join(ROOT, 'src', 'pages', 'RoomsPage.vue'), 'utf8')
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .replace(/<!--[\s\S]*?-->/g, '');
+check(/id="rb-room-filter"/.test(roomsPageSrc), 'มี dropdown กรองห้องประชุม (#rb-room-filter)');
+check(/const roomFilter = ref\(''\)/.test(roomsPageSrc), 'มีสถานะตัวกรองห้องประชุม');
+check(/const filteredBookings = computed\(\(\) =>/.test(roomsPageSrc), 'กรองรายการตามห้องที่เลือก');
+check(/<option value="">ทุกห้องประชุม<\/option>/.test(roomsPageSrc), 'มีตัวเลือก "ทุกห้องประชุม"');
+check(/:total="filteredBookings\.length"/.test(roomsPageSrc) &&
+      /filteredBookings\.value\.slice\(start/.test(roomsPageSrc),
+  'การแบ่งหน้า/ตารางใช้รายการที่กรองแล้ว');
+check(/:bookings="filteredBookings"/.test(roomsPageSrc), 'มุมมองปฏิทินใช้รายการที่กรองแล้ว');
+check(/watch\(roomFilter, \(\) => \{[\s\S]{0,120}?page\.value = pageCount\.value/.test(roomsPageSrc),
+  'เปลี่ยนห้องที่กรองแล้วไปหน้าสุดท้าย');
+check(/if \(roomFilter\.value\) rows = rows\.filter\(\(r\) => Number\(r\.room_id\) === Number\(roomFilter\.value\)\)/.test(roomsPageSrc),
+  'ไฟล์ Excel เคารพตัวกรองห้องประชุม');
+
 /* ── ㉒ ผู้อนุมัติขั้นต้น (สายสถานศึกษา) เลือกผู้อนุมัติ (ผู้ใช้สั่ง 26 พ.ย. 2569) ──
  *
  * ขั้นที่ 2 (อนุมัติขั้นต้น) → เลือกผู้อนุมัติ (ขั้นที่ 3) จากคอลัมน์ "ผู้อนุมัติ"

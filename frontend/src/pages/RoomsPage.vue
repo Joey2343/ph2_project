@@ -80,6 +80,14 @@ const bookingsLoading = ref(true);
 const bookingsError = ref('');
 const bookings = ref([]);
 
+/* ---------- ตัวกรองห้องประชุม (ผู้ใช้สั่ง 30 พ.ย. 2569) ---------- */
+const roomFilter = ref('');
+const filteredBookings = computed(() =>
+  roomFilter.value
+    ? bookings.value.filter((b) => Number(b.room_id) === Number(roomFilter.value))
+    : bookings.value,
+);
+
 /*
  * แบ่งหน้า: หน้าละ 25 รายการ
  *   backend ส่งมาเรียงใหม่ → เก่า (ORDER BY created_at DESC, id DESC) → หน้า 1 = ล่าสุด
@@ -87,12 +95,12 @@ const bookings = ref([]);
  */
 const PER_PAGE = 25;
 const page = ref(1);
-const pageCount = computed(() => Math.max(1, Math.ceil(bookings.value.length / PER_PAGE)));
+const pageCount = computed(() => Math.max(1, Math.ceil(filteredBookings.value.length / PER_PAGE)));
 const curPage = computed(() => Math.min(page.value, pageCount.value));
 const pagedBookings = computed(() => {
   const start = (curPage.value - 1) * PER_PAGE;
   // แสดงจากล่างขึ้นบน: เลขรายการมาก (ใหม่กว่า) อยู่บนสุดของหน้านั้น
-  return bookings.value.slice(start, start + PER_PAGE).reverse();
+  return filteredBookings.value.slice(start, start + PER_PAGE).reverse();
 });
 
 /** โหลดแล้วไปหน้าสุดท้าย (รายการล่าสุด) — ใช้ตอนเปิดหน้า/เปลี่ยนปี/แท็บ */
@@ -120,6 +128,11 @@ async function loadBookings() {
 watch([tab, yearFilter], async (v) => {
   // เปลี่ยนปี/แท็บ → ไปหน้าสุดท้าย (รายการล่าสุด)
   if (v[0] === 'bookings') await loadLatestBookings();
+});
+
+// เปลี่ยนห้องประชุมที่กรอง → ไปหน้าสุดท้ายของผลลัพธ์ (ไม่ต้องโหลดใหม่จากเซิร์ฟเวอร์)
+watch(roomFilter, () => {
+  page.value = pageCount.value;
 });
 
 function shiftMonth(delta) {
@@ -398,7 +411,9 @@ function openExportDialog() {
     getRows: async (yBE, m, wkStart, wkEnd) => {
       const url = '/room-bookings' + (yBE ? '?year=' + yBE : '');
       const data = await api.get(url);
-      const rows = ExportFilterDialog.filterRows(data.bookings || [], 'date', yBE, m, wkStart, wkEnd);
+      let rows = ExportFilterDialog.filterRows(data.bookings || [], 'date', yBE, m, wkStart, wkEnd);
+      // เคารพตัวกรองห้องประชุมที่เลือกอยู่ (ผู้ใช้สั่ง 30 พ.ย. 2569)
+      if (roomFilter.value) rows = rows.filter((r) => Number(r.room_id) === Number(roomFilter.value));
       const headers = ['วันที่', 'ห้องประชุม', 'รองรับ (คน)', 'ผู้จอง', 'เวลา', 'หัวข้อการประชุม', 'ผู้เข้าร่วม', 'สถานะ'];
       const out = rows.map((r) => [
         r.date ? dateRangeText(r) : '',
@@ -483,6 +498,11 @@ function openExportDialog() {
         <option :value="String(curYear - 1)">{{ curYear - 1 }}</option>
         <option value="">ทุกปี</option>
       </select>
+      <!-- ตัวกรองห้องประชุม (ผู้ใช้สั่ง 30 พ.ย. 2569) -->
+      <select id="rb-room-filter" v-model="roomFilter" style="width: fit-content" title="กรองตามห้องประชุม">
+        <option value="">ทุกห้องประชุม</option>
+        <option v-for="r in rooms" :key="r.id" :value="String(r.id)">{{ r.name }}</option>
+      </select>
       <button id="rb-view-toggle" class="btn btn-outline" @click="toggleCalView">
         {{ calView ? '▭ มุมมองตาราง' : '🗓️ มุมมองปฏิทิน' }}
       </button>
@@ -503,15 +523,18 @@ function openExportDialog() {
       <!-- มุมมองปฏิทิน -->
       <template v-else-if="calView">
         <div class="card-title">🗓️ มุมมองปฏิทิน</div>
-        <BookingCalendar :bookings="bookings" :month="calMonth" @pick="openDetail" @shift="shiftMonth" />
+        <BookingCalendar :bookings="filteredBookings" :month="calMonth" @pick="openDetail" @shift="shiftMonth" />
       </template>
 
       <!-- มุมมองตาราง -->
       <template v-else>
         <div class="card-title">▭ รายการจองทั้งหมด</div>
         <!-- เลขหน้า (ด้านบนขวา · หน้าละ 25 รายการ · หน้า 1 = รายการแรก · หน้าสุดท้าย = ล่าสุด) -->
-        <Pagination :total="bookings.length" :per-page="PER_PAGE" :page="curPage" @update:page="page = $event" />
-        <div v-if="bookings.length === 0" class="empty-state"><span class="em">⌂</span>ยังไม่มีรายการจอง</div>
+        <Pagination :total="filteredBookings.length" :per-page="PER_PAGE" :page="curPage" @update:page="page = $event" />
+        <div v-if="filteredBookings.length === 0" class="empty-state">
+          <span class="em">⌂</span>
+          {{ roomFilter ? 'ไม่มีรายการจองของห้องประชุมที่เลือก' : 'ยังไม่มีรายการจอง' }}
+        </div>
         <div v-else class="table-wrap">
           <table class="tbl">
             <thead>
