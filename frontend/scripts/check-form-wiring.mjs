@@ -949,6 +949,16 @@ check(/router\.get\('\/incidents'/.test(opsIncidentSrc) && /router\.post\('\/inc
   'เซิร์ฟเวอร์: มี CRUD /incidents');
 check(/canManageIncidents/.test(opsIncidentSrc) && /incident_staff/.test(opsIncidentSrc),
   'เซิร์ฟเวอร์: สิทธิ์ผู้ดูแล/เจ้าหน้าที่ที่ได้รับมอบหมาย');
+check(/v-if="canManage"[\s\S]{0,400}?ดำเนินการ/.test(incidentsPageSrc), 'เจ้าหน้าที่ที่ได้รับมอบหมายมีปุ่ม "ดำเนินการ"');
+check(/IncidentManageModal/.test(incidentsPageSrc), 'มีหน้าต่างบริหารจัดการรายการแจ้งเหตุ');
+{
+  const manageSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'IncidentManageModal.vue'), 'utf8');
+  check(/id="inc-manage-status-reported"/.test(manageSrc) || /'inc-manage-status-' \+ s\.value/.test(manageSrc),
+    'หน้าต่างบริหารจัดการมีตัวเลือกสถานะ');
+  check(/api\.put\('\/incidents\/' \+ props\.record\.id, \{ status: status\.value \}\)/.test(manageSrc),
+    'บันทึกสถานะผ่าน PUT /incidents/:id');
+  check(/in_progress/.test(manageSrc) && /done/.test(manageSrc), 'เปลี่ยนเป็นสถานะอื่นได้ครบ');
+}
 
 /* ── ㉒ ผู้อนุมัติขั้นต้น (สายสถานศึกษา) เลือกผู้อนุมัติ (ผู้ใช้สั่ง 26 พ.ย. 2569) ──
  *

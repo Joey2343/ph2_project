@@ -15,6 +15,7 @@ import AppModal from '../components/ui/AppModal.vue';
 import Pagination from '../components/ui/Pagination.vue';
 import IncidentFormModal from '../components/ui/IncidentFormModal.vue';
 import IncidentStaffModal from '../components/ui/IncidentStaffModal.vue';
+import IncidentManageModal from '../components/ui/IncidentManageModal.vue';
 
 const loading = ref(true);
 const error = ref('');
@@ -85,6 +86,9 @@ const editTarget = ref(null);
 const viewOpen = ref(false);
 const viewing = ref(null);
 const staffOpen = ref(false);
+/** หน้าต่างบริหารจัดการ (เปลี่ยนสถานะ) — เฉพาะเจ้าหน้าที่ที่ได้รับมอบหมาย/admin */
+const manageOpen = ref(false);
+const manageTarget = ref(null);
 
 function openCreate() {
   editTarget.value = null;
@@ -97,6 +101,11 @@ function openEdit(r) {
 function openView(r) {
   viewing.value = r;
   viewOpen.value = true;
+}
+/** เปิดหน้าต่าง "บริหารจัดการรายการแจ้งเหตุ" (เปลี่ยนสถานะ) */
+function openManage(r) {
+  manageTarget.value = r;
+  manageOpen.value = true;
 }
 
 async function remove(r) {
@@ -216,6 +225,17 @@ function afterSaved() {
                 <td>
                   <div class="status-btns">
                     <button class="btn btn-xs btn-outline" title="ดูรายละเอียด" @click="openView(r)">👁️</button>
+                    <!-- เจ้าหน้าที่ที่ได้รับมอบหมาย/ผู้ดูแลระบบ: บริหารจัดการ (เปลี่ยนสถานะ)
+                         ผู้ใช้สั่ง 30 พ.ย. 2569 -->
+                    <button
+                      v-if="canManage"
+                      class="btn btn-xs btn-primary"
+                      :id="'inc-manage-' + r.id"
+                      title="บริหารจัดการรายการแจ้งเหตุ"
+                      @click="openManage(r)"
+                    >
+                      ดำเนินการ
+                    </button>
                     <button
                       v-if="canEditRow(r)"
                       class="btn btn-xs btn-outline"
@@ -298,6 +318,14 @@ function afterSaved() {
 
   <!-- ---------- กำหนดเจ้าหน้าที่ ---------- -->
   <IncidentStaffModal v-if="staffOpen" @close="staffOpen = false" @saved="load" />
+
+  <!-- ---------- บริหารจัดการ (เปลี่ยนสถานะ) ---------- -->
+  <IncidentManageModal
+    v-if="manageOpen"
+    :record="manageTarget"
+    @close="manageOpen = false"
+    @saved="load"
+  />
 </template>
 
 <style scoped>
