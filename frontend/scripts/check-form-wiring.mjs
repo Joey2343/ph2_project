@@ -918,6 +918,12 @@ check(/id="inc-staff"[\s\S]{0,80}?กำหนดเจ้าหน้าที�
 check(/class="btn incident-blink"/.test(incidentsPageSrc), 'ปุ่มแจ้งเหตุใช้คลาสสีแดงกระพริบ');
 check(/\.incident-blink \{[\s\S]{0,200}?animation: incident-blink/.test(incidentsPageSrc) &&
       /@keyframes incident-blink/.test(incidentsPageSrc), 'มี animation กระพริบของปุ่มเอง');
+/* ผู้ใช้สั่ง 30 พ.ย. 2569: 👁️ เห็นเฉพาะเจ้าของ/admin/เจ้าหน้าที่ · ปุ่มกำหนดเจ้าหน้าที่เห็นเฉพาะ admin */
+check(/function canViewRow\(r\) \{\s*return canManage\.value \|\| Number\(r\.user_id\) === myId\.value;/.test(incidentsPageSrc),
+  'ปุ่ม 👁️ เห็นเฉพาะเจ้าของเรื่อง/admin/เจ้าหน้าที่');
+check(/v-if="canViewRow\(r\)"[\s\S]{0,320}?👁️/.test(incidentsPageSrc), 'ปุ่ม 👁️ ใช้ canViewRow()');
+check(/v-if="Auth\.isAdmin\(\)" id="inc-staff"/.test(incidentsPageSrc),
+  'ปุ่ม "กำหนดเจ้าหน้าที่" เห็นเฉพาะ admin');
 check(/api\.get\('\/incidents'/.test(incidentsPageSrc), 'หน้ารายการเรียก GET /incidents');
 check(/id="inc-type"/.test(incidentFormSrc) && /id="inc-title"/.test(incidentFormSrc) &&
       /id="inc-date"/.test(incidentFormSrc), 'ฟอร์มแจ้งเหตุมีประเภท/เรื่อง/วันที่');

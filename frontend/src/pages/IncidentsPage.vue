@@ -79,6 +79,13 @@ function canEditRow(r) {
 function canDeleteRow(r) {
   return Auth.isAdmin() || Number(r.user_id) === myId.value;
 }
+/**
+ * เห็นปุ่มดูรายละเอียด (👁️) หรือไม่ — ผู้ใช้สั่ง 30 พ.ย. 2569
+ *   เห็นเฉพาะเจ้าของเรื่อง · admin · เจ้าหน้าที่ที่ได้รับมอบหมาย (canManage)
+ */
+function canViewRow(r) {
+  return canManage.value || Number(r.user_id) === myId.value;
+}
 
 /* ---------- หน้าต่าง ---------- */
 const formOpen = ref(false);
@@ -139,7 +146,10 @@ function afterSaved() {
   -->
   <div class="toolbar" style="margin-bottom: 8px">
     <button id="inc-create" class="btn incident-blink" @click="openCreate">⚠ แจ้งเหตุ</button>
-    <button id="inc-staff" class="btn btn-outline" @click="staffOpen = true">👤 กำหนดเจ้าหน้าที่</button>
+    <!-- ปุ่มกำหนดเจ้าหน้าที่: เห็นเฉพาะผู้ดูแลระบบ (ผู้ใช้สั่ง 30 พ.ย. 2569) -->
+    <button v-if="Auth.isAdmin()" id="inc-staff" class="btn btn-outline" @click="staffOpen = true">
+      👤 กำหนดเจ้าหน้าที่
+    </button>
   </div>
 
   <!-- ---------- แท็บ ---------- -->
@@ -224,7 +234,16 @@ function afterSaved() {
                 </td>
                 <td>
                   <div class="status-btns">
-                    <button class="btn btn-xs btn-outline" title="ดูรายละเอียด" @click="openView(r)">👁️</button>
+                    <!-- ปุ่มดูรายละเอียด: เห็นเฉพาะเจ้าของเรื่อง · admin · เจ้าหน้าที่ที่ได้รับมอบหมาย
+                         (ผู้ใช้สั่ง 30 พ.ย. 2569 — คนอื่นไม่เห็น) -->
+                    <button
+                      v-if="canViewRow(r)"
+                      class="btn btn-xs btn-outline"
+                      title="ดูรายละเอียด"
+                      @click="openView(r)"
+                    >
+                      👁️
+                    </button>
                     <!-- เจ้าหน้าที่ที่ได้รับมอบหมาย/ผู้ดูแลระบบ: บริหารจัดการ (เปลี่ยนสถานะ)
                          ผู้ใช้สั่ง 30 พ.ย. 2569 -->
                     <button
