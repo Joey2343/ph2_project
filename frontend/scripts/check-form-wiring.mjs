@@ -938,6 +938,10 @@ check(/id="inc-type"/.test(incidentFormSrc) && /id="inc-title"/.test(incidentFor
   const missing = TYPES6.filter((t) => !incidentFormSrc.includes(`'${t}'`));
   check(missing.length === 0, 'ตัวเลือกประเภทครบ 6 ด้านตามที่กำหนด', JSON.stringify(missing));
 }
+check(/class="form-group full"[\s\S]{0,120}?id="inc-type"/.test(incidentFormSrc),
+  'ช่องประเภทกินเต็มความกว้างของฟอร์ม');
+check(/typeMinWidth/.test(incidentFormSrc) && /measureText\(t\)/.test(incidentFormSrc),
+  'ความกว้างช่องคำนวณจากตัวเลือกที่ยาวที่สุด (canvas measureText)');
 check(/api\.put\('\/incident-staff'/.test(incidentStaffSrc) && /'inc-staff-' \+ u\.id/.test(incidentStaffSrc),
   'หน้าต่างกำหนดเจ้าหน้าที่บันทึกผ่าน PUT /incident-staff');
 check(/router\.get\('\/incidents'/.test(opsIncidentSrc) && /router\.post\('\/incidents'/.test(opsIncidentSrc) &&

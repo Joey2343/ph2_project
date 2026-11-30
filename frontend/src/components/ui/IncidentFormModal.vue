@@ -6,7 +6,7 @@
  *   ประเภท · เรื่อง · สถานที่ · อำเภอ · วันที่เกิดเหตุ · เวลา · รายละเอียด · ความเสียหาย
  *   (+ สถานะ — แสดงเฉพาะผู้ดูแล/เจ้าหน้าที่ที่ได้รับมอบหมาย)
  */
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import api from '../../api/client.js';
 import { UI } from '../../ui/ui.js';
 import AppModal from './AppModal.vue';
@@ -60,6 +60,33 @@ const TYPES = computed(() => {
   return t && !BASE_TYPES.includes(t) ? [...BASE_TYPES, t] : BASE_TYPES;
 });
 
+/**
+ * ความกว้างขั้นต่ำของช่องประเภท — วัดจากตัวเลือกที่ยาวที่สุด (ผู้ใช้สั่ง 30 พ.ย. 2569)
+ *   วัดด้วย canvas โดยใช้ฟอนต์ของช่อง select จริง แล้วเผื่อที่ให้ลูกศร dropdown
+ *   ต้องวัดหลัง mount (ก่อนหน้านั้น element ยังไม่มี) และวัดใหม่เมื่อรายการเปลี่ยน
+ */
+const typeMinWidth = ref('100%');
+
+function measureTypeWidth() {
+  try {
+    const el = document.getElementById('inc-type');
+    const cs = el ? getComputedStyle(el) : null;
+    const font = `${cs ? cs.fontSize : '15px'} ${cs ? cs.fontFamily : 'sans-serif'}`;
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    ctx.font = font;
+    let max = 0;
+    for (const t of TYPES.value) max = Math.max(max, ctx.measureText(t).width);
+    // +58px สำหรับลูกศรและ padding ภายในของ select
+    typeMinWidth.value = Math.min(760, Math.ceil(max) + 58) + 'px';
+  } catch (e) {
+    typeMinWidth.value = '100%';
+  }
+}
+
+onMounted(measureTypeWidth);
+watch(TYPES, measureTypeWidth);
+
 const saving = ref(false);
 
 async function save() {
@@ -97,10 +124,11 @@ async function save() {
         <ThaiDateField id="inc-date" v-model="f.date" />
       </div>
 
-      <!-- ผู้ใช้สั่ง 30 พ.ย. 2569: ประเภทการแจ้งเหตุ อยู่ต่อจาก "วันที่เกิดเหตุ" -->
-      <div class="form-group">
+      <!-- ผู้ใช้สั่ง 30 พ.ย. 2569: ประเภทการแจ้งเหตุ อยู่ต่อจาก "วันที่เกิดเหตุ"
+           + ขยายช่องให้กว้างพอดีกับตัวเลือกที่ยาวที่สุด -->
+      <div class="form-group full">
         <label>ประเภทการแจ้งเหตุ<span class="req"> *</span></label>
-        <select id="inc-type" v-model="f.type">
+        <select id="inc-type" v-model="f.type" :style="{ minWidth: typeMinWidth, width: '100%' }">
           <option v-for="t in TYPES" :key="t" :value="t">{{ t }}</option>
         </select>
       </div>
