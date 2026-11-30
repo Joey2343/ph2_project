@@ -54,6 +54,10 @@ const VUE_PAGES = {
     title: 'บริหารงบประมาณ',
     mustHave: ['page-head'],
   },
+  incidents: {
+    title: 'แจ้งเหตุ',
+    mustHave: ['page-head', 'seg-btn', 'card'],
+  },
   schools: {
     title: 'พิกัดโรงเรียน',
     mustHave: ['page-head', 'leaflet-container'],

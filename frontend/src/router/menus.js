@@ -9,6 +9,8 @@ import { session, isLoggedIn, isAdmin } from '../stores/session.js';
 export const MENUS = [
   { key: 'office', icon: '⊞', title: 'ข้อมูลพื้นฐาน สพป.แพร่ เขต 2', desc: 'ประวัติ วิสัยทัศน์ โครงสร้าง และการติดต่อ', grad: 'linear-gradient(135deg,#0f766e,#14b8a6)', pub: true },
   { key: 'schools', icon: '⊙', title: 'พิกัดโรงเรียนในสังกัด', desc: 'แผนที่และข้อมูลโรงเรียนในสังกัด', grad: 'linear-gradient(135deg,#1d4ed8,#3b82f6)', pub: true },
+  /* ผู้ใช้สั่ง 30 พ.ย. 2569: เมนูแจ้งเหตุ ต่อจากพิกัดโรงเรียน */
+  { key: 'incidents', icon: '⚠', title: 'แจ้งเหตุ', desc: 'แจ้งเหตุและติดตามการดำเนินการ', grad: 'linear-gradient(135deg,#b91c1c,#ef4444)', member: true },
   { key: 'documents', icon: '✉', title: 'หนังสือราชการ', desc: 'ทะเบียนหนังสือราชการรับ-ส่ง', grad: 'linear-gradient(135deg,#92400e,#d97706)', member: true },
   { key: 'clock', icon: '◷', title: 'ลงเวลาทำงาน', desc: 'ลงเวลาเข้างาน-ออกงานประจำวัน', grad: 'linear-gradient(135deg,#b45309,#f59e0b)', member: true, hideFromGrid: true },
   { key: 'vehicles', icon: '🚐', title: 'จองยานพาหนะ', desc: 'ขอใช้ยานพาหนะของทางราชการ', grad: 'linear-gradient(135deg,#15803d,#22c55e)', member: true },
@@ -27,7 +29,7 @@ export function getMenu(key) {
 }
 
 /* เมนูที่เจ้าหน้าที่สถานศึกษาเข้าถึงได้ (นอกเหนือจาก pub) */
-const SCHOOL_ALLOWED = ['documents'];
+const SCHOOL_ALLOWED = ['documents', 'incidents'];
 const SCHOOL_DIRECTOR_ALLOWED = ['travel', 'travel-school', 'leave'];
 
 export function canAccess(key) {

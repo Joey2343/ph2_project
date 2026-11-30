@@ -1302,6 +1302,22 @@ ph2_project/
     09:00–16:30 สถานะ **approved** — ยังอยู่ในฐานข้อมูลจริง (จึงเป็นการเตือนที่ถูกต้อง)
     · การจอง 4 ธ.ค. 2569 ไม่มีรายการชน (`/room-bookings/conflicts` คืน `[]`)
   - เทสต์กันไว้ที่ `frontend/scripts/check-form-wiring.mjs` หัวข้อ ㉛
+- **เมนู "แจ้งเหตุ"** (ผู้ใช้สั่ง 30 พ.ย. 2569) — `#/incidents`
+  - เมนูอยู่ใน `MENUS` **ต่อจาก "พิกัดโรงเรียน"** · ไอคอน **⚠** · `member: true`
+    · เจ้าหน้าที่สถานศึกษาเข้าได้ (`SCHOOL_ALLOWED` มี `incidents`)
+  - หน้า `IncidentsPage.vue`
+    · แท็บ **"รายการแจ้งเหตุ"** + ปุ่ม **"⚠ แจ้งเหตุ"** และ **"👤 กำหนดเจ้าหน้าที่"**
+    · ตัวกรองปี พ.ศ. + สถานะ · แบ่งหน้าละ 25 รายการ
+    · สถานะ: `reported` (แจ้งเหตุ) · `in_progress` (กำลังดำเนินการ) · `done` (เสร็จสิ้น)
+  - เก็บในตาราง **`disasters`** เดิม (type/title/location/district/date/time/detail/damage/status/user_id)
+    · ⚠️ `disasters.title` = เรื่องที่แจ้ง — ชื่อผู้แจ้งต้องมาจาก `u.title AS reporter_title`
+      แล้วประกอบเป็น `reporter_name` (ห้าม alias ทับ `title` ไม่งั้นคอลัมน์ "เรื่อง" กลายเป็น "นาย")
+  - API: `GET/POST /incidents` · `PUT/DELETE /incidents/:id` · `GET/PUT /incident-staff`
+    · `PUT /incident-staff` = admin เท่านั้น · เก็บที่ `settings.incident_staff` (JSON array ของ user id)
+    · เปลี่ยนสถานะได้เฉพาะ admin + เจ้าหน้าที่ที่ได้รับมอบหมาย (`canManageIncidents()`)
+    · ลบได้เฉพาะเจ้าของ/admin
+  - เทสต์กันไว้ที่ `backend/scripts/test-incidents.js` (18 ข้อ · อยู่ใน `npm run verify`),
+    `frontend/scripts/check-form-wiring.mjs` หัวข้อ ㉜ และหน้าใน `verify-vue-pages` (`incidents`)
 - **ติ๊ก "ขออนุญาตเป็นผู้ขับรถคันดังกล่าว..." ในฟอร์มจองยานพาหนะ → เลือก/พิมพ์ชื่อพนักงานขับรถได้**
   - ผู้ใช้สั่ง 9 พ.ย. 2569 — แสดงช่อง `#vb-booking-driver` **เฉพาะเมื่อติ๊ก**
   - เป็น **input + datalist** (ไม่ใช่ select) → **พิมพ์ชื่ออิสระได้** และพิมพ์คำค้นเพื่อกรองรายชื่อได้

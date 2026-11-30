@@ -249,6 +249,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบเมนูแจ้งเหตุ — แจ้ง/แก้ไข/เปลี่ยนสถานะ/กำหนดเจ้าหน้าที่]');
+  results.push(run('test-incidents', [path.join(__dirname, 'test-incidents.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบตำแหน่งที่เลือกตอนอนุมัติคำขอลา — ต้องบันทึกลง approval_data]');
   results.push(run('test-leave-approve-position', [path.join(__dirname, 'test-leave-approve-position.js')], {
     env: { TEST_BASE_URL },

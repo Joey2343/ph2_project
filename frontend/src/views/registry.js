@@ -34,6 +34,7 @@ export const VIEW_REGISTRY = {
   academic: { kind: 'vue', component: () => import('../pages/AcademicPage.vue') },
   budgets: { kind: 'vue', component: () => import('../pages/BudgetsPage.vue') },
   schools: { kind: 'vue', component: () => import('../pages/SchoolsPage.vue') },
+  incidents: { kind: 'vue', component: () => import('../pages/IncidentsPage.vue') },
   clock: { kind: 'vue', component: () => import('../pages/ClockPage.vue') },
   rooms: { kind: 'vue', component: () => import('../pages/RoomsPage.vue') },
   vehicles: { kind: 'vue', component: () => import('../pages/VehiclesPage.vue') },

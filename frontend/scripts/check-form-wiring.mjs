@@ -879,6 +879,44 @@ check(/id="rb-range-summary"/.test(roomsPageSrc), 'มีบรรทัดส�
 check(/const bookingRangeDays = computed/.test(roomsPageSrc) && /const bookingRangeText = computed/.test(roomsPageSrc),
   'สรุปช่วงวันที่จองคำนวณจากวันที่ใช้–ถึงวันที่');
 
+/* ── ㉜ เมนู "แจ้งเหตุ" (ผู้ใช้สั่ง 30 พ.ย. 2569) ───────────────────────── */
+console.log('\n㉜ เมนูแจ้งเหตุ');
+
+const menusSrc = readFileSync(join(ROOT, 'src', 'router', 'menus.js'), 'utf8');
+const registrySrc = readFileSync(join(ROOT, 'src', 'views', 'registry.js'), 'utf8');
+const incidentsPageSrc = readFileSync(join(ROOT, 'src', 'pages', 'IncidentsPage.vue'), 'utf8')
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .replace(/<!--[\s\S]*?-->/g, '');
+const incidentFormSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'IncidentFormModal.vue'), 'utf8');
+const incidentStaffSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'IncidentStaffModal.vue'), 'utf8');
+const opsIncidentSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'ops.js'), 'utf8');
+
+check(/\{ key: 'incidents', icon: '⚠', title: 'แจ้งเหตุ'/.test(menusSrc), 'เมนู "แจ้งเหตุ" ใช้ไอคอนแจ้งเตือน (⚠)');
+{
+  const schoolsIdx = menusSrc.indexOf("key: 'schools'");
+  const incIdx = menusSrc.indexOf("key: 'incidents'");
+  check(schoolsIdx > -1 && incIdx > schoolsIdx, 'อยู่ต่อจากเมนู "พิกัดโรงเรียน"',
+    `ตำแหน่ง: schools=${schoolsIdx} incidents=${incIdx}`);
+}
+check(/const SCHOOL_ALLOWED = \['documents', 'incidents'\]/.test(menusSrc),
+  'เจ้าหน้าที่สถานศึกษาเข้าเมนูแจ้งเหตุได้');
+check(/incidents: \{ kind: 'vue', component: \(\) => import\('\.\.\/pages\/IncidentsPage\.vue'\) \}/.test(registrySrc),
+  'registry: incidents → IncidentsPage.vue');
+check(/รายการแจ้งเหตุ/.test(incidentsPageSrc) && /class="seg-btn"/.test(incidentsPageSrc),
+  'หน้ามีแท็บ "รายการแจ้งเหตุ"');
+check(/id="inc-create"[\s\S]{0,80}?แจ้งเหตุ/.test(incidentsPageSrc), 'มีปุ่ม "แจ้งเหตุ"');
+check(/id="inc-staff"[\s\S]{0,80}?กำหนดเจ้าหน้าที่/.test(incidentsPageSrc), 'มีปุ่ม "กำหนดเจ้าหน้าที่"');
+check(/api\.get\('\/incidents'/.test(incidentsPageSrc), 'หน้ารายการเรียก GET /incidents');
+check(/id="inc-type"/.test(incidentFormSrc) && /id="inc-title"/.test(incidentFormSrc) &&
+      /id="inc-date"/.test(incidentFormSrc), 'ฟอร์มแจ้งเหตุมีประเภท/เรื่อง/วันที่');
+check(/api\.put\('\/incident-staff'/.test(incidentStaffSrc) && /'inc-staff-' \+ u\.id/.test(incidentStaffSrc),
+  'หน้าต่างกำหนดเจ้าหน้าที่บันทึกผ่าน PUT /incident-staff');
+check(/router\.get\('\/incidents'/.test(opsIncidentSrc) && /router\.post\('\/incidents'/.test(opsIncidentSrc) &&
+      /router\.put\('\/incidents\/:id'/.test(opsIncidentSrc) && /router\.delete\('\/incidents\/:id'/.test(opsIncidentSrc),
+  'เซิร์ฟเวอร์: มี CRUD /incidents');
+check(/canManageIncidents/.test(opsIncidentSrc) && /incident_staff/.test(opsIncidentSrc),
+  'เซิร์ฟเวอร์: สิทธิ์ผู้ดูแล/เจ้าหน้าที่ที่ได้รับมอบหมาย');
+
 /* ── ㉒ ผู้อนุมัติขั้นต้น (สายสถานศึกษา) เลือกผู้อนุมัติ (ผู้ใช้สั่ง 26 พ.ย. 2569) ──
  *
  * ขั้นที่ 2 (อนุมัติขั้นต้น) → เลือกผู้อนุมัติ (ขั้นที่ 3) จากคอลัมน์ "ผู้อนุมัติ"

@@ -2218,6 +2218,134 @@ router.delete('/room-bookings/:id', auth.requireAuth, async (req, res) => {
   res.json({ ok: true, message: 'ลบรายการจองเรียบร้อย' });
 });
 
+// ---------- เมนู: แจ้งเหตุ (ผู้ใช้สั่ง 30 พ.ย. 2569) ----------
+/*
+ * ตาราง `disasters` มีอยู่เดิมในฐาน (type/title/location/district/date/time/detail/damage/status)
+ *   ใช้เป็นที่เก็บ "รายการแจ้งเหตุ" — เพิ่ม API ให้หน้าเว็บใหม่
+ *
+ * สิทธิ์
+ *   · ผู้ใช้ที่ล็อกอินทุกคน (รวมสถานศึกษา) แจ้งเหตุได้
+ *   · เจ้าของ/ผู้ดูแลระบบ/เจ้าหน้าที่ที่ได้รับมอบหมาย แก้ไขได้
+ *   · เปลี่ยนสถานะได้เฉพาะ admin + เจ้าหน้าที่ที่ได้รับมอบหมาย ("กำหนดเจ้าหน้าที่")
+ */
+
+/** รหัสเจ้าหน้าที่ผู้ดูแลการแจ้งเหตุ (settings.incident_staff = JSON array ของ user id) */
+async function incidentStaffIds() {
+  const row = await db.prepare("SELECT value FROM settings WHERE `key` = 'incident_staff'").get();
+  try {
+    const arr = JSON.parse(row ? row.value : '[]');
+    return Array.isArray(arr) ? arr.map(Number).filter((n) => n > 0) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+/** ผู้ใช้นี้ดูแลการแจ้งเหตุได้หรือไม่ (admin ผ่านเสมอ) */
+async function canManageIncidents(user) {
+  if (!user || user.status !== 'active') return false;
+  if (user.role === 'admin') return true;
+  return (await incidentStaffIds()).includes(Number(user.id));
+}
+
+const INCIDENT_STATUSES = ['reported', 'in_progress', 'done'];
+
+router.get('/incidents', auth.requireAuth, async (req, res) => {
+  const { year, status } = req.query;
+  let sql = `SELECT i.*, u.title AS reporter_title, u.full_name, u.first_name, u.last_name, u.position, u.workplace,
+      COALESCE(u.user_group, 'office') AS user_group
+    FROM disasters i LEFT JOIN users u ON u.id = i.user_id WHERE 1=1`;
+  const args = [];
+  if (status) { sql += ' AND i.status = ?'; args.push(String(status)); }
+  sql = applyYearFilter(sql, args, 'i.date', year);
+  sql += ' ORDER BY i.id DESC';
+  // ⚠️ disasters.title คือ "เรื่องที่แจ้ง" ส่วนชื่อผู้แจ้งต้องประกอบจาก u.title (คำนำหน้า) — ห้ามทับกัน
+  const rows = (await db.prepare(sql).all(...args)).map((r) => ({
+    ...r,
+    reporter_name: `${r.reporter_title || ''}${r.first_name || r.full_name || ''} ${r.last_name || ''}`
+      .replace(/\s+/g, ' ')
+      .trim(),
+  }));
+  res.json({ incidents: rows, canManage: await canManageIncidents(req.user), isAdmin: req.user.role === 'admin' });
+});
+
+router.post('/incidents', auth.requireAuth, async (req, res) => {
+  const b = req.body || {};
+  if (!String(b.type || '').trim()) return res.status(400).json({ error: 'กรุณาระบุประเภทการแจ้งเหตุ' });
+  if (!String(b.title || '').trim()) return res.status(400).json({ error: 'กรุณากรอกเรื่องที่แจ้งเหตุ' });
+  if (!b.date) return res.status(400).json({ error: 'กรุณาระบุวันที่เกิดเหตุ' });
+  const info = await db.prepare(`INSERT INTO disasters
+    (type, title, location, district, date, time, detail, damage, status, user_id)
+    VALUES (?,?,?,?,?,?,?,?,?,?)`).run(
+    String(b.type).trim(), String(b.title).trim(), String(b.location || '').trim(),
+    String(b.district || '').trim(), String(b.date).slice(0, 10), String(b.time || '').trim(),
+    String(b.detail || '').trim(), String(b.damage || '').trim(), 'reported', req.user.id,
+  );
+  res.json({ ok: true, id: Number(info.lastInsertRowid), message: 'แจ้งเหตุเรียบร้อย' });
+});
+
+router.put('/incidents/:id', auth.requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  const row = await db.prepare('SELECT * FROM disasters WHERE id = ?').get(id);
+  if (!row) return res.status(404).json({ error: 'ไม่พบรายการแจ้งเหตุ' });
+  const manage = await canManageIncidents(req.user);
+  const isOwner = Number(row.user_id) === Number(req.user.id);
+  if (!manage && !isOwner) return res.status(403).json({ error: 'ไม่มีสิทธิ์แก้ไขรายการนี้' });
+  const b = req.body || {};
+  if (b.title !== undefined && !String(b.title).trim()) return res.status(400).json({ error: 'กรุณากรอกเรื่องที่แจ้งเหตุ' });
+  if (b.date !== undefined && !b.date) return res.status(400).json({ error: 'กรุณาระบุวันที่เกิดเหตุ' });
+  const pick = (v, old) => (v === undefined ? old : String(v || '').trim());
+  // เปลี่ยนสถานะได้เฉพาะผู้ดูแล/เจ้าหน้าที่ที่ได้รับมอบหมาย
+  let status = row.status || 'reported';
+  if (b.status !== undefined && manage && INCIDENT_STATUSES.includes(String(b.status))) status = String(b.status);
+  await db.prepare(`UPDATE disasters SET type = ?, title = ?, location = ?, district = ?, date = ?, time = ?, detail = ?, damage = ?, status = ?
+    WHERE id = ?`).run(
+    pick(b.type, row.type), pick(b.title, row.title), pick(b.location, row.location),
+    pick(b.district, row.district), pick(b.date, row.date), pick(b.time, row.time),
+    pick(b.detail, row.detail), pick(b.damage, row.damage), status, id,
+  );
+  res.json({
+    ok: true,
+    row: { status, title: pick(b.title, row.title), type: pick(b.type, row.type) },
+    message: 'บันทึกการแก้ไขเรียบร้อย',
+  });
+});
+
+router.delete('/incidents/:id', auth.requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  const row = await db.prepare('SELECT id, user_id FROM disasters WHERE id = ?').get(id);
+  if (!row) return res.status(404).json({ error: 'ไม่พบรายการแจ้งเหตุ' });
+  if (Number(row.user_id) !== Number(req.user.id) && req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'ไม่มีสิทธิ์ลบรายการนี้' });
+  }
+  await db.prepare('DELETE FROM disasters WHERE id = ?').run(id);
+  res.json({ ok: true, message: 'ลบรายการแจ้งเหตุเรียบร้อย' });
+});
+
+router.get('/incident-staff', auth.requireAuth, async (req, res) => {
+  const ids = await incidentStaffIds();
+  const staff = ids.length
+    ? await db.prepare(`SELECT id, title, full_name, first_name, last_name, position, workplace, user_group
+        FROM users WHERE id IN (${ids.map(() => '?').join(',')}) AND status = 'active'
+        ORDER BY full_name`).all(...ids)
+    : [];
+  res.json({ staff, isAdmin: req.user.role === 'admin', canManage: await canManageIncidents(req.user) });
+});
+
+router.put('/incident-staff', auth.requireAdmin, async (req, res) => {
+  const raw = Array.isArray(req.body && req.body.ids) ? req.body.ids : [];
+  const ids = [...new Set(raw.map((n) => Number(n)).filter((n) => n > 0))];
+  if (ids.length) {
+    const rows = await db.prepare(`SELECT id FROM users WHERE id IN (${ids.map(() => '?').join(',')}) AND status = 'active'`).all(...ids);
+    const valid = new Set(rows.map((r) => Number(r.id)));
+    const clean = ids.filter((n) => valid.has(n));
+    await db.prepare("INSERT INTO settings (`key`, value) VALUES ('incident_staff', ?) ON DUPLICATE KEY UPDATE value = VALUES(value)")
+      .run(JSON.stringify(clean));
+    return res.json({ ok: true, ids: clean, message: 'บันทึกเจ้าหน้าที่เรียบร้อย' });
+  }
+  await db.prepare("INSERT INTO settings (`key`, value) VALUES ('incident_staff', ?) ON DUPLICATE KEY UPDATE value = VALUES(value)").run('[]');
+  res.json({ ok: true, ids: [], message: 'บันทึกเจ้าหน้าที่เรียบร้อย' });
+});
+
 // ห่อ router เพื่อจับ error จาก async handler (Express 4 ไม่ catch promise เอง)
 const { wrapRouter } = require('../lib/async-route');
 module.exports = wrapRouter(router);
