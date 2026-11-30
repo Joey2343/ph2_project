@@ -34,7 +34,8 @@ onMounted(async () => {
       api.get('/users/active'),
     ]);
     selected.value = (staffRes.staff || []).map((s) => Number(s.id));
-    allUsers.value = usersRes.users || [];
+    // เอารายชื่อเจ้าหน้าที่สถานศึกษาออก — เหลือเฉพาะเจ้าหน้าที่ สพป. (ผู้ใช้สั่ง 30 พ.ย. 2569)
+    allUsers.value = (usersRes.users || []).filter((u) => (u.user_group || 'office') !== 'school');
   } catch (e) {
     error.value = e.message;
   } finally {

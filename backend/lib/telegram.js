@@ -492,10 +492,98 @@ async function notifyDocumentReturned(id, deciderName, note) {
   }
 }
 
+/* ==================== แจ้งเหตุ (ผู้ใช้สั่ง 30 พ.ย. 2569) ==================== */
+
+/** ดึงข้อมูลแจ้งเหตุ + ผู้แจ้ง (telegram ของผู้แจ้งอยู่ในแถวเดียวกัน) */
+async function fetchIncidentRow(id) {
+  return await db.prepare(`SELECT i.*, u.title AS reporter_title, u.full_name, u.first_name, u.last_name,
+      u.telegram_token, u.telegram_chat_id
+    FROM disasters i LEFT JOIN users u ON u.id = i.user_id WHERE i.id = ?`).get(Number(id));
+}
+
+/** ข้อความแจ้งเจ้าหน้าที่ว่ามีเหตุใหม่ */
+function incidentReportedText(b) {
+  const lines = [
+    '📣 P2-SMART สพป.แพร่ 2',
+    '',
+    '⚠ มีการแจ้งเหตุใหม่',
+    '',
+    '📋 รายละเอียด:',
+    `• วันที่เกิดเหตุ: ${thaiDate(b.date)}${b.time ? ' ' + b.time : ''}`,
+    `• ประเภท: ${b.type || '-'}`,
+    `• เรื่อง: ${b.title || '-'}`,
+    `• สถานที่: ${b.location || '-'}${b.district ? ' (' + b.district + ')' : ''}`,
+    `• ผู้แจ้ง: ${[b.reporter_title || '', b.first_name || '', b.last_name || ''].join(' ').replace(/\s+/g, ' ').trim() || b.full_name || '-'}`,
+  ];
+  if (b.detail) lines.push('', '📝 รายละเอียด:', String(b.detail));
+  if (b.damage) lines.push('', '💥 ความเสียหาย/ความช่วยเหลือ:', String(b.damage));
+  lines.push('', 'กรุณาตรวจสอบในเมนู "แจ้งเหตุ" → ปุ่ม "ดำเนินการ"');
+  return lines.join('\n');
+}
+
+/** ข้อความแจ้งเจ้าของเรื่องเมื่อสถานะเปลี่ยน */
+function incidentStatusText(b, deciderName, statusLabel) {
+  return [
+    '📣 P2-SMART สพป.แพร่ 2',
+    '',
+    '▭ อัปเดตสถานะการแจ้งเหตุ',
+    '',
+    `• เรื่อง: ${b.title || '-'}`,
+    `• วันที่เกิดเหตุ: ${thaiDate(b.date)}${b.time ? ' ' + b.time : ''}`,
+    `• สถานะใหม่: ${statusLabel || '-'}`,
+    `• ผู้ดำเนินการ: ${deciderName || '-'}`,
+    '',
+    'กรุณาตรวจสอบในเมนู "แจ้งเหตุ"',
+  ].join('\n');
+}
+
+/**
+ * ส่งแจ้งเตือนไปยังเจ้าหน้าที่ที่ถูกกำหนดใน "กำหนดเจ้าหน้าที่ (แจ้งเหตุ)"
+ *   · ใช้ settings.incident_staff · เฉพาะคนที่ตั้ง Telegram ไว้
+ *   · ไม่บล็อกการบันทึก (ฟังก์ชันจับ error เอง)
+ */
+async function notifyIncidentReported(id) {
+  try {
+    const b = await fetchIncidentRow(id);
+    if (!b) return;
+    const row = await db.prepare("SELECT value FROM settings WHERE `key` = 'incident_staff'").get();
+    let ids = [];
+    try { ids = JSON.parse(row ? row.value : '[]'); } catch (e) { ids = []; }
+    ids = (Array.isArray(ids) ? ids : []).map(Number).filter((n) => n > 0);
+    if (!ids.length) return;
+    const users = await db.prepare(`SELECT telegram_token, telegram_chat_id FROM users
+      WHERE id IN (${ids.map(() => '?').join(',')}) AND status = 'active'
+        AND COALESCE(user_group, 'office') <> 'school'
+        AND telegram_token IS NOT NULL AND telegram_token <> ''
+        AND telegram_chat_id IS NOT NULL AND telegram_chat_id <> ''`).all(...ids);
+    const text = incidentReportedText(b);
+    for (const u of users) {
+      await sendTelegram({ token: u.telegram_token, chatId: u.telegram_chat_id, text });
+    }
+  } catch (e) {
+    console.error('[telegram] notifyIncidentReported error:', e.message);
+  }
+}
+
+/** ส่งแจ้งเตือนไปยังเจ้าของเรื่องเมื่อเจ้าหน้าที่เปลี่ยนสถานะ */
+async function notifyIncidentStatus(id, deciderName, statusLabel) {
+  try {
+    const b = await fetchIncidentRow(id);
+    if (!b) return;
+    if (!b.telegram_token || !b.telegram_chat_id) return;
+    await sendTelegram({
+      token: b.telegram_token,
+      chatId: b.telegram_chat_id,
+      text: incidentStatusText(b, deciderName, statusLabel),
+    });
+  } catch (e) {
+    console.error('[telegram] notifyIncidentStatus error:', e.message);
+  }
+}
+
 /**
  * แจ้งเตือนผู้ยื่นคำขอว่าคำขอไปราชการถูก "ส่งกลับเพื่อแก้ไข" (ผู้ใช้สั่ง 26 พ.ย. 2569)
- */
-async function notifyTravelReturned(id, deciderName, note) {
+ */async function notifyTravelReturned(id, deciderName, note) {
   try {
     const b = await fetchTravelRow(id);
     if (!b) return;
@@ -1296,6 +1384,7 @@ module.exports = {
   memoSubmittedText, memoNextLevelText, memoForwardedText, memoResubmittedText,
   notifyMemoSubmitted, notifyMemoNextLevel, notifyMemoForwarded, notifyMemoResubmitted, notifyMemoReturned,
   notifyTravelReturned,
+  notifyIncidentReported, notifyIncidentStatus, incidentReportedText, incidentStatusText,
   notifyDocumentReturned,
   incomingDocumentText, notifyIncomingDocument,
   newRegistrationText, notifyNewRegistration,

@@ -1327,8 +1327,16 @@ ph2_project/
       แล้วประกอบเป็น `reporter_name` (ห้าม alias ทับ `title` ไม่งั้นคอลัมน์ "เรื่อง" กลายเป็น "นาย")
   - API: `GET/POST /incidents` · `PUT/DELETE /incidents/:id` · `GET/PUT /incident-staff`
     · `PUT /incident-staff` = admin เท่านั้น · เก็บที่ `settings.incident_staff` (JSON array ของ user id)
+    · **เจ้าหน้าที่ที่กำหนดต้องเป็นฝั่ง สพป. เท่านั้น** — เจ้าหน้าที่สถานศึกษาไม่อยู่ในรายชื่อ
+      (`incidentStaffIds()` / `PUT` / `GET` กรอง `user_group <> 'school'` · หน้าต่างก็ซ่อน)
     · เปลี่ยนสถานะได้เฉพาะ admin + เจ้าหน้าที่ที่ได้รับมอบหมาย (`canManageIncidents()`)
     · ลบได้เฉพาะเจ้าของ/admin
+  - **Telegram** (ผู้ใช้สั่ง 30 พ.ย. 2569)
+    · แจ้งเหตุใหม่ → `notifyIncidentReported()` ส่งถึงเจ้าหน้าที่ที่ถูกกำหนดทุกคนที่ตั้ง Telegram
+      (ไม่ส่งถึงเจ้าหน้าที่สถานศึกษา/คนไม่มี chat id) — เรียกหลัง `POST /incidents`
+    · เจ้าหน้าที่เปลี่ยนสถานะ → `notifyIncidentStatus()` ส่งถึง **เจ้าของเรื่อง**
+      · เฉพาะเมื่อสถานะ "เปลี่ยนจริง" (`status !== prevStatus`) ไม่ส่งตอนแก้ข้อความอย่างเดียว
+    · `TELEGRAM_DISABLED=1` ยังบล็อกการส่งจริง (เซิร์ฟเวอร์ทดสอบ)
   - **ปุ่ม "ดำเนินการ" ในคอลัมน์จัดการ** (ผู้ใช้สั่ง 30 พ.ย. 2569)
     · แสดงเฉพาะ `canManage` (admin + เจ้าหน้าที่ที่ถูกเลือกใน "กำหนดเจ้าหน้าที่")
     · เปิดหน้าต่าง **"▭ บริหารจัดการรายการแจ้งเหตุ"** (`IncidentManageModal.vue`)

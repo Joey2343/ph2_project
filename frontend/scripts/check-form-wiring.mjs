@@ -966,6 +966,21 @@ check(/IncidentManageModal/.test(incidentsPageSrc), 'มีหน้าต่า
   check(/in_progress/.test(manageSrc) && /done/.test(manageSrc), 'เปลี่ยนเป็นสถานะอื่นได้ครบ');
 }
 
+/* ── ㉝ Telegram ของเมนูแจ้งเหตุ + เอาเจ้าหน้าที่สถานศึกษาออกจากรายชื่อ (ผู้ใช้สั่ง 30 พ.ย. 2569) ── */
+console.log('\n㉝ แจ้งเหตุ: Telegram + รายชื่อเจ้าหน้าที่ (เฉพาะ สพป.)');
+
+const telegramSrc = readFileSync(join(ROOT, '..', 'backend', 'lib', 'telegram.js'), 'utf8');
+check(/async function notifyIncidentReported/.test(telegramSrc), 'มี notifyIncidentReported (แจ้งเจ้าหน้าที่)');
+check(/async function notifyIncidentStatus/.test(telegramSrc), 'มี notifyIncidentStatus (แจ้งเจ้าของเรื่อง)');
+check(/telegram\.notifyIncidentReported\(newId\)/.test(opsIncidentSrc),
+  'POST /incidents → แจ้งเตือนเจ้าหน้าที่ที่ถูกกำหนด');
+check(/status !== prevStatus[\s\S]{0,220}?telegram\.notifyIncidentStatus/.test(opsIncidentSrc),
+  'เปลี่ยนสถานะ → แจ้งเตือนเจ้าของเรื่อง (เฉพาะเมื่อเปลี่ยนจริง)');
+check(/COALESCE\(user_group, 'office'\) <> 'school'/.test(opsIncidentSrc),
+  'เซิร์ฟเวอร์: เจ้าหน้าที่ที่กำหนดต้องเป็นฝั่ง สพป. เท่านั้น');
+check(/u\.user_group \|\| 'office'\) !== 'school'/.test(incidentStaffSrc),
+  'หน้าต่างกำหนดเจ้าหน้าที่: ซ่อนรายชื่อเจ้าหน้าที่สถานศึกษา');
+
 /* ── ㉒ ผู้อนุมัติขั้นต้น (สายสถานศึกษา) เลือกผู้อนุมัติ (ผู้ใช้สั่ง 26 พ.ย. 2569) ──
  *
  * ขั้นที่ 2 (อนุมัติขั้นต้น) → เลือกผู้อนุมัติ (ขั้นที่ 3) จากคอลัมน์ "ผู้อนุมัติ"

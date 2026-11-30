@@ -254,6 +254,9 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบ Telegram แจ้งเหตุ — แจ้งใหม่ถึงเจ้าหน้าที่ · เปลี่ยนสถานะถึงเจ้าของเรื่อง]');
+  results.push(run('test-incident-telegram', [path.join(__dirname, 'test-incident-telegram.js')]));
+
   console.log('\n[ทดสอบตำแหน่งที่เลือกตอนอนุมัติคำขอลา — ต้องบันทึกลง approval_data]');
   results.push(run('test-leave-approve-position', [path.join(__dirname, 'test-leave-approve-position.js')], {
     env: { TEST_BASE_URL },

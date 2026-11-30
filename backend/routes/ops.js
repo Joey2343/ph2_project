@@ -2229,15 +2229,24 @@ router.delete('/room-bookings/:id', auth.requireAuth, async (req, res) => {
  *   · เปลี่ยนสถานะได้เฉพาะ admin + เจ้าหน้าที่ที่ได้รับมอบหมาย ("กำหนดเจ้าหน้าที่")
  */
 
-/** รหัสเจ้าหน้าที่ผู้ดูแลการแจ้งเหตุ (settings.incident_staff = JSON array ของ user id) */
+/** รหัสเจ้าหน้าที่ผู้ดูแลการแจ้งเหตุ (settings.incident_staff = JSON array ของ user id)
+ *  · เอาเฉพาะเจ้าหน้าที่ฝั่งสำนักงานเขต — ไม่รวมเจ้าหน้าที่สถานศึกษา (ผู้ใช้สั่ง 30 พ.ย. 2569)
+ */
 async function incidentStaffIds() {
   const row = await db.prepare("SELECT value FROM settings WHERE `key` = 'incident_staff'").get();
+  let ids = [];
   try {
     const arr = JSON.parse(row ? row.value : '[]');
-    return Array.isArray(arr) ? arr.map(Number).filter((n) => n > 0) : [];
+    ids = Array.isArray(arr) ? arr.map(Number).filter((n) => n > 0) : [];
   } catch (e) {
     return [];
   }
+  if (!ids.length) return [];
+  const users = await db.prepare(`SELECT id FROM users
+    WHERE id IN (${ids.map(() => '?').join(',')})
+      AND status = 'active' AND COALESCE(user_group, 'office') <> 'school'`).all(...ids);
+  const ok = new Set(users.map((u) => Number(u.id)));
+  return ids.filter((n) => ok.has(n));
 }
 
 /** ผู้ใช้นี้ดูแลการแจ้งเหตุได้หรือไม่ (admin ผ่านเสมอ) */
@@ -2280,7 +2289,10 @@ router.post('/incidents', auth.requireAuth, async (req, res) => {
     String(b.district || '').trim(), String(b.date).slice(0, 10), String(b.time || '').trim(),
     String(b.detail || '').trim(), String(b.damage || '').trim(), 'reported', req.user.id,
   );
-  res.json({ ok: true, id: Number(info.lastInsertRowid), message: 'แจ้งเหตุเรียบร้อย' });
+  const newId = Number(info.lastInsertRowid);
+  // แจ้งเตือนเจ้าหน้าที่ที่ถูกกำหนดใน "กำหนดเจ้าหน้าที่ (แจ้งเหตุ)" (ไม่บล็อกการตอบกลับ)
+  telegram.notifyIncidentReported(newId).catch(() => {});
+  res.json({ ok: true, id: newId, message: 'แจ้งเหตุเรียบร้อย' });
 });
 
 router.put('/incidents/:id', auth.requireAuth, async (req, res) => {
@@ -2296,6 +2308,7 @@ router.put('/incidents/:id', auth.requireAuth, async (req, res) => {
   const pick = (v, old) => (v === undefined ? old : String(v || '').trim());
   // เปลี่ยนสถานะได้เฉพาะผู้ดูแล/เจ้าหน้าที่ที่ได้รับมอบหมาย
   let status = row.status || 'reported';
+  const prevStatus = status;
   if (b.status !== undefined && manage && INCIDENT_STATUSES.includes(String(b.status))) status = String(b.status);
   await db.prepare(`UPDATE disasters SET type = ?, title = ?, location = ?, district = ?, date = ?, time = ?, detail = ?, damage = ?, status = ?
     WHERE id = ?`).run(
@@ -2303,6 +2316,14 @@ router.put('/incidents/:id', auth.requireAuth, async (req, res) => {
     pick(b.district, row.district), pick(b.date, row.date), pick(b.time, row.time),
     pick(b.detail, row.detail), pick(b.damage, row.damage), status, id,
   );
+  /*
+   * เจ้าหน้าที่เปลี่ยนสถานะ → แจ้งเตือนเจ้าของเรื่อง (ผู้ใช้สั่ง 30 พ.ย. 2569)
+   *   ส่งเฉพาะเมื่อสถานะ "เปลี่ยนจริง" (แก้ข้อความอย่างเดียวไม่ส่ง)
+   */
+  if (status !== prevStatus) {
+    const label = { reported: 'แจ้งเหตุ', in_progress: 'กำลังดำเนินการ', done: 'เสร็จสิ้น' }[status] || status;
+    telegram.notifyIncidentStatus(id, req.user.full_name, label).catch(() => {});
+  }
   res.json({
     ok: true,
     row: { status, title: pick(b.title, row.title), type: pick(b.type, row.type) },
@@ -2326,6 +2347,7 @@ router.get('/incident-staff', auth.requireAuth, async (req, res) => {
   const staff = ids.length
     ? await db.prepare(`SELECT id, title, full_name, first_name, last_name, position, workplace, user_group
         FROM users WHERE id IN (${ids.map(() => '?').join(',')}) AND status = 'active'
+          AND COALESCE(user_group, 'office') <> 'school'
         ORDER BY full_name`).all(...ids)
     : [];
   res.json({ staff, isAdmin: req.user.role === 'admin', canManage: await canManageIncidents(req.user) });
@@ -2335,7 +2357,10 @@ router.put('/incident-staff', auth.requireAdmin, async (req, res) => {
   const raw = Array.isArray(req.body && req.body.ids) ? req.body.ids : [];
   const ids = [...new Set(raw.map((n) => Number(n)).filter((n) => n > 0))];
   if (ids.length) {
-    const rows = await db.prepare(`SELECT id FROM users WHERE id IN (${ids.map(() => '?').join(',')}) AND status = 'active'`).all(...ids);
+    // เฉพาะเจ้าหน้าที่ฝั่งสำนักงานเขตที่ยังใช้งาน — ไม่รับเจ้าหน้าที่สถานศึกษา (ผู้ใช้สั่ง 30 พ.ย. 2569)
+    const rows = await db.prepare(`SELECT id FROM users
+      WHERE id IN (${ids.map(() => '?').join(',')})
+        AND status = 'active' AND COALESCE(user_group, 'office') <> 'school'`).all(...ids);
     const valid = new Set(rows.map((r) => Number(r.id)));
     const clean = ids.filter((n) => valid.has(n));
     await db.prepare("INSERT INTO settings (`key`, value) VALUES ('incident_staff', ?) ON DUPLICATE KEY UPDATE value = VALUES(value)")
