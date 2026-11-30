@@ -906,6 +906,18 @@ check(/รายการแจ้งเหตุ/.test(incidentsPageSrc) && /cl
   'หน้ามีแท็บ "รายการแจ้งเหตุ"');
 check(/id="inc-create"[\s\S]{0,80}?แจ้งเหตุ/.test(incidentsPageSrc), 'มีปุ่ม "แจ้งเหตุ"');
 check(/id="inc-staff"[\s\S]{0,80}?กำหนดเจ้าหน้าที่/.test(incidentsPageSrc), 'มีปุ่ม "กำหนดเจ้าหน้าที่"');
+{
+  // ผู้ใช้สั่ง 30 พ.ย. 2569: ปุ่มทั้งสองต้องอยู่นอกแท็บ (ก่อน template v-if="tab === 'list'")
+  const createIdx = incidentsPageSrc.indexOf('id="inc-create"');
+  const staffIdx = incidentsPageSrc.indexOf('id="inc-staff"');
+  const tabTemplate = incidentsPageSrc.indexOf('v-if="tab === \'list\'"');
+  check(createIdx > -1 && staffIdx > -1 && tabTemplate > staffIdx,
+    'ปุ่มแจ้งเหตุ/กำหนดเจ้าหน้าที่ อยู่นอกแท็บ "รายการแจ้งเหตุ"',
+    `ตำแหน่ง: create=${createIdx} staff=${staffIdx} tab=${tabTemplate}`);
+}
+check(/class="btn incident-blink"/.test(incidentsPageSrc), 'ปุ่มแจ้งเหตุใช้คลาสสีแดงกระพริบ');
+check(/\.incident-blink \{[\s\S]{0,200}?animation: incident-blink/.test(incidentsPageSrc) &&
+      /@keyframes incident-blink/.test(incidentsPageSrc), 'มี animation กระพริบของปุ่มเอง');
 check(/api\.get\('\/incidents'/.test(incidentsPageSrc), 'หน้ารายการเรียก GET /incidents');
 check(/id="inc-type"/.test(incidentFormSrc) && /id="inc-title"/.test(incidentFormSrc) &&
       /id="inc-date"/.test(incidentFormSrc), 'ฟอร์มแจ้งเหตุมีประเภท/เรื่อง/วันที่');

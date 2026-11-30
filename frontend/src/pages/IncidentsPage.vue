@@ -124,6 +124,15 @@ function afterSaved() {
     </div>
   </div>
 
+  <!--
+    ปุ่มแจ้งเหตุ + กำหนดเจ้าหน้าที่ — ผู้ใช้สั่ง 30 พ.ย. 2569: ย้ายออกมานอกแท็บ
+    (แสดงตลอด ไม่ขึ้นกับแท็บที่เปิดอยู่) · ปุ่ม "แจ้งเหตุ" เป็นสีแดงกระพริบ
+  -->
+  <div class="toolbar" style="margin-bottom: 8px">
+    <button id="inc-create" class="btn incident-blink" @click="openCreate">⚠ แจ้งเหตุ</button>
+    <button id="inc-staff" class="btn btn-outline" @click="staffOpen = true">👤 กำหนดเจ้าหน้าที่</button>
+  </div>
+
   <!-- ---------- แท็บ ---------- -->
   <div class="tabs" style="margin-bottom: 10px">
     <button
@@ -139,8 +148,6 @@ function afterSaved() {
 
   <template v-if="tab === 'list'">
     <div class="toolbar">
-      <button id="inc-create" class="btn btn-primary" @click="openCreate">⚠ แจ้งเหตุ</button>
-      <button id="inc-staff" class="btn btn-outline" @click="staffOpen = true">👤 กำหนดเจ้าหน้าที่</button>
       <select id="inc-year" v-model="yearFilter" style="width: fit-content">
         <option :value="String(curYear)">{{ curYear }}</option>
         <option :value="String(curYear - 1)">{{ curYear - 1 }}</option>
@@ -295,4 +302,37 @@ function afterSaved() {
 
 <style scoped>
 /* ใช้คลาสจาก theme.css ของเดิมทั้งหมด */
+
+/*
+ * ปุ่ม "แจ้งเหตุ" — สีแดงกระพริบ (ผู้ใช้สั่ง 30 พ.ย. 2569)
+ *   ใช้ animation ของ component เอง (ห้ามแก้ theme.css)
+ *   กระพริบด้วยสี/เงา ไม่ลด opacity ทั้งปุ่ม เพื่อให้ตัวหนังสืออ่านได้ตลอด
+ */
+.incident-blink {
+  background: #dc2626;
+  border: 1px solid #dc2626;
+  color: #fff;
+  font-weight: 700;
+  animation: incident-blink 1.1s ease-in-out infinite;
+}
+.incident-blink:hover {
+  background: #b91c1c;
+  border-color: #b91c1c;
+}
+@keyframes incident-blink {
+  0%,
+  100% {
+    background: #dc2626;
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55);
+  }
+  50% {
+    background: #f87171;
+    box-shadow: 0 0 0 7px rgba(220, 38, 38, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .incident-blink {
+    animation: none;
+  }
+}
 </style>

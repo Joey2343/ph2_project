@@ -1307,6 +1307,9 @@ ph2_project/
     · เจ้าหน้าที่สถานศึกษาเข้าได้ (`SCHOOL_ALLOWED` มี `incidents`)
   - หน้า `IncidentsPage.vue`
     · แท็บ **"รายการแจ้งเหตุ"** + ปุ่ม **"⚠ แจ้งเหตุ"** และ **"👤 กำหนดเจ้าหน้าที่"**
+      · **ปุ่มทั้งสองอยู่นอกแท็บ** (เหนือแถบแท็บ แสดงตลอด) — ผู้ใช้สั่ง 30 พ.ย. 2569
+      · ปุ่ม "แจ้งเหตุ" **สีแดงกระพริบ** (`.incident-blink` + `@keyframes` ใน `<style scoped>`
+        ของหน้า — ห้ามแก้ theme.css · เคารพ `prefers-reduced-motion`)
     · ตัวกรองปี พ.ศ. + สถานะ · แบ่งหน้าละ 25 รายการ
     · สถานะ: `reported` (แจ้งเหตุ) · `in_progress` (กำลังดำเนินการ) · `done` (เสร็จสิ้น)
   - เก็บในตาราง **`disasters`** เดิม (type/title/location/district/date/time/detail/damage/status/user_id)
