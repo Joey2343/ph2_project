@@ -254,6 +254,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบผู้จัดทำที่เป็นผู้อนุมัติขั้นที่ 1 เอง — บันทึกเริ่มที่ขั้นที่ 2]');
+  results.push(run('test-memo-skip-level1', [path.join(__dirname, 'test-memo-skip-level1.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบผู้ยื่นคำขอไปราชการ (สพป.) เลือกผู้บังคับบัญชาขั้นต้นเอง]');
   results.push(run('test-travel-chosen-supervisor', [path.join(__dirname, 'test-travel-chosen-supervisor.js')], {
     env: { TEST_BASE_URL },

@@ -162,7 +162,8 @@ const canEditRow = (m) => Auth.isAdmin() || m.user_id === Auth.user?.id;
  */
 const canDecideRow = (m) => {
   if (!m || m.status !== 'submitted') return false;
-  const next = UI.approvalDone(m) + 1;
+  // ขั้นถัดไป: ใช้ค่าจากเซิร์ฟเวอร์ (บันทึกที่ผู้จัดทำเป็นผู้อนุมัติขั้นที่ 1 เอง จะเริ่มที่ขั้นที่ 2)
+  const next = Number(m.next_level) || (UI.approvalDone(m) + 1);
   if (Auth.isAdmin()) return true;
   if (Number(m.next_approver_id) === Number(Auth.user?.id)) return true;
   const perId = Number(((perPerson.value[next] || {})[String(m.user_id)]) || 0);

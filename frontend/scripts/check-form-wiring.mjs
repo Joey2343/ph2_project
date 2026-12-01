@@ -1000,6 +1000,52 @@ check(/'ส่งกลุ่มโรงเรียน: ' \+ grpNames\.join\('
 check(/if \(!grpNames\.length\) return UI\.toast\('กรุณาเลือกกลุ่มโรงเรียนก่อนกดส่ง'/.test(docsViewSrc),
   'ยังไม่เลือกกลุ่ม → เตือนก่อนส่ง');
 
+/* ── ㉟ ผู้จัดทำที่เป็นผู้อนุมัติขั้นที่ 1 เอง → บันทึกเริ่มที่ขั้นที่ 2 (ผู้ใช้สั่ง 1 ธ.ค. 2569) ── */
+console.log('\n㉟ บันทึกข้อความ: ผู้จัดทำเป็นผู้อนุมัติขั้นที่ 1 → เริ่มที่ขั้นที่ 2');
+
+const memoFormSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'MemoForm.vue'), 'utf8')
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .replace(/<!--[\s\S]*?-->/g, '');
+check(/const isLevel1Approver = computed\(/.test(memoFormSrc) &&
+      /Object\.values\(perPerson\.value\['1'\] \|\| \{\}\)\.some\(\(v\) => Number\(v\) === myId\)/.test(memoFormSrc),
+  'MemoForm: ตรวจว่าผู้ใช้มีชื่อในคอลัมน์ขั้นที่ 1');
+check(/const startsAtLevel2 = computed\([\s\S]{0,220}?isLevel1Approver\.value && hasLevel2\.value/.test(memoFormSrc),
+  'MemoForm: ผู้จัดทำเป็นผู้อนุมัติขั้นที่ 1 → เริ่มที่ขั้นที่ 2');
+check(/const levels = startsAtLevel2\.value \? \['2'\] : \['1', '2', '3'\]/.test(memoFormSrc),
+  'MemoForm: ช่อง "ส่งบันทึกข้อความถึง" แสดงตัวเลือกขั้นที่ 2 เมื่อข้ามขั้นที่ 1');
+check(/id="memo-skip-level1"/.test(memoFormSrc),
+  'MemoForm: แจ้งผู้ใช้ว่าบันทึกนี้เริ่มพิจารณาที่ขั้นที่ 2');
+
+check(/async function memoBuildChain\(staffId\)/.test(tripsBackend) &&
+      /chain\[i\] = \{ level: 1, ids: \[\], skipped: true \}/.test(tripsBackend),
+  'เซิร์ฟเวอร์: chain ขั้นที่ 1 เป็นช่องว่าง (ข้าม) เมื่อผู้จัดทำเป็นผู้อนุมัติขั้นที่ 1');
+check(/function memoStartLevel\(row\)/.test(tripsBackend) && /function memoNextLevel\(row\)/.test(tripsBackend),
+  'เซิร์ฟเวอร์: มี memoStartLevel/memoNextLevel (ขั้นแรกของ chain)');
+check(/const nextLevel = memoNextLevel\(row\)/.test(tripsBackend) &&
+      !/const nextLevel = approvalsArr\.length \+ 1/.test(tripsBackend),
+  'เซิร์ฟเวอร์: approve/reject/return ใช้ขั้นถัดไปจาก chain');
+check(/if \(built\.skip\)[\s\S]{0,700}?firstApproverId = picked/.test(tripsBackend),
+  'เซิร์ฟเวอร์: ผู้รับที่เลือกในช่อง "ส่งบันทึกข้อความถึง" = ผู้อนุมัติขั้นที่ 2 (next_approver_id)');
+check(/start_level: memoStartLevel\(r\)/.test(tripsBackend) && /next_level: memoNextLevel\(r\)/.test(tripsBackend),
+  'เซิร์ฟเวอร์: GET /memos คืน start_level + next_level');
+
+check(/const next = computed\(\(\) => Number\(m\.value\.next_level\) \|\| \(UI\.approvalDone\(m\.value\) \+ 1\)\)/.test(memoDecideSrc),
+  'MemoDecide: ใช้ next_level จากเซิร์ฟเวอร์');
+check(/const next = Number\(m\.next_level\) \|\| \(UI\.approvalDone\(m\) \+ 1\)/.test(memosPageSrc),
+  'MemosPage: ปุ่มอนุมัติใช้ next_level จากเซิร์ฟเวอร์');
+
+const approvalStepsSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'ApprovalSteps.vue'), 'utf8')
+  .replace(/\/\*[\s\S]*?\*\//g, '');
+check(/const startLevel = \(\) => Math\.max\(1, Number\(props\.record\.start_level\) \|\| 1\)/.test(approvalStepsSrc),
+  'ApprovalSteps: อ่าน start_level');
+check(/skipped: i < startLevel\(\)/.test(approvalStepsSrc) &&
+      /ข้าม \(ผู้จัดทำเป็นผู้อนุมัติขั้นนี้\)/.test(approvalStepsSrc),
+  'ApprovalSteps: แสดงขั้นที่ถูกข้ามอย่างชัดเจน');
+
+check(/const nextLevelOf = \(m\) =>[\s\S]{0,600}?return levels\.length \? Math\.min\(\.\.\.levels\) : 1/.test(
+  readFileSync(join(ROOT, '..', 'backend', 'routes', 'ops.js'), 'utf8')),
+  'การ์ดหน้าแรก (/my-pending): นับขั้นถัดไปจากขั้นแรกของ chain');
+
 /* ── ㉒ ผู้อนุมัติขั้นต้น (สายสถานศึกษา) เลือกผู้อนุมัติ (ผู้ใช้สั่ง 26 พ.ย. 2569) ──
  *
  * ขั้นที่ 2 (อนุมัติขั้นต้น) → เลือกผู้อนุมัติ (ขั้นที่ 3) จากคอลัมน์ "ผู้อนุมัติ"

@@ -199,11 +199,14 @@ async function fetchMemoRow(id) {
 }
 
 /** ข้อความแจ้งผู้อนุมัติขั้นที่ 1 ว่ามีบันทึกข้อความใหม่ส่งเข้ามา */
-function memoSubmittedText(b) {
+function memoSubmittedText(b, level) {
+  const lv = Number(level) || 1;
   return [
     '📣 P2-SMART สพป.แพร่ 2',
     '',
-    '🆕 มีบันทึกข้อความใหม่ส่งถึงคุณ รอการอนุมัติขั้นต้น',
+    lv > 1
+      ? `🆕 มีบันทึกข้อความใหม่ส่งถึงคุณ รอการพิจารณาขั้นที่ ${lv}`
+      : '🆕 มีบันทึกข้อความใหม่ส่งถึงคุณ รอการอนุมัติขั้นต้น',
     '',
     '📋 รายละเอียด:',
     ...detailLines('memo', b),
@@ -269,6 +272,24 @@ function chainLevelIds(b, level) {
   return [];
 }
 
+/**
+ * ขั้นแรกของสายอนุมัติ = ขั้นแรกที่มีผู้อนุมัติใน chain
+ *   (ขั้นที่ ids ว่าง = ข้าม · เช่นผู้จัดทำเป็นผู้อนุมัติขั้นที่ 1 เอง → เริ่มที่ขั้นที่ 2)
+ */
+function chainStartLevel(b) {
+  try {
+    const chain = JSON.parse(b.approval_chain || '[]');
+    if (Array.isArray(chain)) {
+      const levels = chain
+        .filter((x) => Array.isArray(x.ids) && x.ids.length)
+        .map((x) => Number(x.level) || 0)
+        .filter((n) => n > 0);
+      if (levels.length) return Math.min(...levels);
+    }
+  } catch (e) { /* ignore */ }
+  return 1;
+}
+
 /** ข้อความแจ้งผู้อนุมัติขั้นเดิมว่าบันทึกข้อความถูกแก้ไขแล้วและส่งกลับมา */
 function memoResubmittedText(b, deciderName) {
   const lines = [
@@ -315,12 +336,25 @@ async function notifyMemoResubmitted(id, deciderName) {
   }
 }
 
-/** แจ้งผู้อนุมัติของ "ผู้จัดทำ" ณ ขั้นที่ 1 ว่ามีบันทึกข้อความใหม่ส่งเข้ามา (รายบุคคล) */
+/** แจ้งผู้อนุมัติของ "ผู้จัดทำ" ณ ขั้นแรกของสาย (ปกติขั้นที่ 1 · ถ้าผู้จัดทำเป็นผู้อนุมัติขั้นที่ 1 เอง = ขั้นที่ 2) */
 async function notifyMemoSubmitted(id) {
   try {
     const b = await fetchMemoRow(id);
     if (!b) return;
-    await notifyMemoApproversOf(b.user_id, 1, memoSubmittedText(b));
+    /*
+     * ผู้ใช้สั่ง 1 ธ.ค. 2569: ผู้จัดทำที่เป็นผู้อนุมัติขั้นที่ 1 เอง → ขั้นที่ 1 ใน chain เป็นช่องว่าง (ข้าม)
+     *   เริ่มที่ขั้นที่ 2 และถ้าเลือก "ส่งบันทึกข้อความถึง" ไว้ → ส่งตรงถึงคนที่เลือก
+     */
+    const start = chainStartLevel(b);
+    const text = memoSubmittedText(b, start);
+    if (b.next_approver_id) {
+      const u = await db.prepare('SELECT telegram_token, telegram_chat_id FROM users WHERE id = ?').get(Number(b.next_approver_id));
+      if (u && u.telegram_token && u.telegram_chat_id) {
+        await sendTelegram({ token: u.telegram_token, chatId: u.telegram_chat_id, text });
+      }
+      return;
+    }
+    await notifyMemoApproversOf(b.user_id, start, text);
   } catch (e) {
     console.error('[telegram] notifyMemoSubmitted error:', e.message);
   }

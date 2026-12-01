@@ -59,6 +59,46 @@ const staff = ref([]);
 const approvers = ref({ 1: [], 2: [], 3: [] });
 const perPerson = ref({ 1: {}, 2: {}, 3: {} });
 
+/**
+ * ผู้ใช้ปัจจุบันเป็น "ผู้อนุมัติขั้นที่ 1" ในหน้า + เพิ่มเจ้าหน้าที่ (ลำดับขั้นบันทึกข้อความ) หรือไม่
+ *   = มีชื่ออยู่ในคอลัมน์ขั้นที่ 1 (ของใครก็ได้) หรืออยู่ในลำดับรวมขั้นที่ 1
+ * (ผู้ใช้สั่ง 1 ธ.ค. 2569)
+ */
+const isLevel1Approver = computed(() => {
+  const myId = Number((Auth.user && Auth.user.id) || 0);
+  if (!myId) return false;
+  const inPer = Object.values(perPerson.value['1'] || {}).some((v) => Number(v) === myId);
+  return inPer || (approvers.value['1'] || []).map(Number).includes(myId);
+});
+
+/** มีผู้อนุมัติขั้นที่ 2 ให้เลือกหรือไม่ (ไม่มี = ข้ามขั้นที่ 1 ไม่ได้ เรื่องจะค้าง) */
+const hasLevel2 = computed(() => {
+  const ids = new Set();
+  for (const v of Object.values(perPerson.value['2'] || {})) if (Number(v)) ids.add(Number(v));
+  for (const v of approvers.value['2'] || []) if (Number(v)) ids.add(Number(v));
+  return ids.size > 0;
+});
+
+/**
+ * บันทึกนี้จะเริ่มพิจารณาที่ขั้นที่ 2 (ข้ามขั้นที่ 1) หรือไม่
+ *   ผู้จัดทำเป็นผู้อนุมัติขั้นที่ 1 เอง → อนุมัติเรื่องของตัวเองไม่ได้
+ *   และยังไม่มีใครอนุมัติขั้นใดเลย (ฉบับร่าง/ส่งกลับมาแก้ไขก่อนขั้นแรก)
+ */
+const startsAtLevel2 = computed(() => {
+  const done = (m.value.approvals || []).length || Number(m.value.approval_level || 0);
+  return isLevel1Approver.value && hasLevel2.value && !done;
+});
+
+/** รายชื่อผู้อนุมัติขั้นที่ 2 (ใช้เมื่อบันทึกนี้เริ่มที่ขั้นที่ 2) */
+const level2Pool = computed(() => {
+  const ids = new Set();
+  const own = Number(((perPerson.value['2'] || {})[String((Auth.user && Auth.user.id) || '')]) || 0);
+  if (own) ids.add(own);
+  for (const v of Object.values(perPerson.value['2'] || {})) if (Number(v)) ids.add(Number(v));
+  for (const v of approvers.value['2'] || []) if (Number(v)) ids.add(Number(v));
+  return [...ids];
+});
+
 const refFiles = ref(null);
 const encFiles = ref(null);
 const draftFiles = ref(null);
@@ -100,8 +140,17 @@ onMounted(async () => {
   }
   if (!list.length) {
     const myId = String((Auth.user && Auth.user.id) || '');
-    const myL1 = Number((perPerson.value['1'] || {})[myId]) || 0;
-    const ids = myL1 ? [myL1] : (approvers.value['1'] || []).map(Number);
+    /*
+     * ผู้ใช้สั่ง 1 ธ.ค. 2569: ผู้จัดทำที่เป็นผู้อนุมัติขั้นที่ 1 เอง → เริ่มที่ขั้นที่ 2
+     *   ค่าเริ่มต้นของผู้รับ = ผู้อนุมัติขั้นที่ 2 ของผู้จัดทำ (หรือทุกคนในคอลัมน์ขั้นที่ 2)
+     */
+    const startLevel = startsAtLevel2.value ? 2 : 1;
+    const mine = Number((perPerson.value[String(startLevel)] || {})[myId]) || 0;
+    const ids = mine
+      ? [mine]
+      : (startLevel === 2
+        ? level2Pool.value
+        : (approvers.value['1'] || []).map(Number));
     for (const uid of ids) {
       const u = (staff.value || []).find((x) => Number(x.id) === Number(uid));
       if (u) {
@@ -112,7 +161,7 @@ onMounted(async () => {
           last_name: u.last_name,
           name: u.full_name,
           position: u.position,
-          level: 1,
+          level: startLevel,
         });
       }
     }
@@ -154,7 +203,12 @@ const approverOptions = computed(() => {
     if (!levelsOf.has(n)) levelsOf.set(n, new Set());
     levelsOf.get(n).add(Number(lv));
   };
-  for (const lv of ['1', '2', '3']) {
+  /*
+   * ผู้ใช้สั่ง 1 ธ.ค. 2569: ผู้จัดทำที่เป็นผู้อนุมัติขั้นที่ 1 เอง → บันทึกเริ่มที่ขั้นที่ 2
+   *   ตัวเลือกในช่อง "ส่งบันทึกข้อความถึง" จึงเป็น "ขั้นที่ 2" เท่านั้น
+   */
+  const levels = startsAtLevel2.value ? ['2'] : ['1', '2', '3'];
+  for (const lv of levels) {
     for (const id of approvers.value[lv] || []) mark(id, lv);
     for (const id of Object.values(perPerson.value[lv] || {})) mark(id, lv);
   }
@@ -442,6 +496,10 @@ function printNewForm() {
             </option>
           </select>
           <div v-if="sendToHint" class="hint sendto-hint">{{ sendToHint }}</div>
+          <!-- ผู้ใช้สั่ง 1 ธ.ค. 2569: ผู้จัดทำเป็นผู้อนุมัติขั้นที่ 1 เอง → เริ่มที่ขั้นที่ 2 -->
+          <div v-if="startsAtLevel2" id="memo-skip-level1" class="hint" style="color: #b45309; font-weight: 600">
+            คุณเป็นผู้อนุมัติขั้นที่ 1 → บันทึกนี้จะเริ่มพิจารณาที่ขั้นที่ 2 ทันที (ข้ามขั้นที่ 1)
+          </div>
         </div>
 
         <div class="form-group">

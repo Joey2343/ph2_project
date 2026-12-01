@@ -41,7 +41,12 @@ const emit = defineEmits(['close', 'done']);
 const m = computed(() => props.memo);
 const isApprove = computed(() => props.action === 'approve');
 const required = computed(() => m.value.required_levels || 1);
-const next = computed(() => UI.approvalDone(m.value) + 1);
+/**
+ * ขั้นที่กำลังพิจารณา
+ *   ใช้ next_level จากเซิร์ฟเวอร์ (บันทึกที่ผู้จัดทำเป็นผู้อนุมัติขั้นที่ 1 เอง จะเริ่มที่ขั้นที่ 2)
+ *   ไม่มีค่า → คำนวณจากจำนวนที่อนุมัติแล้ว + 1 เหมือนเดิม
+ */
+const next = computed(() => Number(m.value.next_level) || (UI.approvalDone(m.value) + 1));
 
 const isFirst = computed(() => next.value === 1);
 const isSecond = computed(() => next.value === 2);

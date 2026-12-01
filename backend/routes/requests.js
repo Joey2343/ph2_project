@@ -201,6 +201,81 @@ async function canDecideMemo(user, row, nextLevel) {
   return !!(row.next_approver_id && Number(row.next_approver_id) === user.id);
 }
 
+/* ─────────────────────────────────────────────────────────────────────────
+ * ข้ามขั้นที่ 1 เมื่อ "ผู้จัดทำ" เป็นผู้อนุมัติขั้นที่ 1 เสียเอง (ผู้ใช้สั่ง 1 ธ.ค. 2569)
+ *
+ *   หน้า "+ เพิ่มเจ้าหน้าที่ (ลำดับขั้นบันทึกข้อความ)" → คอลัมน์ขั้นที่ 1 คือรายชื่อผู้อนุมัติขั้นต้น
+ *   ถ้าคนที่มีชื่อในคอลัมน์นั้นเป็นคนเขียนบันทึกข้อความเอง → เขาไม่มีทางอนุมัติเรื่องของตัวเอง
+ *   ระบบจึงข้ามขั้นที่ 1 แล้วเริ่มพิจารณาที่ขั้นที่ 2 (เลือกผู้รับในช่อง "ส่งบันทึกข้อความถึง")
+ * ───────────────────────────────────────────────────────────────────────── */
+
+/** chain snapshot ของบันทึกข้อความ (array ของ { level, ids }) */
+function memoChainOf(row) {
+  try {
+    const arr = JSON.parse(row.approval_chain || '[]');
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+/**
+ * ขั้นเริ่มต้นของบันทึกข้อความ = ขั้นแรกที่มีผู้อนุมัติใน chain
+ *   (ขั้นที่ `ids` ว่าง = ข้าม — เช่นผู้จัดทำเป็นผู้อนุมัติขั้นที่ 1 เอง)
+ */
+function memoStartLevel(row) {
+  const withIds = memoChainOf(row)
+    .filter((x) => Array.isArray(x.ids) && x.ids.length)
+    .map((x) => Number(x.level) || 0)
+    .filter((n) => n > 0);
+  return withIds.length ? Math.min(...withIds) : 1;
+}
+
+/** ขั้นถัดไปที่ต้องพิจารณา (เริ่มที่ขั้นของ chain ไม่ใช่ 1 เสมอ) */
+function memoNextLevel(row) {
+  const arr = approvals.parseApprovals(row.approval_data);
+  if (arr.length) return Math.max(...arr.map((a) => Number(a.level) || 0)) + 1;
+  return memoStartLevel(row);
+}
+
+/**
+ * ผู้ใช้คนนี้เป็น "ผู้อนุมัติขั้นที่ 1" ในหน้า + เพิ่มเจ้าหน้าที่ (ลำดับขั้นบันทึกข้อความ) หรือไม่
+ *   = มีชื่ออยู่ในคอลัมน์ขั้นที่ 1 (ของใครก็ได้) หรืออยู่ในลำดับรวมขั้นที่ 1
+ */
+async function memoIsLevel1Approver(userId) {
+  const id = Number(userId) || 0;
+  if (!id) return false;
+  const per = await approvals.getMemoApproversPerPerson();
+  if (Object.values(per['1'] || {}).some((v) => Number(v) === id)) return true;
+  const flat = await approvals.getSystemApprovers('memo');
+  return (flat['1'] || []).map(Number).includes(id);
+}
+
+/**
+ * สร้าง chain snapshot ของผู้จัดทำ + ข้ามขั้นที่ 1 เมื่อผู้จัดทำเป็นผู้อนุมัติขั้นที่ 1 เอง
+ * @returns {{ chain: Array<{level:number, ids:number[], skipped?:boolean}>, skip: boolean }}
+ */
+async function memoBuildChain(staffId) {
+  const ap = await memoChainFor(staffId);
+  const chain = [1, 2, 3].filter((l) => (ap[l] || []).length).map((l) => ({ level: l, ids: ap[l].map(Number) }));
+  // ข้ามได้เฉพาะเมื่อมีผู้อนุมัติขั้นที่ 2 ให้รับเรื่องต่อ (ไม่งั้นเรื่องจะค้าง)
+  const skip = (await memoIsLevel1Approver(staffId)) && (ap[2] || []).length > 0;
+  if (skip) {
+    const i = chain.findIndex((x) => Number(x.level) === 1);
+    if (i >= 0) chain[i] = { level: 1, ids: [], skipped: true };
+  }
+  return { chain, skip };
+}
+
+/** id ของผู้รับที่เลือกในช่อง "ส่งบันทึกข้อความถึง" (JSON array) */
+function memoSendToId(json) {
+  try {
+    const arr = JSON.parse(json || '[]');
+    if (Array.isArray(arr) && arr.length) return Number(arr[0].id) || 0;
+  } catch (e) { /* ignore */ }
+  return 0;
+}
+
 /** ตัวเลือกในส่วน ปฏิบัติราชการ/รักษาราชการแทน (ขั้นที่ 2) — ติ๊กได้หลายช่อง */
 const MEMO_ACT_CHOICES = ['ทราบ', 'ลงนามแล้ว', 'อนุญาต', 'ไม่อนุญาต', 'อนุมัติ', 'ไม่อนุมัติ', 'ชอบ/ให้ดำเนินการตามเสนอ'];
 
@@ -300,7 +375,8 @@ router.get('/memos', auth.requireAuth, async (req, res) => {
   if (status === 'myapprove') {
     rows = rows.filter(async (r) => {
       if (r.status !== 'submitted') return false;
-      const next = (r.approval_level || 0) + 1;
+      // ขั้นถัดไปตาม chain snapshot (บันทึกที่ผู้จัดทำเป็นผู้อนุมัติขั้นที่ 1 จะเริ่มที่ขั้นที่ 2)
+      const next = memoNextLevel(r);
       // ส่งต่อเฉพาะเจาะจง (เรียนเสนอจากขั้นที่ 1) → เฉพาะผู้ที่ถูกเลือก (และ admin) เห็นเป็นงานรออนุมัติ
       if (r.next_approver_id) {
         return Number(r.next_approver_id) === req.user.id || req.user.role === 'admin';
@@ -317,6 +393,9 @@ router.get('/memos', auth.requireAuth, async (req, res) => {
     ...r,
     required_levels: await memoRequired(r),
     approvals: approvals.parseApprovals(r.approval_data),
+    // ขั้นเริ่มต้น/ขั้นถัดไป — บันทึกที่ผู้จัดทำเป็นผู้อนุมัติขั้นที่ 1 เอง จะเริ่มที่ขั้นที่ 2
+    start_level: memoStartLevel(r),
+    next_level: memoNextLevel(r),
   })));
   res.json({ memos: out });
 });
@@ -344,19 +423,29 @@ router.post('/memos', auth.requireAuth, memoUpload, uploadErrorHandler, async (r
   // เมื่อกดส่งจริง: สร้างสายการอนุมัติจากลำดับขั้น (snapshot ณ เวลาส่ง) + ระดับเริ่มต้น 0
   let approvalChain = null;
   let approvalLevel = 0;
+  let firstApproverId = null;
   if (status === 'submitted') {
     // snapshot สายอนุมัติของ "ผู้จัดทำ" ณ เวลาส่ง (รายบุคคล)
-    const ap = await memoChainFor(req.user.id);
-    const chain = [1, 2, 3].filter((l) => (ap[l] || []).length).map((l) => ({ level: l, ids: ap[l].map(Number) }));
-    approvalChain = JSON.stringify(chain);
+    //   ผู้จัดทำที่เป็นผู้อนุมัติขั้นที่ 1 เอง → ขั้นที่ 1 เป็นช่องว่าง (ข้าม) เริ่มที่ขั้นที่ 2
+    const built = await memoBuildChain(req.user.id);
+    approvalChain = JSON.stringify(built.chain);
+    if (built.skip) {
+      /*
+       * ผู้จัดทำเลือก "ส่งบันทึกข้อความถึง" = ผู้อนุมัติขั้นที่ 2 → ส่งตรงถึงคนนั้น
+       * (ต้องอยู่ในรายชื่อขั้นที่ 2 เท่านั้น · ไม่ระบุ/ไม่ถูกต้อง = ใช้ผู้อนุมัติขั้นที่ 2 ตามสาย)
+       */
+      const picked = memoSendToId(b.send_to);
+      const level2 = [...new Set([...(await memoLevelIds({ approval_chain: approvalChain }, 2)), ...(await memoLevelCandidates(2))])];
+      if (picked && level2.includes(picked)) firstApproverId = picked;
+    }
   }
   const info = await db.prepare(`INSERT INTO memos
-    (doc_no, user_id, title, content, date, status, office, urgency, to_text, ref_files, enc_files, draft_file, send_to, approval_level, approval_data, approval_chain)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(docNo, req.user.id, String(b.title).trim(), (b.content || '').trim(),
+    (doc_no, user_id, title, content, date, status, office, urgency, to_text, ref_files, enc_files, draft_file, send_to, approval_level, approval_data, approval_chain, next_approver_id)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(docNo, req.user.id, String(b.title).trim(), (b.content || '').trim(),
     (b.date || simdate.todayISO()), status, office || null, urgency,
     (b.to_text || '').trim() || null, JSON.stringify(refFiles), JSON.stringify(encFiles),
     draftFile ? JSON.stringify(draftFile) : null, (b.send_to || '').trim() || null,
-    approvalLevel, '[]', approvalChain);
+    approvalLevel, '[]', approvalChain, firstApproverId);
   const newId = info.lastInsertRowid;
   if (status === 'submitted') {
     // แจ้งเตือน Telegram ไปยังผู้อนุมัติขั้นที่ 1 ว่ามีบันทึกข้อความใหม่ส่งเข้ามา
@@ -376,7 +465,8 @@ router.put('/memos/:id/approve', auth.requireAuth, async (req, res) => {
   if (row.status !== 'submitted') return res.status(400).json({ error: 'รายการนี้ไม่รอการอนุมัติแล้ว' });
   const required = await memoRequired(row);
   const approvalsArr = approvals.parseApprovals(row.approval_data);
-  const nextLevel = approvalsArr.length + 1;
+  // ขั้นถัดไป = ตาม chain snapshot (บันทึกที่ผู้จัดทำเป็นผู้อนุมัติขั้นที่ 1 จะเริ่มที่ขั้นที่ 2)
+  const nextLevel = memoNextLevel(row);
   if (nextLevel > required) return res.status(400).json({ error: 'รายการนี้ได้รับการอนุมัติครบทุกขั้นแล้ว' });
   if (!await canDecideMemo(req.user, row, nextLevel)) {
     return res.status(403).json({ error: `คุณไม่มีสิทธิ์อนุมัติ${approvals.levelLabel(nextLevel)} (เฉพาะผู้ที่ได้รับมอบหมายเท่านั้น)` });
@@ -528,7 +618,7 @@ router.put('/memos/:id/reject', auth.requireAuth, async (req, res) => {
   if (!row) return res.status(404).json({ error: 'ไม่พบบันทึกข้อความ' });
   if (row.status !== 'submitted') return res.status(400).json({ error: 'รายการนี้ไม่รอการอนุมัติแล้ว' });
   const approvalsArr = approvals.parseApprovals(row.approval_data);
-  const nextLevel = approvalsArr.length + 1;
+  const nextLevel = memoNextLevel(row);
   if (!await canDecideMemo(req.user, row, nextLevel)) {
     return res.status(403).json({ error: 'คุณไม่มีสิทธิ์พิจารณาบันทึกข้อความนี้' });
   }
@@ -554,7 +644,7 @@ router.put('/memos/:id/return', auth.requireAuth, async (req, res) => {
   if (!row) return res.status(404).json({ error: 'ไม่พบบันทึกข้อความ' });
   if (row.status !== 'submitted') return res.status(400).json({ error: 'รายการนี้ไม่รอการอนุมัติแล้ว' });
   const approvalsArr = approvals.parseApprovals(row.approval_data);
-  const nextLevel = approvalsArr.length + 1;
+  const nextLevel = memoNextLevel(row);
   if (!await canDecideMemo(req.user, row, nextLevel)) {
     return res.status(403).json({ error: 'คุณไม่มีสิทธิ์พิจารณาบันทึกข้อความนี้' });
   }
@@ -585,7 +675,7 @@ router.post('/memos/:id/sign-draft', auth.requireAuth, async (req, res) => {
   if (!draft || !draft.file) return res.status(400).json({ error: 'บันทึกข้อความนี้ไม่มีไฟล์ร่างหนังสือส่ง' });
   if (!req.user.signature) return res.status(400).json({ error: 'คุณยังไม่มีลายเซ็นในระบบ — กรุณาอัปโหลดลายเซ็นก่อนลงนามในร่างเอกสาร' });
   const approvalsArr = approvals.parseApprovals(row.approval_data);
-  const nextLevel = approvalsArr.length + 1;
+  const nextLevel = memoNextLevel(row);
   // เฉพาะผู้อนุมัติขั้นที่ 2 และ 3 (ขั้นที่กำลังรอพิจารณา) เท่านั้นที่ลงนามในร่างเอกสารได้
   if (![2, 3].includes(nextLevel)) {
     return res.status(400).json({ error: 'ลงนามในร่างเอกสารได้เฉพาะผู้อนุมัติขั้นที่ 2 หรือ 3 เท่านั้น' });
@@ -660,6 +750,7 @@ router.put('/memos/:id', auth.requireAuth, memoUpload, uploadErrorHandler, async
   let revisionNote = row.revision_note || null;
   let justSubmitted = false;
   let resubmittedToPrevLevel = false;
+  let firstApproverId = row.next_approver_id || null;
   if (status === 'submitted' && row.status !== 'submitted') {
     if (row.status === 'returned' && (row.approval_level || 0) >= 1) {
       approvalLevel = row.approval_level || 1;
@@ -669,13 +760,20 @@ router.put('/memos/:id', auth.requireAuth, memoUpload, uploadErrorHandler, async
       justSubmitted = true;
       resubmittedToPrevLevel = true;
     } else {
-      const ap = await memoChainFor(req.user.id);
-      const chain = [1, 2, 3].filter((l) => (ap[l] || []).length).map((l) => ({ level: l, ids: ap[l].map(Number) }));
-      approvalChain = JSON.stringify(chain);
+      // ผู้จัดทำที่เป็นผู้อนุมัติขั้นที่ 1 เอง → ขั้นที่ 1 เป็นช่องว่าง (ข้าม) เริ่มที่ขั้นที่ 2
+      const built = await memoBuildChain(req.user.id);
+      approvalChain = JSON.stringify(built.chain);
       approvalLevel = 0;
       approvalData = '[]';
       revisionNote = null;
       justSubmitted = true;
+      firstApproverId = null;
+      if (built.skip) {
+        // ผู้จัดทำเลือก "ส่งบันทึกข้อความถึง" = ผู้อนุมัติขั้นที่ 2 → ส่งตรงถึงคนนั้น
+        const picked = memoSendToId(b.send_to);
+        const level2 = [...new Set([...(await memoLevelIds({ approval_chain: approvalChain }, 2)), ...(await memoLevelCandidates(2))])];
+        if (picked && level2.includes(picked)) firstApproverId = picked;
+      }
     }
   }
   await db.prepare(`UPDATE memos SET doc_no=?, title=?, content=?, date=?, status=?, office=?, urgency=?, to_text=?,
@@ -685,7 +783,7 @@ router.put('/memos/:id', auth.requireAuth, memoUpload, uploadErrorHandler, async
       (b.to_text || '').trim() || null, JSON.stringify(refFiles), JSON.stringify(encFiles),
       draftFile ? JSON.stringify(draftFile) : null, (b.send_to || '').trim() || null,
       approvalChain, approvalLevel, approvalData, revisionNote,
-      (resubmittedToPrevLevel || !justSubmitted) ? (row.next_approver_id || null) : null,
+      (resubmittedToPrevLevel || !justSubmitted) ? (row.next_approver_id || null) : firstApproverId,
       justSubmitted ? null : row.decided_by, justSubmitted ? null : row.decided_at, id);
   if (justSubmitted) {
     if (resubmittedToPrevLevel) {

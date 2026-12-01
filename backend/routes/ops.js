@@ -709,9 +709,25 @@ router.get('/my-pending', auth.requireAuth, async (req, res) => {
   if (memoLevels.length) {
     const memRows = await db.prepare(`SELECT id, approval_level, approval_chain, next_approver_id FROM memos WHERE status = 'submitted'`).all();
     const liveChain = await approvals.getSystemApprovers('memo');
+    /*
+     * ขั้นถัดไปของบันทึกข้อความ
+     *   ผู้ใช้สั่ง 1 ธ.ค. 2569: บันทึกที่ผู้จัดทำเป็นผู้อนุมัติขั้นที่ 1 เอง จะเริ่มที่ขั้นที่ 2
+     *   → ขั้นที่ 1 ใน chain เป็นช่องว่าง (ids ว่าง) จึงต้องหาขั้นแรกที่มีผู้อนุมัติจริง
+     */
+    const nextLevelOf = (m) => {
+      const done = Number(m.approval_level) || 0;
+      if (done) return done + 1;
+      let chain = [];
+      try { chain = JSON.parse(m.approval_chain || '[]'); } catch (e) { chain = []; }
+      const levels = (Array.isArray(chain) ? chain : [])
+        .filter((x) => Array.isArray(x.ids) && x.ids.length)
+        .map((x) => Number(x.level) || 0)
+        .filter((n) => n > 0);
+      return levels.length ? Math.min(...levels) : 1;
+    };
     for (const l of memoLevels) memoApprove[l] = 0;
     for (const m of memRows) {
-      const next = (m.approval_level || 0) + 1;
+      const next = nextLevelOf(m);
       if (!memoLevels.includes(next)) continue;
       let ok = false;
       // ส่งต่อเฉพาะเจาะจง (เรียนเสนอ / ผ่านเรื่อง) → นับเฉพาะผู้ที่ถูกเลือก (และ admin)

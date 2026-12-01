@@ -18,21 +18,35 @@ const props = defineProps({
 });
 
 /** จำนวนขั้นที่ดำเนินการแล้ว (รวมตรวจสอบ + อนุมัติ) — ตรรกะเดียวกับ UI.approvalDone */
-const done = () => (props.record.approvals && props.record.approvals.length) || props.record.approval_level || 0;
+const doneRaw = () => (props.record.approvals && props.record.approvals.length) || props.record.approval_level || 0;
+
+/**
+ * ขั้นเริ่มต้นของสายอนุมัติ
+ *   ผู้ใช้สั่ง 1 ธ.ค. 2569: บันทึกข้อความที่ผู้จัดทำเป็นผู้อนุมัติขั้นที่ 1 เอง จะเริ่มที่ขั้นที่ 2
+ *   (เซิร์ฟเวอร์ส่ง start_level มา) → ขั้นที่ข้ามไปนับเป็น "ดำเนินการแล้ว"
+ */
+const startLevel = () => Math.max(1, Number(props.record.start_level) || 1);
+
+const done = () => doneRaw() + (startLevel() - 1);
 
 const required = () => props.record.required_levels || 1;
 
 /** รายการขั้นที่ต้องแสดง */
 const steps = () => {
   const out = [];
-  const d = done();
   // ระดับ 1 ใน approval_data ของระบบลา = ตรวจสอบ (ไม่ใช่ "อนุมัติขั้นที่ 1")
   const isLeave = props.record.leave_type && !props.levelNames;
   if (isLeave) {
     out.push({ i: 1, a: (props.record.approvals || []).find((x) => x.level === 1), label: 'ตรวจสอบ', isReview: true });
     for (let i = 2; i <= required(); i++) out.push({ i, a: (props.record.approvals || []).find((x) => x.level === i) });
   } else {
-    for (let i = 1; i <= required(); i++) out.push({ i, a: (props.record.approvals || []).find((x) => x.level === i) });
+    for (let i = 1; i <= required(); i++) {
+      out.push({
+        i,
+        a: (props.record.approvals || []).find((x) => x.level === i),
+        skipped: i < startLevel(),
+      });
+    }
   }
   return out;
 };
@@ -49,6 +63,7 @@ function labelOf(s) {
 function tone(s) {
   const d = done();
   if (s.a) return { bg: '#dcfce7', clr: '#15803d' };
+  if (s.skipped) return { bg: '#e2e8f0', clr: '#64748b' };
   if (s.isReview && !s.a && props.record.status === 'pending' && !props.record.reviewed) {
     return { bg: '#fef3c7', clr: '#92400e' };
   }
@@ -57,11 +72,12 @@ function tone(s) {
 }
 
 function waitText(s) {
+  if (s.skipped) return '— ข้าม (ผู้จัดทำเป็นผู้อนุมัติขั้นนี้) —';
   return s.isReview && !s.a ? '— รอตรวจสอบ —' : '— รออนุมัติ —';
 }
 
 function isCurrent(s) {
-  return props.record.status === 'pending' && s.i === done() + 1;
+  return props.record.status === 'pending' && !s.skipped && s.i === done() + 1;
 }
 </script>
 
