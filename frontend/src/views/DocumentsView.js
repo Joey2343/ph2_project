@@ -173,6 +173,13 @@ export const DocumentsView = {
 
     // currentSomeSelected must be accessible from save()
     var currentSomeSelected = new Set();
+    /*
+     * กลุ่มโรงเรียนที่เลือก (ส่งเป็นกลุ่ม) — ผู้ใช้แจ้ง 1 ธ.ค. 2569
+     *   เดิม save() อ่านชื่อกลุ่มจาก "ข้อความ" ในกล่องผลลัพธ์ → อ่านไม่ตรง
+     *   ทำให้ส่งไปทุกโรงเรียน (หรือไม่ส่งเลยเมื่อเลือกหลายกลุ่ม)
+     *   ตอนนี้เก็บ Set ไว้ใช้ตรง ๆ
+     */
+    var currentGroupsSelected = new Set();
 
     if (!isSchool || isSchoolToSchool) {
       // === ส่งถึงสำหรับ สพป. ส่งไปสถานศึกษา และ สถานศึกษาส่งไปสถานศึกษาในสังกัด (โครงเดียวกัน — 3 ตัวเลือก)
@@ -289,7 +296,7 @@ export const DocumentsView = {
           renderSomeList('');
           someSearch.addEventListener('input', function() { renderSomeList(someSearch.value); });
         } else if (type === 'school_groups') {
-          var grpSelected = new Set();
+          // ใช้ Set เดียวกับที่ save() อ่าน (ห้ามประกาศใหม่ในบล็อกนี้ ไม่งั้นเงาภายนอกและค่าไม่ถึง save)
           // panel หลัก
           var grpPanel = UI.h('div', { id: 'send-group-panel', style: { marginBottom: '4px' } });
           subPanelRef.append(grpPanel);
@@ -299,11 +306,11 @@ export const DocumentsView = {
           grpResultDiv.onclick = function() { grpPanel.style.display = 'block'; grpBtnRow.style.display = 'flex'; grpResultDiv.style.display = 'none'; };
           function showGrpResult() {
             grpResultDiv.innerHTML = '';
-            if (!grpSelected.size) { grpResultDiv.style.display = 'none'; return; }
+            if (!currentGroupsSelected.size) { grpResultDiv.style.display = 'none'; return; }
             grpResultDiv.style.display = 'block';
             // นับจำนวนโรงเรียนทั้งหมดในกลุ่มที่เลือก
-            var totalSchools = targetSchools.filter(function(s) { return grpSelected.has(s.group_name || ''); }).length;
-            var arr = Array.from(grpSelected);
+            var totalSchools = targetSchools.filter(function(s) { return currentGroupsSelected.has(s.group_name || ''); }).length;
+            var arr = Array.from(currentGroupsSelected);
             grpResultDiv.append(UI.h('span', { style: { fontWeight: '600' } }, '● เลือก ' + arr.length + ' กลุ่ม (' + totalSchools + ' โรงเรียน): '));
             grpResultDiv.append(UI.h('span', {}, arr.join(', ')));
             grpResultDiv.append(UI.h('span', { style: { color: '#6366f1', marginLeft: '8px', fontSize: '11px' } }, ' (คลิกเพื่อแก้ไข)'));
@@ -315,7 +322,7 @@ export const DocumentsView = {
           // ปุ่มล้าง/ตกลง
           var grpBtnRow = UI.h('div', { style: { display: 'flex', gap: '6px', marginBottom: '6px' } });
           grpBtnRow.append(
-            UI.h('button', { type: 'button', className: 'btn btn-outline', style: { fontSize: '13px', padding: '4px 14px' }, onclick: function() { grpSelected.clear(); renderGrpList(); } }, 'ล้างทั้งหมด'),
+            UI.h('button', { type: 'button', className: 'btn btn-outline', style: { fontSize: '13px', padding: '4px 14px' }, onclick: function() { currentGroupsSelected.clear(); renderGrpList(); } }, 'ล้างทั้งหมด'),
             UI.h('button', { type: 'button', className: 'btn btn-primary', style: { fontSize: '13px', padding: '4px 14px' }, onclick: function() { grpPanel.style.display = 'none'; grpBtnRow.style.display = 'none'; showGrpResult(); } }, 'ตกลง')
           );
           subPanelRef.append(grpBtnRow);
@@ -323,18 +330,18 @@ export const DocumentsView = {
           var grpListWrap = UI.h('div', { style: { maxHeight: '200px', overflowY: 'auto', background: '#fff', padding: '4px', borderRadius: '6px', border: '1px solid #e2e8f0' } });
           grpPanel.append(grpListWrap);
           grpAllCb.onchange = function() {
-            schoolGroups.forEach(function(g) { if (grpAllCb.checked) grpSelected.add(g); else grpSelected.delete(g); });
+            schoolGroups.forEach(function(g) { if (grpAllCb.checked) currentGroupsSelected.add(g); else currentGroupsSelected.delete(g); });
             renderGrpList();
           };
           function renderGrpList() {
             grpListWrap.innerHTML = '';
             grpAllLabel.textContent = 'เลือกทั้งหมด (' + schoolGroups.length + ' กลุ่ม)';
-            grpAllCb.checked = schoolGroups.length > 0 && schoolGroups.every(function(g) { return grpSelected.has(g); });
+            grpAllCb.checked = schoolGroups.length > 0 && schoolGroups.every(function(g) { return currentGroupsSelected.has(g); });
             schoolGroups.forEach(function(g) {
               var count = targetSchools.filter(function(s) { return (s.group_name || '') === g; }).length;
-              var cb = UI.h('input', { type: 'checkbox', value: g, checked: grpSelected.has(g), style: { width: '14px', height: '14px', accentColor: 'var(--primary)', verticalAlign: 'middle', marginRight: '4px' } });
-              cb.onchange = function() { if (cb.checked) grpSelected.add(g); else grpSelected.delete(g); };
-              var item = UI.h('div', { style: { padding: '5px 4px', cursor: 'pointer', fontSize: '13px', borderBottom: '1px solid #f8fafc', display: 'flex', alignItems: 'center', gap: '6px', background: grpSelected.has(g) ? '#eff6ff' : 'transparent' } });
+              var cb = UI.h('input', { type: 'checkbox', value: g, checked: currentGroupsSelected.has(g), style: { width: '14px', height: '14px', accentColor: 'var(--primary)', verticalAlign: 'middle', marginRight: '4px' } });
+              cb.onchange = function() { if (cb.checked) currentGroupsSelected.add(g); else currentGroupsSelected.delete(g); };
+              var item = UI.h('div', { style: { padding: '5px 4px', cursor: 'pointer', fontSize: '13px', borderBottom: '1px solid #f8fafc', display: 'flex', alignItems: 'center', gap: '6px', background: currentGroupsSelected.has(g) ? '#eff6ff' : 'transparent' } });
               item.append(cb, UI.h('span', { style: { flex: 1 } }, g), UI.h('span', { style: { fontSize: '11px', color: '#94a3b8' }, }, count + ' โรงเรียน'));
               item.onclick = function(e) { if (e.target === cb) return; cb.checked = !cb.checked; cb.onchange(); };
               grpListWrap.append(item);
@@ -410,17 +417,18 @@ export const DocumentsView = {
           var selectedCodes = [...currentSomeSelected].map(function(v) { return v.split(' ')[0]; });
           fd.append('recipient_schools', JSON.stringify(selectedCodes));
         } else if (chosen.value === 'school_groups') {
-          // Read selected groups from result div text
-          var grpResult = document.querySelector('#send-sub-panel div[style*="f0fdf4"]');
-          var grpText = '';
-          if (grpResult) {
-            var fullText = grpResult.textContent || '';
-            var parts = fullText.split(':');
-            if (parts.length > 1) grpText = parts[1].split('(')[0].trim();
-          }
-          fd.append('to_org', grpText ? 'กลุ่ม: ' + grpText : 'กลุ่มโรงเรียนทั้งหมด');
-          // Send all schools in selected groups as recipient_schools (school_to_school: ตัดโรงเรียนตัวเองออก)
-          var grpSchoolCodes = targetSchools.filter(function(s) { return !grpText || (s.group_name || '') === grpText; }).map(function(s) { return s.code; });
+          /*
+           * ส่งเป็นกลุ่มโรงเรียน — ผู้ใช้แจ้ง 1 ธ.ค. 2569: เดิมส่งไป "ทุกโรงเรียน"
+           *   สาเหตุ: อ่านชื่อกลุ่มจากข้อความในกล่องผลลัพธ์ (ถ้าอ่านไม่ได้ = ว่าง → เก็บทุกโรงเรียน)
+           *   ตอนนี้อ่านจาก Set ที่ผู้ใช้ติ๊กจริง (currentGroupsSelected)
+           */
+          var grpNames = Array.from(currentGroupsSelected);
+          if (!grpNames.length) return UI.toast('กรุณาเลือกกลุ่มโรงเรียนก่อนกดส่ง', 'error');
+          var grpSchoolCodes = targetSchools
+            .filter(function (s) { return currentGroupsSelected.has(s.group_name || ''); })
+            .map(function (s) { return s.code; });
+          if (!grpSchoolCodes.length) return UI.toast('ไม่พบโรงเรียนในกลุ่มที่เลือก', 'error');
+          fd.append('to_org', 'ส่งกลุ่มโรงเรียน: ' + grpNames.join(', '));
           fd.append('recipient_schools', JSON.stringify(grpSchoolCodes));
         }
         // หมายเหตุ: append recipient_schools เพียงครั้งเดียวในแต่ละสาขา — ส่งซ้ำทำให้ backend อ่านค่าไม่ได้และไม่สร้างผู้รับ

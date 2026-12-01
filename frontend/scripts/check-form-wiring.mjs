@@ -981,6 +981,20 @@ check(/COALESCE\(user_group, 'office'\) <> 'school'/.test(opsIncidentSrc),
 check(/u\.user_group \|\| 'office'\) !== 'school'/.test(incidentStaffSrc),
   'หน้าต่างกำหนดเจ้าหน้าที่: ซ่อนรายชื่อเจ้าหน้าที่สถานศึกษา');
 
+/* ── ㉞ ส่งหนังสือเป็นกลุ่มโรงเรียน — ต้องส่งเฉพาะโรงเรียนในกลุ่ม (ผู้ใช้แจ้ง 1 ธ.ค. 2569) ── */
+console.log('\n㉞ ส่งหนังสือเป็นกลุ่มโรงเรียน');
+
+const docsViewSrc = readFileSync(join(ROOT, 'src', 'views', 'DocumentsView.js'), 'utf8');
+check((docsViewSrc.match(/var currentGroupsSelected = new Set\(\)/g) || []).length === 1,
+  'เก็บกลุ่มที่เลือกไว้ที่เดียว (ไม่ประกาศซ้ำในบล็อก — กันเงาและค่าไม่ถึง save)');
+check(/currentGroupsSelected\.has\(s\.group_name \|\| ''\)/.test(docsViewSrc),
+  'ดึงรหัสโรงเรียนจากกลุ่มที่ติ๊กจริง');
+check(!/!grpText \|\|/.test(docsViewSrc), 'ไม่มีการ fallback ไป "ทุกโรงเรียน" เมื่ออ่านชื่อกลุ่มไม่ได้แล้ว');
+check(/'ส่งกลุ่มโรงเรียน: ' \+ grpNames\.join\(', '\)/.test(docsViewSrc),
+  'ช่องถึงระบุ "ส่งกลุ่มโรงเรียน: …" (ไม่ชนกับ "กลุ่ม:" ของกลุ่มงาน)');
+check(/if \(!grpNames\.length\) return UI\.toast\('กรุณาเลือกกลุ่มโรงเรียนก่อนกดส่ง'/.test(docsViewSrc),
+  'ยังไม่เลือกกลุ่ม → เตือนก่อนส่ง');
+
 /* ── ㉒ ผู้อนุมัติขั้นต้น (สายสถานศึกษา) เลือกผู้อนุมัติ (ผู้ใช้สั่ง 26 พ.ย. 2569) ──
  *
  * ขั้นที่ 2 (อนุมัติขั้นต้น) → เลือกผู้อนุมัติ (ขั้นที่ 3) จากคอลัมน์ "ผู้อนุมัติ"
