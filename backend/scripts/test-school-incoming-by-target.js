@@ -11,8 +11,10 @@
  * สิ่งที่ต้องผ่าน
  *   ① บัญชีโรงเรียนที่ไม่ได้เป็นผู้รับรายคน แต่หนังสือถูกส่งถึงโรงเรียน → เห็นใน /my-incoming
  *   ② โรงเรียนอื่นต้องไม่เห็น
- *   ③ บัญชีที่ไม่ใช่เจ้าหน้าที่สารบัญ: เปิดดูแล้วสถานะไม่เปลี่ยน (ไม่สร้างแถวผู้รับ)
- *   ④ เจ้าหน้าที่สารบัญสถานศึกษา: เปิดดูแล้วเปลี่ยนเป็นอ่านแล้ว
+ *   ③ บัญชีที่ไม่ใช่เจ้าหน้าที่สารบัญ: เปิดดูแล้ว "อ่านแล้ว" เฉพาะของตัวเอง
+ *      (ผู้ใช้สั่ง 1 ธ.ค. 2569 · เดิมไม่เปลี่ยนสถานะเลย)
+ *      และต้องไม่ทำให้คอลัมน์ผู้รับฝั่งผู้ส่งเป็นอ่านแล้ว
+ *   ④ เจ้าหน้าที่สารบัญสถานศึกษา: เปิดดูแล้วทั้งโรงเรียนเป็นอ่านแล้ว
  *
  * ใช้: node scripts/test-school-incoming-by-target.js
  */
@@ -95,22 +97,32 @@ function check(ok, name, detail = '') {
     check(!ids(incOut).includes(docId), 'โรงเรียนอื่นไม่เห็น', `ได้ id: ${ids(incOut).join(',')}`);
 
     console.log('');
-    console.log('③ บัญชีที่ไม่ใช่เจ้าหน้าที่สารบัญ: เปิดดูแล้วสถานะไม่เปลี่ยน');
+    console.log('③ บัญชีที่ไม่ใช่เจ้าหน้าที่สารบัญ: เปิดดูแล้วอ่านแล้วเฉพาะของตัวเอง');
     const rd = await fetch(BASE + '/api/document-recipients/' + docId + '/read', {
       method: 'PUT',
       headers: { Cookie: cookieOther },
     });
     const rdBody = await rd.json().catch(() => ({}));
     check(rd.status === 200, `PUT /document-recipients/:id/read → 200 (ได้ ${rd.status})`);
-    check(Number(rdBody && rdBody.row && rdBody.row.is_read) !== 1, 'เซิร์ฟเวอร์ไม่ทำเครื่องหมายว่าอ่านแล้ว',
+    /*
+     * ผู้ใช้สั่ง 1 ธ.ค. 2569: ผู้ใช้ทั่วไปเปิดดู → "อ่านแล้ว" เฉพาะของตัวเอง
+     *   (เดิมไม่เปลี่ยนอะไรเลย) และต้องไม่ทำให้คอลัมน์ผู้รับฝั่งผู้ส่งเป็นอ่านแล้ว
+     */
+    check(Number(rdBody && rdBody.row && rdBody.row.is_read) === 1,
+      'เซิร์ฟเวอร์ทำเครื่องหมายว่าอ่านแล้ว (ของตัวเอง)',
       JSON.stringify(rdBody && rdBody.row));
     const after = await jget('/api/my-incoming', cookieOther);
     const rowAfter = ((after.body && after.body.documents) || []).find((d) => Number(d.id) === docId);
-    check(!rowAfter || Number(rowAfter.is_read) !== 1, 'สถานะในรายการยังไม่เป็นอ่านแล้ว',
+    check(rowAfter && Number(rowAfter.is_read) === 1, 'สถานะในรายการของตัวเองเป็นอ่านแล้ว',
       JSON.stringify(rowAfter && rowAfter.is_read));
-    const own = await db.prepare('SELECT id FROM document_recipients WHERE document_id = ? AND user_id = ?')
+    const own = await db.prepare('SELECT id, as_school, is_read FROM document_recipients WHERE document_id = ? AND user_id = ?')
       .get(docId, other);
-    check(!own, 'ไม่สร้างแถวผู้รับให้บัญชีที่ไม่ใช่เจ้าหน้าที่สารบัญ', JSON.stringify(own));
+    check(own && Number(own.is_read) === 1 && String(own.as_school) === SCHOOL_A,
+      'สร้างแถวผู้รับของตัวเอง (as_school = โรงเรียน · อ่านแล้ว)', JSON.stringify(own));
+    const clerkRowBefore = await db.prepare('SELECT is_read FROM document_recipients WHERE document_id = ? AND user_id = ?')
+      .get(docId, clerk);
+    check(!clerkRowBefore || Number(clerkRowBefore.is_read) === 0,
+      'แถวของเจ้าหน้าที่สารบัญยังไม่อ่าน (ผู้ส่งยังเห็น "ยังไม่อ่าน")', JSON.stringify(clerkRowBefore));
 
     console.log('');
     console.log('④ เจ้าหน้าที่สารบัญสถานศึกษา: เปิดดูแล้วเปลี่ยนเป็นอ่านแล้ว');

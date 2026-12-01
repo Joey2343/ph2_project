@@ -2036,14 +2036,18 @@ router.get('/my-incoming', auth.requireAuth, async (req, res) => {
     sql = `SELECT d.*, u.full_name AS creator_name, u.workplace AS creator_workplace,
                   COALESCE(u.user_group, 'office') AS creator_group,
                   /*
-                   * สถานะ "อ่านแล้ว" ของโรงเรียน — ผู้ใช้สั่ง 11 พ.ย. 2569
-                   *   เจ้าหน้าที่สารบัญเปิดดู = โรงเรียนอ่านแล้ว → ทุกคนในโรงเรียนเห็น "อ่านแล้ว"
-                   *   (แถวของคนอื่นที่ยังไม่มีแถวผู้รับ ก็ยังขึ้นอ่านแล้ว)
+                   * สถานะ "อ่านแล้ว" ของโรงเรียน
+                   *   · แถวของตัวเองถูกทำเครื่องหมาย (ผู้ใช้เปิดดูเอง) → อ่านแล้ว (เฉพาะของตัวเอง)
+                   *   · หรือ "เจ้าหน้าที่สารบัญสถานศึกษา" เปิดดู → โรงเรียนอ่านแล้ว (ทุกคนเห็น)
+                   *   ผู้ใช้สั่ง 1 ธ.ค. 2569: ผู้ใช้ทั่วไปเปิดดูแล้วต้องไม่ไปเปลี่ยนสถานะของผู้ส่ง
+                   *     (ผู้ส่งนับจากแถวของสารบัญเท่านั้น) และไม่ทำให้คนอื่นในโรงเรียนเป็นอ่านแล้ว
                    */
                   CASE WHEN COALESCE((SELECT r.is_read FROM document_recipients r
                                        WHERE r.document_id = d.id AND r.user_id = ? AND ${mine}
                                        ${prefer}), 0) = 1
                          OR EXISTS (SELECT 1 FROM document_recipients rs
+                                      JOIN document_staff ds ON ds.user_id = rs.user_id
+                                        AND ds.staff_type = 'school' AND ds.school_code = rs.as_school
                                      WHERE rs.document_id = d.id AND rs.as_school = ? AND rs.is_read = 1)
                        THEN 1 ELSE 0 END AS is_read,
                   (SELECT r.read_at FROM document_recipients r
@@ -2080,7 +2084,9 @@ router.get('/my-incoming', auth.requireAuth, async (req, res) => {
   /*
    * ผู้ใช้สั่ง 1 ธ.ค. 2569: "หนังสือที่ส่งไปสถานศึกษา → ทุกคนในสถานศึกษาได้รับหนังสือ"
    *   → ไม่กรองด้วยวันที่สมัครของผู้ใช้ในหน้านี้ (เดิมบัญชีที่สมัครหลังหนังสือมาถึงจะไม่เห็น)
-   *   · สถานะ "อ่านแล้ว" ยังนับเฉพาะเมื่อ "เจ้าหน้าที่สารบัญสถานศึกษา" เปิดดู (ดู PUT /document-recipients/:id/read)
+   *   · สถานะ "อ่านแล้ว" ของแต่ละคน = แถวของตัวเอง (ผู้ใช้สั่ง 1 ธ.ค. 2569)
+   *     หรือ "เจ้าหน้าที่สารบัญสถานศึกษา" เปิดดู → ทั้งโรงเรียนอ่านแล้ว
+   *     (ผู้ใช้ทั่วไปเปิดดูไม่ทำให้คนอื่นเป็นอ่านแล้ว และไม่กระทบคอลัมน์ผู้รับฝั่งผู้ส่ง)
    */
   const yc1 = docYearClause(req.query.year); if (yc1) { sql += yc1.clause; params.push(yc1.arg); }
   const wgi = (req.query.workgroup || '').trim(); if (wgi) { const sf = sangkadFilter(wgi); sql += sf.clause; params.push(...sf.args); }
@@ -2110,24 +2116,13 @@ router.put('/document-recipients/:docId/read', auth.requireAuth, async (req, res
   // ไม่ได้เลือกโรงเรียนไว้ → ใช้รหัสโรงเรียนของบัญชี (school_code → workplace → current_school)
   if (isSchool && !/^\d{7,8}$/.test(activeCode)) activeCode = schoolCodeOf(req.user);
 
-  /** สถานะอ่านของ "โรงเรียนที่กำลังใช้งาน" (ใช้ตอบกลับเมื่อไม่ได้เปลี่ยนอะไร) */
-  const readStateOf = async (code) => {
-    const row = code
-      ? await db.prepare(`
-          SELECT is_read FROM document_recipients
-          WHERE document_id = ? AND user_id = ?
-            AND (as_school = ? OR as_school IS NULL OR as_school = '')
-          ORDER BY (CASE WHEN as_school = ? THEN 0 ELSE 1 END), id LIMIT 1
-        `).get(docId, userId, code, code)
-      : await db.prepare('SELECT is_read FROM document_recipients WHERE document_id = ? AND user_id = ? ORDER BY id LIMIT 1')
-        .get(docId, userId);
-    return row && Number(row.is_read) === 1 ? 1 : 0;
-  };
-
   /*
-   * ผู้ใช้สั่ง 11 พ.ย. 2569: "เจ้าหน้าที่ในสถานศึกษาทุกคนเห็นหนังสือรับ แต่การเปิดดู
-   *   จะเปลี่ยนสถานะเป็นอ่านแล้วเฉพาะผู้ที่ถูกกำหนดเป็นเจ้าหน้าที่สารบัญสถานศึกษา"
-   * → บัญชีอื่นของโรงเรียนเปิดดูได้ แต่ไม่แตะสถานะ และไม่สร้างแถวผู้รับให้
+   * ผู้ใช้สั่ง 1 ธ.ค. 2569: ผู้ใช้ทั่วไปในโรงเรียน (ไม่ใช่เจ้าหน้าที่สารบัญ)
+   *   เปิดดูหนังสือรับ → "อ่านแล้ว" เฉพาะของตัวเอง
+   *   · ทำเครื่องหมายแถวของตัวเอง (as_school = โรงเรียนที่กำลังใช้งาน) — สร้างแถวถ้ายังไม่มี
+   *   · ไม่แตะแถวของคนอื่น → คอลัมน์ผู้รับฝั่งผู้ส่ง (แถวสารบัญ) ยังเป็น "ยังไม่อ่าน"
+   *     จนกว่าเจ้าหน้าที่สารบัญจะเปิดดู
+   *   · ไม่ทำเครื่องหมายทั้งโรงเรียน (ต่างจากเจ้าหน้าที่สารบัญ)
    */
   if (isSchool && req.user.role !== 'admin') {
     const isClerk = activeCode
@@ -2136,8 +2131,42 @@ router.put('/document-recipients/:docId/read', auth.requireAuth, async (req, res
         .get(activeCode, userId)
       : null;
     if (!isClerk) {
-      // คืนสถานะจริง (ไม่เปลี่ยน) — หน้าเว็บจะไม่แสดงว่าอ่านแล้ว
-      return res.json({ ok: true, row: { id: docId, is_read: await readStateOf(activeCode) } });
+      let ownRead = 0;
+      if (/^\d{7,8}$/.test(activeCode)) {
+        const exact = await db.prepare(`
+          UPDATE document_recipients SET is_read = 1, read_at = NOW()
+          WHERE document_id = ? AND user_id = ? AND as_school = ?
+        `).run(docId, userId, activeCode);
+        let changes = Number(exact && (exact.changes || exact.affectedRows)) || 0;
+        // แถวเก่าก่อนมีคอลัมน์ as_school → ทำเครื่องหมายเฉพาะแถวของตัวเอง (ไม่ตั้ง as_school)
+        if (!changes) {
+          const legacy = await db.prepare(`
+            UPDATE document_recipients SET is_read = 1, read_at = NOW()
+            WHERE document_id = ? AND user_id = ? AND (as_school IS NULL OR as_school = '')
+          `).run(docId, userId);
+          changes = Number(legacy && (legacy.changes || legacy.affectedRows)) || 0;
+        }
+        // ยังไม่มีแถวผู้รับเลย แต่หนังสือส่งถึงโรงเรียนนี้ → สร้างแถวของตัวเอง (อ่านแล้ว)
+        if (!changes) {
+          const targeted = await db
+            .prepare('SELECT 1 AS ok FROM document_school_targets WHERE document_id = ? AND school_code = ? LIMIT 1')
+            .get(docId, activeCode);
+          if (targeted) {
+            await db.prepare('INSERT INTO document_recipients (document_id, user_id, as_school, is_read, read_at) VALUES (?,?,?,1,NOW())')
+              .run(docId, userId, activeCode);
+            changes = 1;
+          }
+        }
+        ownRead = changes ? 1 : 0;
+      } else {
+        // ไม่รู้รหัสโรงเรียน → ทำเครื่องหมายเฉพาะแถวของตัวเอง
+        const mineRow = await db.prepare(`
+          UPDATE document_recipients SET is_read = 1, read_at = NOW()
+          WHERE document_id = ? AND user_id = ?
+        `).run(docId, userId);
+        ownRead = Number(mineRow && (mineRow.changes || mineRow.affectedRows)) ? 1 : 0;
+      }
+      return res.json({ ok: true, row: { id: docId, is_read: ownRead } });
     }
   }
 

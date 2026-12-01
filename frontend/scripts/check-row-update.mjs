@@ -196,8 +196,15 @@ check(new RegExp('row:\\s*\\{\\s*\\n\\s*approval_level:' + WIN + 'approvals,' + 
   '⚠️ ต้องคืน approvals ด้วย เพราะ UI.approvalDone() ใช้ approvals.length ก่อน approval_level');
 check(/row:\s*\{\s*\n\s*status:\s*'rejected'/.test(approve), 'rejectRequest คืน status rejected');
 const adminRoute = read(path.join('..', 'backend', 'routes', 'admin.js'));
-check(new RegExp('document-recipients/:docId/read' + WIN + 'is_read:\\s*1').test(adminRoute),
+check(new RegExp('document-recipients/:docId/read' + '[\\s\\S]{0,14000}?is_read:\\s*1').test(adminRoute),
   'ปุ่มอ่านหนังสือ คืน is_read: 1 (บั๊กเดิมคืนแค่ { ok: true })');
+/*
+ * ผู้ใช้สั่ง 1 ธ.ค. 2569: ผู้ใช้สถานศึกษาที่ไม่ใช่เจ้าหน้าที่สารบัญ
+ *   เปิดดู → "อ่านแล้ว" เฉพาะแถวของตัวเอง (คืน is_read: ownRead)
+ *   และต้องไม่มี UPDATE ทั้งโรงเรียนในเส้นทางนั้น (โรงเรียนอ่านแล้วต้องรอสารบัญ)
+ */
+check(/if \(!isClerk\) \{[\s\S]{0,3000}?is_read: ownRead/.test(adminRoute),
+  'ผู้ใช้สถานศึกษาที่ไม่ใช่สารบัญ: อ่านแล้วเฉพาะของตัวเอง (คืน is_read: ownRead)');
 check(new RegExp("cert-status/:id" + WIN + "cert_status:\\s*'เสร็จแล้ว'").test(adminRoute),
   'ปุ่มดำเนินการเสร็จแล้ว คืน cert_status');
 const opsRoute = read(path.join('..', 'backend', 'routes', 'ops.js'));

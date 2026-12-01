@@ -61,6 +61,7 @@ function check(ok, name, detail = '') {
     // teacher สมัคร "หลัง" หนังสือมาถึง (เดิมจะไม่เห็นหนังสือ)
     const clerk = await mkUser('clerk', A, '2026-10-01 09:00:00');
     const teacher = await mkUser('teacher', A, '2026-12-01 09:00:00');
+    const teacher2 = await mkUser('teacher2', A, '2026-12-01 09:00:00');
     const outsider = await mkUser('outsider', B, '2026-10-01 09:00:00');
     const st = await db.prepare("INSERT INTO document_staff (staff_type, user_id, school_code) VALUES ('school', ?, ?)")
       .run(clerk, A);
@@ -80,6 +81,7 @@ function check(ok, name, detail = '') {
 
     const cClerk = 'sid=' + (await auth.newSession(clerk));
     const cTeacher = 'sid=' + (await auth.newSession(teacher));
+    const cTeacher2 = 'sid=' + (await auth.newSession(teacher2));
     const cOut = 'sid=' + (await auth.newSession(outsider));
     const cAdmin = 'sid=' + (await auth.newSession(1));
 
@@ -94,17 +96,28 @@ function check(ok, name, detail = '') {
       'โรงเรียนอื่นไม่เห็น');
 
     console.log('');
-    console.log('② ผู้ใช้ที่ไม่ใช่สารบัญเปิดดู → สถานะไม่เปลี่ยน');
+    console.log('② ผู้ใช้ที่ไม่ใช่สารบัญเปิดดู → "อ่านแล้ว" เฉพาะของตัวเอง');
     const rT = await jput('/api/document-recipients/' + docId + '/read', cTeacher);
     check(rT.status === 200, `PUT read (ครู) → 200 (ได้ ${rT.status})`, JSON.stringify(rT.body));
-    check(rT.body && Number(rT.body.row && rT.body.row.is_read) === 0,
-      'คืนสถานะ "ยังไม่อ่าน" (ไม่เปลี่ยน)', JSON.stringify(rT.body));
+    check(rT.body && Number(rT.body.row && rT.body.row.is_read) === 1,
+      'คืนสถานะ "อ่านแล้ว" ของตัวเอง', JSON.stringify(rT.body));
+
+    const tListOwn = await jget('/api/my-incoming', cTeacher);
+    const tDocOwn = (tListOwn.body && tListOwn.body.documents ? tListOwn.body.documents : []).find((d) => Number(d.id) === docId);
+    check(tDocOwn && Number(tDocOwn.is_read) === 1, 'ครูเห็นหนังสือของตัวเองเป็น "อ่านแล้ว"', JSON.stringify(tDocOwn && tDocOwn.is_read));
+
+    const t2List = await jget('/api/my-incoming', cTeacher2);
+    const t2Doc = (t2List.body && t2List.body.documents ? t2List.body.documents : []).find((d) => Number(d.id) === docId);
+    check(t2Doc && Number(t2Doc.is_read) === 0,
+      'ครูคนอื่นในโรงเรียนเดียวกันยังเป็น "ยังไม่อ่าน"', JSON.stringify(t2Doc && t2Doc.is_read));
+
     const clerkRow = await db.prepare('SELECT is_read FROM document_recipients WHERE document_id = ? AND user_id = ?').get(docId, clerk);
     check(clerkRow && Number(clerkRow.is_read) === 0, 'แถวของสารบัญยังไม่อ่าน', JSON.stringify(clerkRow));
 
     const senderBefore = await jget('/api/document-recipients/' + docId, cAdmin);
     const recBefore = (senderBefore.body && senderBefore.body.recipients ? senderBefore.body.recipients : [])[0];
-    check(recBefore && Number(recBefore.is_read) === 0, 'ผู้ส่งเห็นสถานะ "ยังไม่อ่าน"', JSON.stringify(recBefore));
+    check(recBefore && Number(recBefore.is_read) === 0,
+      'คอลัมน์ผู้รับฝั่งผู้ส่งยังเป็น "ยังไม่อ่าน" (ไม่กระทบ)', JSON.stringify(recBefore));
 
     console.log('');
     console.log('③ สารบัญเปิดดู → โรงเรียนอ่านแล้ว → ผู้ส่งเห็น "อ่านแล้ว"');
@@ -117,6 +130,10 @@ function check(ok, name, detail = '') {
     const tList2 = await jget('/api/my-incoming', cTeacher);
     const tDoc2 = (tList2.body && tList2.body.documents ? tList2.body.documents : []).find((d) => Number(d.id) === docId);
     check(tDoc2 && Number(tDoc2.is_read) === 1, 'ทุกคนในโรงเรียนเห็น "อ่านแล้ว"', JSON.stringify(tDoc2 && tDoc2.is_read));
+    const t2List2 = await jget('/api/my-incoming', cTeacher2);
+    const t2Doc2 = (t2List2.body && t2List2.body.documents ? t2List2.body.documents : []).find((d) => Number(d.id) === docId);
+    check(t2Doc2 && Number(t2Doc2.is_read) === 1,
+      'ครูคนอื่นเห็น "อ่านแล้ว" หลังสารบัญเปิด', JSON.stringify(t2Doc2 && t2Doc2.is_read));
   } catch (e) {
     check(false, 'ทดสอบไม่จบ', e && e.stack ? e.stack.split('\n').slice(0, 4).join('\n') : String(e));
   } finally {
