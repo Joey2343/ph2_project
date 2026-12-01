@@ -2077,11 +2077,11 @@ router.get('/my-incoming', auth.requireAuth, async (req, res) => {
       params.push(activeCode, activeCode + '%');
     }
   }
-  // บัญชีสถานศึกษาที่ไม่ใช่เจ้าหน้าที่สารบัญ → เห็นเฉพาะเอกสารตั้งแต่ตัวเองเข้ามาในระบบ
-  if (isSchool && /^\d{7,8}$/.test(activeCode) && !await isSchoolDocClerk(req.user, activeCode)) {
-    sql += ' AND d.created_at >= ?';
-    params.push(joinedAtOf(req.user));
-  }
+  /*
+   * ผู้ใช้สั่ง 1 ธ.ค. 2569: "หนังสือที่ส่งไปสถานศึกษา → ทุกคนในสถานศึกษาได้รับหนังสือ"
+   *   → ไม่กรองด้วยวันที่สมัครของผู้ใช้ในหน้านี้ (เดิมบัญชีที่สมัครหลังหนังสือมาถึงจะไม่เห็น)
+   *   · สถานะ "อ่านแล้ว" ยังนับเฉพาะเมื่อ "เจ้าหน้าที่สารบัญสถานศึกษา" เปิดดู (ดู PUT /document-recipients/:id/read)
+   */
   const yc1 = docYearClause(req.query.year); if (yc1) { sql += yc1.clause; params.push(yc1.arg); }
   const wgi = (req.query.workgroup || '').trim(); if (wgi) { const sf = sangkadFilter(wgi); sql += sf.clause; params.push(...sf.args); }
   if (q) {

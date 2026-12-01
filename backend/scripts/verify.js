@@ -209,6 +209,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบหนังสือถึงสถานศึกษา — ทุกคนในโรงเรียนเห็น · เฉพาะสารบัญที่เปิดดูแล้วจึงเป็นอ่านแล้ว]');
+  results.push(run('test-school-incoming-all-users', [path.join(__dirname, 'test-school-incoming-all-users.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบงานหนังสือราชการของสำนักงานเขต — เปลี่ยนตัวสารบัญเขตแล้วต้องเห็นงานเดิมครบ]');
   results.push(run('test-office-doc-handover', [path.join(__dirname, 'test-office-doc-handover.js')], {
     env: { TEST_BASE_URL },

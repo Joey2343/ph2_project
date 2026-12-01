@@ -1502,8 +1502,13 @@ ph2_project/
     แม้บัญชีคนก่อนจะถูกลบออกจากระบบแล้ว — หนังสือยังอยู่ในฐานและผูกกับโรงเรียน
   - **ผู้ใช้ใหม่ของโรงเรียนที่ไม่ใช่เจ้าหน้าที่สารบัญ** เห็นเฉพาะเอกสารที่
     `documents.created_at >= users.created_at` ของตัวเอง (ไม่เห็นรายการก่อนหน้า)
+    · **ยกเว้น "หนังสือรับ" (`/my-incoming`)** — ผู้ใช้สั่ง 1 ธ.ค. 2569:
+      หนังสือที่ส่งไปสถานศึกษา **ทุกคนในโรงเรียนเห็น** (รวมรายการก่อนหน้า)
+      · สถานะ "อ่านแล้ว" ยังเปลี่ยนเฉพาะเมื่อ **เจ้าหน้าที่สารบัญ** เปิดดู
+        → ผู้ส่งเห็น "อ่านแล้ว" เมื่อสารบัญเปิดเท่านั้น
   - ใช้ `isSchoolDocClerk(user, code)` + `joinedAtOf(user)` ใน
-    `/documents?doc_type=outgoing` · `/my-incoming` · `/my-incoming-registered` · `/my-outgoing-registered`
+    `/documents?doc_type=outgoing` · `/my-incoming-registered` · `/my-outgoing-registered`
+    (ยกเว้น `/my-incoming` ตามข้อ выше)
   - **คนเดียวเป็นเจ้าหน้าที่สารบัญได้หลายโรงเรียน** — `POST /document-staff/school` เก็บเป็นรายแถว
     (school_code + user_id) และลบ/แก้เฉพาะโรงเรียนที่กำลังบันทึก ไม่กระทบโรงเรียนอื่น
   - เทสต์กันไว้ที่ `backend/scripts/test-school-clerk-scope.js` (อยู่ใน `npm run verify`)

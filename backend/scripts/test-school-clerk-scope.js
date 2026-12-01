@@ -101,9 +101,15 @@ function check(ok, name, detail = '') {
       `ได้ ${clerkRegIn.join(',')}`);
 
     console.log('');
-    console.log('② ผู้ใช้ใหม่ (ไม่ใช่เจ้าหน้าที่สารบัญ) ไม่เห็นรายการก่อนหน้า');
+    console.log('② ผู้ใช้ใหม่ (ไม่ใช่เจ้าหน้าที่สารบัญ)');
     const newIn = await ids('/api/my-incoming', newbieCookie);
-    check(!newIn.includes(inOld) && newIn.includes(inNew), 'หนังสือรับ: ไม่เห็นเก่า เห็นเฉพาะใหม่',
+    /*
+     * ผู้ใช้สั่ง 1 ธ.ค. 2569: "หนังสือที่ส่งไปสถานศึกษา → ทุกคนในโรงเรียนได้รับ"
+     *   → หนังสือรับเห็นได้ทั้งรายการเก่าและใหม่ (ไม่กรองด้วยวันที่สมัคร)
+     *   ส่วนรายการอื่น (หนังสือส่ง/ทะเบียน) ยังคงเห็นเฉพาะตั้งแต่ตัวเองเข้ามา
+     */
+    check(newIn.includes(inOld) && newIn.includes(inNew),
+      'หนังสือรับ: เห็นหนังสือที่ส่งถึงโรงเรียนทั้งหมด (รวมรายการก่อนหน้า)',
       `ได้ ${newIn.join(',')}`);
     const newOut = await ids('/api/documents?doc_type=outgoing', newbieCookie);
     check(!newOut.includes(outOld) && newOut.includes(outNew), 'หนังสือส่ง: ไม่เห็นเก่า เห็นเฉพาะใหม่',

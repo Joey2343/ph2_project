@@ -1,0 +1,148 @@
+'use strict';
+/**
+ * ทดสอบ "หนังสือส่งไปสถานศึกษา → ทุกคนในโรงเรียนเห็น · เฉพาะสารบัญที่เปิดดูแล้วจึงเป็นอ่านแล้ว"
+ * (ผู้ใช้สั่ง 1 ธ.ค. 2569)
+ *
+ * กติกาที่ต้องผ่าน
+ *   ① ผู้ใช้ทุกคนของโรงเรียนเห็นหนังสือใน "หนังสือรับ" (แม้สมัครหลังหนังสือมาถึง)
+ *   ② ผู้ใช้ที่ไม่ใช่เจ้าหน้าที่สารบัญเปิดดู → สถานะ "อ่านแล้ว" ไม่เปลี่ยน (ทั้งของตัวเองและของโรงเรียน)
+ *   ③ เจ้าหน้าที่สารบัญเปิดดู → โรงเรียนอ่านแล้ว → ผู้ส่งเห็น "อ่านแล้ว"
+ *
+ * ใช้: node scripts/test-school-incoming-all-users.js
+ */
+const path = require('path');
+const auth = require(path.join(__dirname, '..', 'lib', 'auth.js'));
+
+const BASE = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
+const A = '99000201';
+const B = '99000202';
+
+let pass = 0;
+let fail = 0;
+function check(ok, name, detail = '') {
+  if (ok) { pass += 1; console.log(`  ✔ ${name}`); }
+  else { fail += 1; console.log(`  ✖ ${name}`); if (detail) console.log(`      ${detail}`); }
+}
+
+(async () => {
+  console.log('');
+  const db = require(path.join(__dirname, '..', 'db.js'));
+  await db.init();
+
+  const madeUsers = [];
+  const madeStaff = [];
+  const madeDocs = [];
+
+  const mkUser = async (tag, code, createdAt) => {
+    const hash = await auth.hashPassword('Test1234**');
+    const info = await db.prepare(`INSERT INTO users
+      (username, password_hash, title, full_name, position, workplace, role, status,
+       user_group, school_code, current_school, created_at, approved_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      `zzallusers_${tag}_${Date.now()}`, hash, 'นาย', `ทดสอบ ทุกคน ${tag}`, 'เจ้าหน้าที่',
+      `${code} โรงเรียนทดสอบ ${tag}`, 'staff', 'active', 'school', code, `${code} โรงเรียนทดสอบ ${tag}`,
+      createdAt || '2026-10-01 09:00:00', '2026-10-01 09:00:00'
+    );
+    const id = Number(info.insertId);
+    madeUsers.push(id);
+    return id;
+  };
+
+  const jget = async (p, cookie) => {
+    const res = await fetch(BASE + p, { headers: { Cookie: cookie } });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  };
+  const jput = async (p, cookie) => {
+    const res = await fetch(BASE + p, { method: 'PUT', headers: { Cookie: cookie } });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  };
+
+  try {
+    // teacher สมัคร "หลัง" หนังสือมาถึง (เดิมจะไม่เห็นหนังสือ)
+    const clerk = await mkUser('clerk', A, '2026-10-01 09:00:00');
+    const teacher = await mkUser('teacher', A, '2026-12-01 09:00:00');
+    const outsider = await mkUser('outsider', B, '2026-10-01 09:00:00');
+    const st = await db.prepare("INSERT INTO document_staff (staff_type, user_id, school_code) VALUES ('school', ?, ?)")
+      .run(clerk, A);
+    madeStaff.push(Number(st.insertId));
+
+    const ins = await db.prepare(`INSERT INTO documents
+      (doc_type, doc_no, title, from_org, to_org, date, created_by, sender_type, school_code, body_text, created_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(
+      'outgoing', 'ทดสอบ/ทุกคน/1', 'ทดสอบหนังสือถึงทุกคนในโรงเรียน', 'สพป.แพร่ เขต 2',
+      `${A} โรงเรียนทดสอบ clerk`, '2026-11-11', 1, 'office', '', 'เนื้อหา', '2026-11-11 09:00:00'
+    );
+    const docId = Number(ins.insertId);
+    madeDocs.push(docId);
+    await db.prepare('INSERT INTO document_school_targets (document_id, school_code) VALUES (?,?)').run(docId, A);
+    await db.prepare('INSERT INTO document_recipients (document_id, user_id, as_school) VALUES (?,?,?)')
+      .run(docId, clerk, A);
+
+    const cClerk = 'sid=' + (await auth.newSession(clerk));
+    const cTeacher = 'sid=' + (await auth.newSession(teacher));
+    const cOut = 'sid=' + (await auth.newSession(outsider));
+    const cAdmin = 'sid=' + (await auth.newSession(1));
+
+    console.log('');
+    console.log('① ทุกคนในโรงเรียนเห็นหนังสือ (แม้สมัครหลังหนังสือมาถึง)');
+    const tList = await jget('/api/my-incoming', cTeacher);
+    const tDoc = (tList.body && tList.body.documents ? tList.body.documents : []).find((d) => Number(d.id) === docId);
+    check(tList.status === 200 && !!tDoc, 'ครูที่สมัครภายหลังเห็นหนังสือใน "หนังสือรับ"', JSON.stringify({ status: tList.status }));
+    check(tDoc && Number(tDoc.is_read) === 0, 'สถานะเริ่มต้น = ยังไม่อ่าน', JSON.stringify(tDoc && tDoc.is_read));
+    const oList = await jget('/api/my-incoming', cOut);
+    check(!(oList.body && oList.body.documents ? oList.body.documents : []).some((d) => Number(d.id) === docId),
+      'โรงเรียนอื่นไม่เห็น');
+
+    console.log('');
+    console.log('② ผู้ใช้ที่ไม่ใช่สารบัญเปิดดู → สถานะไม่เปลี่ยน');
+    const rT = await jput('/api/document-recipients/' + docId + '/read', cTeacher);
+    check(rT.status === 200, `PUT read (ครู) → 200 (ได้ ${rT.status})`, JSON.stringify(rT.body));
+    check(rT.body && Number(rT.body.row && rT.body.row.is_read) === 0,
+      'คืนสถานะ "ยังไม่อ่าน" (ไม่เปลี่ยน)', JSON.stringify(rT.body));
+    const clerkRow = await db.prepare('SELECT is_read FROM document_recipients WHERE document_id = ? AND user_id = ?').get(docId, clerk);
+    check(clerkRow && Number(clerkRow.is_read) === 0, 'แถวของสารบัญยังไม่อ่าน', JSON.stringify(clerkRow));
+
+    const senderBefore = await jget('/api/document-recipients/' + docId, cAdmin);
+    const recBefore = (senderBefore.body && senderBefore.body.recipients ? senderBefore.body.recipients : [])[0];
+    check(recBefore && Number(recBefore.is_read) === 0, 'ผู้ส่งเห็นสถานะ "ยังไม่อ่าน"', JSON.stringify(recBefore));
+
+    console.log('');
+    console.log('③ สารบัญเปิดดู → โรงเรียนอ่านแล้ว → ผู้ส่งเห็น "อ่านแล้ว"');
+    const rC = await jput('/api/document-recipients/' + docId + '/read', cClerk);
+    check(rC.status === 200 && Number(rC.body && rC.body.row && rC.body.row.is_read) === 1,
+      'สารบัญกดอ่านแล้ว → is_read = 1', JSON.stringify(rC.body));
+    const senderAfter = await jget('/api/document-recipients/' + docId, cAdmin);
+    const recAfter = (senderAfter.body && senderAfter.body.recipients ? senderAfter.body.recipients : [])[0];
+    check(recAfter && Number(recAfter.is_read) === 1, 'ผู้ส่งเห็น "อ่านแล้ว"', JSON.stringify(recAfter));
+    const tList2 = await jget('/api/my-incoming', cTeacher);
+    const tDoc2 = (tList2.body && tList2.body.documents ? tList2.body.documents : []).find((d) => Number(d.id) === docId);
+    check(tDoc2 && Number(tDoc2.is_read) === 1, 'ทุกคนในโรงเรียนเห็น "อ่านแล้ว"', JSON.stringify(tDoc2 && tDoc2.is_read));
+  } catch (e) {
+    check(false, 'ทดสอบไม่จบ', e && e.stack ? e.stack.split('\n').slice(0, 4).join('\n') : String(e));
+  } finally {
+    try {
+      for (const id of madeDocs) {
+        try { await db.prepare('DELETE FROM document_recipients WHERE document_id = ?').run(id); } catch (e) { /* ignore */ }
+        try { await db.prepare('DELETE FROM document_school_targets WHERE document_id = ?').run(id); } catch (e) { /* ignore */ }
+        try { await db.prepare('DELETE FROM documents WHERE id = ?').run(id); } catch (e) { /* ignore */ }
+      }
+      for (const id of madeStaff) {
+        try { await db.prepare('DELETE FROM document_staff WHERE id = ?').run(id); } catch (e) { /* ignore */ }
+      }
+      for (const id of madeUsers) {
+        try { await db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id); } catch (e) { /* ignore */ }
+        try { await db.prepare('DELETE FROM users WHERE id = ?').run(id); } catch (e) { /* ignore */ }
+      }
+    } catch (e) {
+      console.log('  – เก็บกวาดไม่สำเร็จ: ' + e.message);
+    }
+    await db.close();
+  }
+
+  console.log('');
+  console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
