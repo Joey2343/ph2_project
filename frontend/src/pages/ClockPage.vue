@@ -477,6 +477,20 @@ function exportDayXlsx() {
   window.open('/api/time/report.xlsx?period=day&date=' + encodeURIComponent(d), '_blank');
 }
 
+/**
+ * ข้อความคอลัมน์ "ล่วงเวลา" ในรายงานการลงเวลาทำงาน (ผู้ใช้สั่ง 1 ธ.ค. 2569)
+ *   แสดง "เวลาเข้าล่วงเวลา - เวลาออกล่วงเวลา" · ไม่มี = '-'
+ *   แถวไปราชการ/ลา/ไม่ได้ลงชื่อ → เว้นว่าง (ไม่มีเวลาทำงาน)
+ */
+function otText(r) {
+  if (!r) return '-';
+  if (r.is_travel || r.is_leave || r.is_absent) return '';
+  if (!r.ot_in && !r.ot_out) return '-';
+  const a = r.ot_in ? UI.time(r.ot_in) : '-';
+  const b = r.ot_out ? UI.time(r.ot_out) : 'ยังไม่ลง';
+  return `${a} - ${b}`;
+}
+
 /* ---------- admin: ตั้งค่าตำแหน่งที่ทำงาน ---------- */
 const locOpen = ref(false);
 const locSaving = ref(false);
@@ -1030,6 +1044,8 @@ onBeforeUnmount(() => {
                 <th>สถานที่ทำงาน</th>
                 <th>เวลาเข้า</th>
                 <th>เวลาออก</th>
+                <!-- ผู้ใช้สั่ง 1 ธ.ค. 2569: เพิ่มคอลัมน์ล่วงเวลา -->
+                <th>ล่วงเวลา</th>
               </tr>
             </thead>
             <tbody>
@@ -1044,6 +1060,7 @@ onBeforeUnmount(() => {
                 </td>
                 <td>{{ r.is_travel || r.is_leave || r.is_absent ? '' : UI.time(r.clock_in) }}</td>
                 <td>{{ r.is_travel || r.is_leave || r.is_absent ? '' : UI.time(r.clock_out) }}</td>
+                <td>{{ otText(r) }}</td>
               </tr>
             </tbody>
           </table>

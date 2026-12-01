@@ -234,6 +234,18 @@ function check(ok, name, detail = '') {
       JSON.stringify(found && { in: found.ot_in, out: found.ot_out }));
 
     console.log('');
+    console.log('⑤.๑ รายงานการลงเวลาทำงานมีข้อมูลล่วงเวลา (ผู้ใช้สั่ง 1 ธ.ค. 2569)');
+    {
+      const rep = await jget('/api/time/report?period=day&date=' + WORKDAY, adminCookie);
+      check(rep.status === 200, `GET /time/report → 200 (ได้ ${rep.status})`, JSON.stringify(rep.body && rep.body.error));
+      const repRow = (rep.body && rep.body.records ? rep.body.records : []).find((r) => Number(r.user_id) === user);
+      check(!!repRow, 'รายงานมีแถวของผู้ใช้', JSON.stringify((rep.body && rep.body.records || []).length));
+      check(repRow && !!repRow.ot_in && !!repRow.ot_out,
+        'แถวในรายงานมี ot_in/ot_out (คอลัมน์ล่วงเวลา)',
+        JSON.stringify(repRow && { in: repRow.ot_in, out: repRow.ot_out }));
+    }
+
+    console.log('');
     console.log('⑥ การ์ด "ทำงานล่วงเวลา" ใน /time/stats มีรายชื่อ');
     const stats = await jget('/api/time/stats', adminCookie);
     check(stats.status === 200, `GET /time/stats → 200 (ได้ ${stats.status})`);

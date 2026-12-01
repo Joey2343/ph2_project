@@ -1499,6 +1499,7 @@ async function addNonWorkingReportRows(records, start, end) {
 /** แถวรายงานทั้งหมด (บันทึกเวลา + ไปราชการ + ลา) เรียงเหมือนหน้ารายการ */
 async function buildReportRows(range) {
   const rows = await db.prepare(`SELECT t.id, t.user_id, t.date, t.clock_in, t.clock_out, t.clock_in_src,
+      t.ot_in, t.ot_out,
       u.title, u.full_name, u.first_name, u.last_name, u.username, u.position, u.workplace
     FROM time_records t JOIN users u ON u.id = t.user_id
     WHERE t.date BETWEEN ? AND ?`).all(range.start, range.end);
@@ -1587,10 +1588,15 @@ router.get('/time/report.xlsx', auth.requireAuth, async (req, res) => {
   if (userIds.length) rows = rows.filter((r) => userIds.includes(Number(r.user_id)));
 
   const XLSX = require('xlsx');
-  const head = [['รายงานการลงเวลาทำงาน', '', '', '', '', '', ''],
-    ['สำนักงานเขตพื้นที่การศึกษาประถมศึกษาแพร่ เขต 2', '', '', '', '', '', ''],
-    [`ช่วงเวลา: ${range.label}`, '', '', '', '', '', ''],
+  const head = [['รายงานการลงเวลาทำงาน', '', '', '', '', '', '', ''],
+    ['สำนักงานเขตพื้นที่การศึกษาประถมศึกษาแพร่ เขต 2', '', '', '', '', '', '', ''],
+    [`ช่วงเวลา: ${range.label}`, '', '', '', '', '', '', ''],
     []];
+  // คอลัมน์ "ล่วงเวลา" (ผู้ใช้สั่ง 1 ธ.ค. 2569) — แสดงช่วงเวลาเข้า-ออกล่วงหน้า
+  const otTextOf = (r) => {
+    if (!r.ot_in && !r.ot_out) return '-';
+    return `${r.ot_in || '-'} - ${r.ot_out || '-'}`;
+  };
   const body = rows.map((r) => [
     r.date,
     r.full_name,
@@ -1599,10 +1605,11 @@ router.get('/time/report.xlsx', auth.requireAuth, async (req, res) => {
     r.work_site || siteNameFromSrc(r.clock_in_src) || '-',
     r.clock_in || '-',
     r.clock_out || '-',
+    otTextOf(r),
   ]);
-  const aoa = head.concat([['วันที่', 'ชื่อ-นามสกุล', 'ตำแหน่ง', 'กลุ่มงาน', 'สถานที่ทำงาน', 'เวลาเข้า', 'เวลาออก']], body);
+  const aoa = head.concat([['วันที่', 'ชื่อ-นามสกุล', 'ตำแหน่ง', 'กลุ่มงาน', 'สถานที่ทำงาน', 'เวลาเข้า', 'เวลาออก', 'ล่วงเวลา']], body);
   const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws['!cols'] = [{ wch: 12 }, { wch: 26 }, { wch: 30 }, { wch: 28 }, { wch: 26 }, { wch: 10 }, { wch: 10 }];
+  ws['!cols'] = [{ wch: 12 }, { wch: 26 }, { wch: 30 }, { wch: 28 }, { wch: 26 }, { wch: 10 }, { wch: 10 }, { wch: 18 }];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'รายงานการลงเวลา');
   const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
