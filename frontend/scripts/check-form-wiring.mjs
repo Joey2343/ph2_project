@@ -1046,6 +1046,22 @@ check(/const nextLevelOf = \(m\) =>[\s\S]{0,600}?return levels\.length \? Math\.
   readFileSync(join(ROOT, '..', 'backend', 'routes', 'ops.js'), 'utf8')),
   'การ์ดหน้าแรก (/my-pending): นับขั้นถัดไปจากขั้นแรกของ chain');
 
+/* ── ㊱ เมนูของเจ้าหน้าที่สถานศึกษา: เฉพาะ ผอ. เท่านั้นที่เห็น ไปราชการ (สถานศึกษา)/ลา (ผู้ใช้สั่ง 2 ธ.ค. 2569) ── */
+console.log('\n㊱ เมนูสถานศึกษา: เฉพาะผู้อำนวยการสถานศึกษา');
+
+const menusSrc2 = readFileSync(join(ROOT, 'src', 'router', 'menus.js'), 'utf8')
+  .replace(/\/\*[\s\S]*?\*\//g, '');
+check(/function isSchoolDirector\(u\)/.test(menusSrc2) && /return !pos\.startsWith\('รอง'\)/.test(menusSrc2),
+  'menus.js: ตำแหน่งขึ้นต้นด้วย "รอง" ต้องไม่ถือเป็นผู้อำนวยการสถานศึกษา');
+check(/if \(role === 'school_deputy'\) return false/.test(menusSrc2),
+  'menus.js: role = school_deputy → ไม่เห็นเมนูของ ผอ.');
+check(!/pos\.indexOf\('ผู้อำนวยการสถานศึกษา'\) !== -1\) return true/.test(menusSrc2),
+  'menus.js: ไม่ใช้การเช็คแบบมีคำอยู่ข้างใน (ทำให้ "รองผู้อำนวยการ" หลุด)');
+check(/SCHOOL_DIRECTOR_ALLOWED\.includes\(key\) && isSchoolDirector\(session\.user\)/.test(menusSrc2),
+  'menus.js: เมนู travel-school/leave ใช้ isSchoolDirector()');
+check(/const SCHOOL_ALLOWED = \['documents', 'incidents'\]/.test(menusSrc2),
+  'menus.js: เจ้าหน้าที่สถานศึกษาเห็นเฉพาะ หนังสือราชการ + แจ้งเหตุ (+ pub)');
+
 /* ── ㉒ ผู้อนุมัติขั้นต้น (สายสถานศึกษา) เลือกผู้อนุมัติ (ผู้ใช้สั่ง 26 พ.ย. 2569) ──
  *
  * ขั้นที่ 2 (อนุมัติขั้นต้น) → เลือกผู้อนุมัติ (ขั้นที่ 3) จากคอลัมน์ "ผู้อนุมัติ"

@@ -32,6 +32,26 @@ export function getMenu(key) {
 const SCHOOL_ALLOWED = ['documents', 'incidents'];
 const SCHOOL_DIRECTOR_ALLOWED = ['travel', 'travel-school', 'leave'];
 
+/**
+ * เป็น "ผู้อำนวยการสถานศึกษา" หรือไม่ (ตรรกะเดียวกับ StaffPage/TravelApprovers/LeaveApprovers)
+ *   · role = school_director → ใช่ · role = school_deputy → ไม่ใช่
+ *   · ตำแหน่งมีคำว่า "ผู้อำนวยการสถานศึกษา" และ **ไม่ขึ้นต้นด้วย "รอง"**
+ *
+ * ⚠️ ผู้ใช้สั่ง 2 ธ.ค. 2569: "ครู · รองผู้อำนวยการสถานศึกษา · เจ้าหน้าที่ธุรการ
+ *    ต้องไม่เห็นเมนู ขออนุญาตไปราชการ (สถานศึกษา) และ ขออนุญาตลา"
+ *    เดิมใช้ pos.indexOf('ผู้อำนวยการสถานศึกษา') เฉย ๆ → "รองผู้อำนวยการสถานศึกษา"
+ *    มีคำนั้นอยู่ข้างใน จึงเห็นเมนูไปด้วย
+ */
+function isSchoolDirector(u) {
+  if (!u) return false;
+  const role = String(u.role || '');
+  if (role === 'school_director') return true;
+  if (role === 'school_deputy') return false;
+  const pos = String(u.position || '').trim();
+  if (!pos.includes('ผู้อำนวยการสถานศึกษา')) return false;
+  return !pos.startsWith('รอง');
+}
+
 export function canAccess(key) {
   const menu = getMenu(key);
   if (!menu) return false;
@@ -39,15 +59,14 @@ export function canAccess(key) {
   if (!isLoggedIn()) return false;
   if (menu.adminOnly && !isAdmin()) return false;
   // เจ้าหน้าที่สถานศึกษา: เข้าได้เฉพาะ pub + SCHOOL_ALLOWED
-  // ผู้อำนวยการสถานศึกษา: เข้าได้เพิ่ม travel, leave
+  // ผู้อำนวยการสถานศึกษา: เข้าได้เพิ่ม travel, travel-school, leave
   if (session.user && session.user.user_group === 'school') {
     if (menu.pub) return true;
     // หน้าของ สพป. — เจ้าหน้าที่สถานศึกษาใช้หน้า travel-school แทน
     if (key === 'travel') return false;
     if (SCHOOL_ALLOWED.includes(key)) return true;
-    // ผู้อำนวยการสถานศึกษา: เข้า travel-school, leave ได้
-    var pos = session.user.position || '';
-    if (SCHOOL_DIRECTOR_ALLOWED.includes(key) && pos.indexOf('ผู้อำนวยการสถานศึกษา') !== -1) return true;
+    // ผู้อำนวยการสถานศึกษา: เข้า travel-school, leave ได้ (รอง ผอ./ครู/ธุรการ ไม่ได้)
+    if (SCHOOL_DIRECTOR_ALLOWED.includes(key) && isSchoolDirector(session.user)) return true;
     return false;
   }
   // หน้าของสถานศึกษา (travel-school) — เจ้าหน้าที่สถานศึกษา, admin และผู้ตรวจสอบ (ขั้นที่ 1)
