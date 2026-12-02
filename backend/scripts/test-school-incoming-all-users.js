@@ -33,14 +33,17 @@ function check(ok, name, detail = '') {
   const madeStaff = [];
   const madeDocs = [];
 
-  const mkUser = async (tag, code, createdAt) => {
+  const mkUser = async (tag, code, createdAt, opts) => {
+    const o = opts || {};
     const hash = await auth.hashPassword('Test1234**');
     const info = await db.prepare(`INSERT INTO users
       (username, password_hash, title, full_name, position, workplace, role, status,
        user_group, school_code, current_school, created_at, approved_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
-      `zzallusers_${tag}_${Date.now()}`, hash, 'นาย', `ทดสอบ ทุกคน ${tag}`, 'เจ้าหน้าที่',
-      `${code} โรงเรียนทดสอบ ${tag}`, 'staff', 'active', 'school', code, `${code} โรงเรียนทดสอบ ${tag}`,
+      `zzallusers_${tag}_${Date.now()}`, hash, 'นาย', `ทดสอบ ทุกคน ${tag}`, o.position || 'เจ้าหน้าที่',
+      `${code} โรงเรียนทดสอบ ${tag}`, 'staff', 'active', 'school', code,
+      // o.currentSchool === null → บัญชีที่ "ยังไม่ได้เลือกโรงเรียน" (current_school ว่าง)
+      o.currentSchool === null ? '' : `${code} โรงเรียนทดสอบ ${tag}`,
       createdAt || '2026-10-01 09:00:00', '2026-10-01 09:00:00'
     );
     const id = Number(info.insertId);
@@ -62,6 +65,12 @@ function check(ok, name, detail = '') {
     const clerk = await mkUser('clerk', A, '2026-10-01 09:00:00');
     const teacher = await mkUser('teacher', A, '2026-12-01 09:00:00');
     const teacher2 = await mkUser('teacher2', A, '2026-12-01 09:00:00');
+    /*
+     * ผู้ใช้สั่ง 2 ธ.ค. 2569: รอง ผอ. / ครู ที่ยังไม่ได้เลือกโรงเรียน (current_school ว่าง)
+     *   เดิมมองไม่เห็นหนังสือรับของโรงเรียนเลย → ต้องเห็นเหมือนคนอื่น
+     */
+    const vice = await mkUser('vice', A, '2026-10-01 09:00:00', { position: 'รองผู้อำนวยการสถานศึกษา', currentSchool: null });
+    const teacher3 = await mkUser('teacher3', A, '2026-10-01 09:00:00', { position: 'ครู', currentSchool: null });
     const outsider = await mkUser('outsider', B, '2026-10-01 09:00:00');
     const st = await db.prepare("INSERT INTO document_staff (staff_type, user_id, school_code) VALUES ('school', ?, ?)")
       .run(clerk, A);
@@ -82,6 +91,8 @@ function check(ok, name, detail = '') {
     const cClerk = 'sid=' + (await auth.newSession(clerk));
     const cTeacher = 'sid=' + (await auth.newSession(teacher));
     const cTeacher2 = 'sid=' + (await auth.newSession(teacher2));
+    const cVice = 'sid=' + (await auth.newSession(vice));
+    const cTeacher3 = 'sid=' + (await auth.newSession(teacher3));
     const cOut = 'sid=' + (await auth.newSession(outsider));
     const cAdmin = 'sid=' + (await auth.newSession(1));
 
@@ -91,6 +102,13 @@ function check(ok, name, detail = '') {
     const tDoc = (tList.body && tList.body.documents ? tList.body.documents : []).find((d) => Number(d.id) === docId);
     check(tList.status === 200 && !!tDoc, 'ครูที่สมัครภายหลังเห็นหนังสือใน "หนังสือรับ"', JSON.stringify({ status: tList.status }));
     check(tDoc && Number(tDoc.is_read) === 0, 'สถานะเริ่มต้น = ยังไม่อ่าน', JSON.stringify(tDoc && tDoc.is_read));
+    // ผู้ที่ยังไม่ได้เลือกโรงเรียน (current_school ว่าง) ต้องเห็นด้วย
+    const vList = await jget('/api/my-incoming', cVice);
+    const vDoc = (vList.body && vList.body.documents ? vList.body.documents : []).find((d) => Number(d.id) === docId);
+    check(!!vDoc, 'รองผู้อำนวยการสถานศึกษา (ยังไม่เลือกโรงเรียน) เห็นหนังสือรับ', JSON.stringify(vList.status));
+    const t3List = await jget('/api/my-incoming', cTeacher3);
+    const t3Doc = (t3List.body && t3List.body.documents ? t3List.body.documents : []).find((d) => Number(d.id) === docId);
+    check(!!t3Doc, 'ครู (ยังไม่เลือกโรงเรียน) เห็นหนังสือรับ', JSON.stringify(t3List.status));
     const oList = await jget('/api/my-incoming', cOut);
     check(!(oList.body && oList.body.documents ? oList.body.documents : []).some((d) => Number(d.id) === docId),
       'โรงเรียนอื่นไม่เห็น');
@@ -134,6 +152,34 @@ function check(ok, name, detail = '') {
     const t2Doc2 = (t2List2.body && t2List2.body.documents ? t2List2.body.documents : []).find((d) => Number(d.id) === docId);
     check(t2Doc2 && Number(t2Doc2.is_read) === 1,
       'ครูคนอื่นเห็น "อ่านแล้ว" หลังสารบัญเปิด', JSON.stringify(t2Doc2 && t2Doc2.is_read));
+
+    console.log('');
+    console.log('④ หนังสือเก่าที่ไม่มี document_school_targets (มีแค่ to_org) ต้องเห็นด้วย');
+    {
+      const oldIns = await db.prepare(`INSERT INTO documents
+        (doc_type, doc_no, title, from_org, to_org, date, created_by, sender_type, school_code, body_text, created_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(
+        'outgoing', 'ทดสอบ/ทุกคน/2', 'ทดสอบหนังสือเก่าไม่มี targets', 'สพป.แพร่ เขต 2',
+        `${A} โรงเรียนทดสอบ clerk`, '2026-10-01', 1, 'office', '', 'เนื้อหา', '2026-10-01 09:00:00'
+      );
+      const oldId = Number(oldIns.insertId);
+      madeDocs.push(oldId);
+      // ไม่ใส่ document_school_targets และไม่ใส่ document_recipients
+      const tOld = await jget('/api/my-incoming', cTeacher3);
+      const foundOld = (tOld.body && tOld.body.documents ? tOld.body.documents : []).some((d) => Number(d.id) === oldId);
+      check(foundOld, 'ครูเห็นหนังสือเก่าที่มีแต่ to_org (ไม่มี targets)', JSON.stringify(tOld.status));
+      const oOld = await jget('/api/my-incoming', cOut);
+      const otherOld = (oOld.body && oOld.body.documents ? oOld.body.documents : []).some((d) => Number(d.id) === oldId);
+      check(!otherOld, 'โรงเรียนอื่นไม่เห็นหนังสือเก่านั้น');
+
+      // เปิดดูแล้วต้องเป็น "อ่านแล้ว" ของตัวเองได้ด้วย (สร้างแถวผู้รับให้จาก to_org)
+      const rOld = await jput('/api/document-recipients/' + oldId + '/read', cTeacher3);
+      check(rOld.status === 200 && Number(rOld.body && rOld.body.row && rOld.body.row.is_read) === 1,
+        'หนังสือเก่า: เปิดดูแล้วเป็น "อ่านแล้ว" ของตัวเอง', JSON.stringify(rOld.body));
+      const tOld2 = await jget('/api/my-incoming', cTeacher3);
+      const oldRow = (tOld2.body && tOld2.body.documents ? tOld2.body.documents : []).find((d) => Number(d.id) === oldId);
+      check(oldRow && Number(oldRow.is_read) === 1, 'รายการของตัวเองขึ้น "อ่านแล้ว"', JSON.stringify(oldRow && oldRow.is_read));
+    }
   } catch (e) {
     check(false, 'ทดสอบไม่จบ', e && e.stack ? e.stack.split('\n').slice(0, 4).join('\n') : String(e));
   } finally {

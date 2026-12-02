@@ -2018,7 +2018,16 @@ router.get('/my-incoming', auth.requireAuth, async (req, res) => {
    *     โรงเรียนไม่แสดง — ผู้รับถูกบันทึกให้บัญชีอื่นของโรงเรียนเท่านั้น)
    */
   const isSchool = req.user.user_group === 'school';
-  const activeCode = String(req.user.current_school || '').trim().split(' ')[0];
+  /*
+   * โรงเรียนที่กำลังใช้งาน
+   *   · ปกติมาจาก current_school (เจ้าหน้าที่สารบัญที่ดูแลหลายโรงเรียนเลือกไว้)
+   *   · ⚠️ ผู้ใช้สั่ง 2 ธ.ค. 2569: "รอง ผอ. / ครู ที่ไม่ใช่สารบัญ มองไม่เห็นหนังสือรับ"
+   *     สาเหตุ: บัญชีที่ไม่ได้เลือกโรงเรียน (current_school ว่าง) เคยตกไปเส้นทาง
+   *     ที่เห็นเฉพาะแถวผู้รับของตัวเอง → ไม่มีแถว = ไม่เห็นหนังสือของโรงเรียนเลย
+   *     → ต้องใช้ schoolCodeOf() (school_code → workplace → current_school) เป็นตัวสำรอง
+   */
+  let activeCode = String(req.user.current_school || '').trim().split(' ')[0];
+  if (isSchool && !/^\d{7,8}$/.test(activeCode)) activeCode = schoolCodeOf(req.user);
   let sql;
   let params;
   if (isSchool && /^\d{7,8}$/.test(activeCode)) {
@@ -2064,6 +2073,12 @@ router.get('/my-incoming', auth.requireAuth, async (req, res) => {
                         AND (r2.as_school = ? OR r2.as_school IS NULL OR r2.as_school = ''))
              OR EXISTS (SELECT 1 FROM document_school_targets t
                          WHERE t.document_id = d.id AND t.school_code = ?)
+             /*
+              * หนังสือเก่าที่บันทึกก่อนมีตาราง document_school_targets
+              *   ปลายทางอยู่ใน to_org เป็น "<รหัสโรงเรียน> โรงเรียน..." → ให้เห็นด้วย
+              *   (ผู้ใช้สั่ง 2 ธ.ค. 2569: รอง ผอ./ครู ที่ไม่ใช่สารบัญมองไม่เห็นหนังสือรับ)
+              */
+             OR d.to_org LIKE ?
            )`;
     params = [
       req.user.id, activeCode, activeCode, activeCode,
@@ -2071,6 +2086,7 @@ router.get('/my-incoming', auth.requireAuth, async (req, res) => {
       req.user.id, activeCode, activeCode,
       req.user.id, activeCode,
       activeCode,
+      activeCode + '%',
     ];
   } else {
     sql = 'SELECT d.*, u.full_name AS creator_name, u.workplace AS creator_workplace, COALESCE(u.user_group, \'office\') AS creator_group, dr.is_read, dr.read_at, dr.as_school FROM document_recipients dr JOIN documents d ON d.id = dr.document_id LEFT JOIN users u ON u.id = d.created_by WHERE dr.user_id = ?';
@@ -2116,6 +2132,23 @@ router.put('/document-recipients/:docId/read', auth.requireAuth, async (req, res
   // ไม่ได้เลือกโรงเรียนไว้ → ใช้รหัสโรงเรียนของบัญชี (school_code → workplace → current_school)
   if (isSchool && !/^\d{7,8}$/.test(activeCode)) activeCode = schoolCodeOf(req.user);
 
+  /**
+   * หนังสือนี้ "ส่งถึงโรงเรียนที่กำลังใช้งาน" หรือไม่
+   *   ① มีแถวใน document_school_targets **หรือ**
+   *   ② to_org ขึ้นต้นด้วยรหัสโรงเรียน (หนังสือเก่าก่อนมีตาราง targets) — ผู้ใช้สั่ง 2 ธ.ค. 2569
+   */
+  const sentToActiveSchool = async () => {
+    if (!/^\d{7,8}$/.test(activeCode)) return false;
+    const targeted = await db
+      .prepare('SELECT 1 AS ok FROM document_school_targets WHERE document_id = ? AND school_code = ? LIMIT 1')
+      .get(docId, activeCode);
+    if (targeted) return true;
+    const byOrg = await db
+      .prepare('SELECT 1 AS ok FROM documents WHERE id = ? AND to_org LIKE ? LIMIT 1')
+      .get(docId, activeCode + '%');
+    return !!byOrg;
+  };
+
   /*
    * ผู้ใช้สั่ง 1 ธ.ค. 2569: ผู้ใช้ทั่วไปในโรงเรียน (ไม่ใช่เจ้าหน้าที่สารบัญ)
    *   เปิดดูหนังสือรับ → "อ่านแล้ว" เฉพาะของตัวเอง
@@ -2148,10 +2181,7 @@ router.put('/document-recipients/:docId/read', auth.requireAuth, async (req, res
         }
         // ยังไม่มีแถวผู้รับเลย แต่หนังสือส่งถึงโรงเรียนนี้ → สร้างแถวของตัวเอง (อ่านแล้ว)
         if (!changes) {
-          const targeted = await db
-            .prepare('SELECT 1 AS ok FROM document_school_targets WHERE document_id = ? AND school_code = ? LIMIT 1')
-            .get(docId, activeCode);
-          if (targeted) {
+          if (await sentToActiveSchool()) {
             await db.prepare('INSERT INTO document_recipients (document_id, user_id, as_school, is_read, read_at) VALUES (?,?,?,1,NOW())')
               .run(docId, userId, activeCode);
             changes = 1;
@@ -2195,14 +2225,12 @@ router.put('/document-recipients/:docId/read', auth.requireAuth, async (req, res
 
     /*
      * ③ ยังไม่มีแถวผู้รับของบัญชีนี้ แต่เห็นหนังสือได้เพราะ "ส่งถึงโรงเรียน"
-     *   (document_school_targets) → สร้างแถวผู้รับให้แล้วทำเครื่องหมายว่าอ่านแล้ว
+     *   (document_school_targets หรือ to_org ขึ้นต้นด้วยรหัสโรงเรียน)
+     *   → สร้างแถวผู้รับให้แล้วทำเครื่องหมายว่าอ่านแล้ว
      *   ไม่งั้นกดอ่านแล้วสถานะยังเป็น "ใหม่" ตลอด
      */
     if (!changes) {
-      const targeted = await db
-        .prepare('SELECT 1 AS ok FROM document_school_targets WHERE document_id = ? AND school_code = ? LIMIT 1')
-        .get(docId, activeCode);
-      if (targeted) {
+      if (await sentToActiveSchool()) {
         await db.prepare('INSERT INTO document_recipients (document_id, user_id, as_school, is_read, read_at) VALUES (?,?,?,1,NOW())')
           .run(docId, userId, activeCode);
       }
