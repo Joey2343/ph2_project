@@ -1161,6 +1161,17 @@ check(/<option value="">ทุกกลุ่มงาน<\/option>/.test(docsPa
 check(/watch\(currentType, \(\) => \{\s*\n\s*if \(workgroup\.value\) \{[\s\S]{0,180}?workgroup\.value = '';/.test(docsPageColSrc),
   'เปลี่ยนแท็บ → ล้างค่ากลุ่มงานกลับเป็น "ทุกกลุ่มงาน"');
 
+/* ── ㊻ กดปุ่ม "ลงทะเบียน" = อ่านแล้ว (ผู้ใช้สั่ง 4 ธ.ค. 2569) ── */
+console.log('\n㊻ กดปุ่มลงทะเบียน → สถานะอ่านแล้ว');
+
+check(/function markRowRead\(row\)/.test(docsPageColSrc) &&
+      /api\s*\n?\s*\.put\('\/document-recipients\/' \+ row\.id \+ '\/read'\)/.test(docsPageColSrc),
+  'DocumentsPage: markRowRead() เรียก PUT /document-recipients/:id/read');
+check(/function openIncomingRegister\(row\) \{[\s\S]{0,600}?markRowRead\(row\);/.test(docsPageColSrc),
+  'DocumentsPage: กดปุ่ม "ลงทะเบียน" → ทำเครื่องหมายอ่านแล้วทันที');
+check(/if \(v === 1\) onDetailRead\(row\.id\);/.test(docsPageColSrc),
+  'DocumentsPage: อัปเดตแถวทันทีหลังเซิร์ฟเวอร์ยืนยัน (ไม่ต้องรีเฟรช)');
+
 const paginationSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'Pagination.vue'), 'utf8');
 check(/maxNumbers: \{ type: Number, default: 7 \}/.test(paginationSrc),
   'Pagination: มี prop maxNumbers (ค่าเริ่มต้น 7 — หน้าอื่นไม่เปลี่ยน)');

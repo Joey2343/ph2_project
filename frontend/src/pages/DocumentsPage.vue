@@ -477,6 +477,23 @@ function onDetailRead(id) {
   if (row && row.is_read !== undefined) row.is_read = 1;
 }
 
+/**
+ * ทำเครื่องหมาย "อ่านแล้ว" ให้หนังสือ 1 แถว (ใช้ตอนกดปุ่มลงทะเบียน)
+ *   ผู้ใช้สั่ง 4 ธ.ค. 2569: กดลงทะเบียน = เหมือนเปิดดู → สถานะเปลี่ยนเป็นอ่านแล้ว
+ *   · ยิง `PUT /document-recipients/:id/read` (สิทธิ์ตรวจที่เซิร์ฟเวอร์)
+ *   · อัปเดตแถวทันทีเมื่อเซิร์ฟเวอร์ยืนยัน (ไม่ต้องรีเฟรช)
+ */
+function markRowRead(row) {
+  if (!row || row.is_read === undefined || row.is_read) return;
+  api
+    .put('/document-recipients/' + row.id + '/read')
+    .then((res) => {
+      const v = res && res.row ? Number(res.row.is_read) : 0;
+      if (v === 1) onDetailRead(row.id);
+    })
+    .catch(() => {});
+}
+
 /* ---------- ส่งกลับเพื่อแก้ไข (หนังสือจากสถานศึกษา) ---------- */
 /** หนังสือที่กำลังจะส่งกลับ — null = ปิด dialog */
 const returnDoc = ref(null);
@@ -647,6 +664,12 @@ function openEditForm(row) {
  * ถ้าลงทะเบียนไปแล้วและตั้งค่าเองไว้ ก็คงค่าเดิมไว้ ไม่ทับด้วยวันที่รับ
  */
 function openIncomingRegister(row) {
+  /*
+   * ผู้ใช้สั่ง 4 ธ.ค. 2569: กดปุ่ม "ลงทะเบียน" = เปิดดูหนังสือฉบับนั้น
+   *   → ทำเครื่องหมายว่าอ่านแล้วทันที (เหมือนเปิดดูในหน้าต่างรายละเอียด)
+   *     และอัปเดตแถวบนจอโดยไม่ต้องรีเฟรช
+   */
+  markRowRead(row);
   openIncomingForm({
     id: row.id,
     doc_type: 'incoming',
