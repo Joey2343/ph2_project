@@ -45,6 +45,7 @@ import DocumentsFormModal from '../components/documents/DocumentsFormModal.vue';
 import DocumentsIncomingFormModal from '../components/documents/DocumentsIncomingFormModal.vue';
 import DocumentsOutgoingFormModal from '../components/documents/DocumentsOutgoingFormModal.vue';
 import DocumentsReturnModal from '../components/documents/DocumentsReturnModal.vue';
+import DocumentsFilesModal from '../components/documents/DocumentsFilesModal.vue';
 
 /* ---------- ประเภททะเบียน ---------- */
 const TYPES = [
@@ -733,30 +734,13 @@ function filesOf(r) {
 }
 
 /**
- * ไฟล์ที่แสดงในคอลัมน์ "ไฟล์" ต่างกันตามแท็บ
- *   หนังสือรับ          → ไฟล์แนบต้นฉบับจากผู้ส่ง (ไฟล์แรก)
- *   ทะเบียนหนังสือรับ   → ไฟล์ที่สารบัญเขตปั้มรับ (ไฟล์ท้ายสุด)
- *   หนังสือส่ง(ลงทะเบียนแล้ว) → ไฟล์ต้นฉบับ ไม่แสดงไฟล์ปั้ม
- *   อื่น ๆ             → ทุกไฟล์
+ * เปิดหน้าต่างดูไฟล์แนบทั้งหมดของหนังสือ 1 ฉบับ (ผู้ใช้สั่ง 3 ธ.ค. 2569)
+ *   คอลัมน์ "ไฟล์" แสดงไอค่อนเอกสาร + จำนวนไฟล์ → คลิกแล้วเห็นทุกไฟล์ในเอกสารนั้น
+ *   (เดิมเป็นลิงก์ "เปิดไฟล์" ที่เปิดไฟล์เดียวตามแท็บ — เปลี่ยนเป็นดูทุกไฟล์)
  */
-function displayFile(r) {
-  const files = filesOf(r);
-  if (!files.length) return '';
-  if (currentType.value === 'incoming_reg') return files[files.length - 1];
-  if (currentType.value === 'incoming') return files[0];
-  if (currentType.value === 'outgoing' && r.is_registered) return files[0];
-  return r.file;
-}
-
-function fileUrl(f) {
-  if (!f) return '';
-  try {
-    const arr = JSON.parse(f);
-    const one = Array.isArray(arr) ? arr[0] : arr;
-    return '/uploads/' + UI.encodePath(one.file || one);
-  } catch {
-    return '/uploads/' + UI.encodePath(f);
-  }
+const filesDoc = ref(null);
+function openFiles(r) {
+  filesDoc.value = r;
 }
 
 /* ---------- คอลัมน์ตามแท็บ ---------- */
@@ -1152,15 +1136,17 @@ function showAllYears() {
                 🖨 พิมพ์
               </button>
 
-              <!-- ---------- ลิงก์ไฟล์ ---------- -->
+              <!-- ---------- ไอค่อนไฟล์ (คลิก → ดูไฟล์แนบทั้งหมด) ---------- -->
               <template v-else-if="c.kind === 'file'">
-                <a
-                  v-if="displayFile(r)"
-                  :href="fileUrl(displayFile(r))"
-                  target="_blank"
-                  style="color: #2563eb; text-decoration: underline"
-                  >✎ เปิดไฟล์</a
+                <button
+                  v-if="filesOf(r).length"
+                  type="button"
+                  class="btn btn-xs btn-outline file-icon-btn"
+                  :title="`ดูไฟล์แนบทั้งหมด (${filesOf(r).length} ไฟล์)`"
+                  @click="openFiles(r)"
                 >
+                  📄<span class="file-count">{{ filesOf(r).length }}</span>
+                </button>
                 <span v-else class="hint">-</span>
               </template>
 
@@ -1420,6 +1406,9 @@ function showAllYears() {
   </AppModal>
 
   <DocumentsReturnModal :doc="returnDoc" @close="returnDoc = null" @returned="onReturned" />
+
+  <!-- ไฟล์แนบทั้งหมดของหนังสือ (คลิกไอค่อนในคอลัมน์ "ไฟล์") -->
+  <DocumentsFilesModal v-if="filesDoc" :doc="filesDoc" @close="filesDoc = null" />
 </template>
 
 <style scoped>

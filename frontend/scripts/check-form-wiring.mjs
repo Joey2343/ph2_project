@@ -1158,6 +1158,23 @@ check(/maxNumbers: \{ type: Number, default: 7 \}/.test(paginationSrc),
 check(/const middle = max - 2;/.test(paginationSrc) && /out\.push\(n\);/.test(paginationSrc),
   'Pagination: แสดงหน้าแรก/หน้าสุดท้ายเสมอ + หน้าตรงกลางไม่เกิน maxNumbers');
 
+/* ── ㊷ คอลัมน์ไฟล์: ไอค่อนเอกสาร + หน้าต่างดูไฟล์แนบทั้งหมด (ผู้ใช้สั่ง 3 ธ.ค. 2569) ── */
+console.log('\n㊷ คอลัมน์ไฟล์: ไอค่อน + ดูไฟล์แนบทั้งหมด');
+
+check(/class="btn btn-xs btn-outline file-icon-btn"/.test(docsPageColSrc) &&
+      /@click="openFiles\(r\)"/.test(docsPageColSrc),
+  'DocumentsPage: คอลัมน์ไฟล์เป็นไอค่อน กดแล้วเปิดหน้าต่างไฟล์แนบ');
+check(/const filesDoc = ref\(null\)/.test(docsPageColSrc) &&
+      /<DocumentsFilesModal v-if="filesDoc"/.test(docsPageColSrc),
+  'DocumentsPage: เปิด DocumentsFilesModal ตามรายการที่เลือก');
+const filesModalSrc = readFileSync(join(ROOT, 'src', 'components', 'documents', 'DocumentsFilesModal.vue'), 'utf8');
+check(/const files = computed\(\(\) => parseFiles\(props\.doc && props\.doc\.file\)\)/.test(filesModalSrc),
+  'DocumentsFilesModal: แสดงไฟล์แนบทุกไฟล์ของเอกสาร (ไม่ใช่ไฟล์เดียว)');
+check(/\/uploads\/' \+ UI\.encodePath\(p\)/.test(filesModalSrc),
+  'DocumentsFilesModal: ลิงก์ไฟล์ใช้ UI.encodePath (ไม่พังเมื่อมีอักขระพิเศษ)');
+check(/\^\\\?\+\$/.test(filesModalSrc) || /\/\^\\\?\+\$\//.test(filesModalSrc),
+  'DocumentsFilesModal: ชื่อไฟล์เก่าที่เป็น "?" → ใช้ชื่อไฟล์จริงแทน');
+
 /* ── ㉒ ผู้อนุมัติขั้นต้น (สายสถานศึกษา) เลือกผู้อนุมัติ (ผู้ใช้สั่ง 26 พ.ย. 2569) ──
  *
  * ขั้นที่ 2 (อนุมัติขั้นต้น) → เลือกผู้อนุมัติ (ขั้นที่ 3) จากคอลัมน์ "ผู้อนุมัติ"
