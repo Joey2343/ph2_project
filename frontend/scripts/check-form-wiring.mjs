@@ -1121,6 +1121,26 @@ const exportColsSrc = readFileSync(join(ROOT, 'src', 'lib', 'documents.js'), 'ut
 check(/incoming: \[\s*\['is_read', 'สถานะ'\], \['doc_no', 'เลขที่หนังสือ'\], \['reg_no', 'เลขหนังสือรับ'\]/.test(exportColsSrc),
   'ไฟล์ Excel ของแท็บหนังสือรับมีคอลัมน์เลขหนังสือรับด้วย');
 
+/* ── ㊵ หนังสือราชการ: แบ่งหน้าอย่างหน้าคำขอไปราชการ (10 เลขหน้า) (ผู้ใช้สั่ง 3 ธ.ค. 2569) ── */
+console.log('\n㊵ หนังสือราชการ: แบ่งหน้าแบบหน้าคำขอไปราชการ');
+
+check(/<Pagination\s[\s\S]{0,220}?:max-numbers="10"/.test(docsPageColSrc),
+  'DocumentsPage: ใช้ <Pagination> และแสดงเลขหน้า 10 หน้า');
+check(/:total="docs\.length"/.test(docsPageColSrc) && /:page="currentPage"/.test(docsPageColSrc),
+  'DocumentsPage: ผูกจำนวนรายการ/หน้าปัจจุบันกับ Pagination');
+check(/const orderedDocs = computed\(\(\) => docs\.value\.slice\(\)\.reverse\(\)\)/.test(docsPageColSrc),
+  'DocumentsPage: เรียง เก่า → ใหม่ (หน้า 1 = รายการแรก)');
+check(/\.slice\(\(currentPage\.value - 1\) \* PAGE_SIZE, currentPage\.value \* PAGE_SIZE\)\s*\.reverse\(\)/.test(docsPageColSrc),
+  'DocumentsPage: ในแต่ละหน้าแสดงใหม่ → เก่า (บนสุด = ใหม่สุดของหน้านั้น)');
+check(/currentPage\.value = saved && !goLastOnLoad \? Math\.min\(saved, totalPages\.value\) : totalPages\.value/.test(docsPageColSrc),
+  'DocumentsPage: เปิดแท็บ/เปลี่ยนตัวกรอง → ไปหน้าสุดท้าย (รายการปัจจุบัน)');
+
+const paginationSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'Pagination.vue'), 'utf8');
+check(/maxNumbers: \{ type: Number, default: 7 \}/.test(paginationSrc),
+  'Pagination: มี prop maxNumbers (ค่าเริ่มต้น 7 — หน้าอื่นไม่เปลี่ยน)');
+check(/const middle = max - 2;/.test(paginationSrc) && /out\.push\(n\);/.test(paginationSrc),
+  'Pagination: แสดงหน้าแรก/หน้าสุดท้ายเสมอ + หน้าตรงกลางไม่เกิน maxNumbers');
+
 /* ── ㉒ ผู้อนุมัติขั้นต้น (สายสถานศึกษา) เลือกผู้อนุมัติ (ผู้ใช้สั่ง 26 พ.ย. 2569) ──
  *
  * ขั้นที่ 2 (อนุมัติขั้นต้น) → เลือกผู้อนุมัติ (ขั้นที่ 3) จากคอลัมน์ "ผู้อนุมัติ"

@@ -34,6 +34,7 @@ import { docTypeMeta, parseFiles } from '../lib/documents.js';
 import { applyRow, removeRow } from '../lib/row-update.js';
 import { printHonorFile } from '../lib/documents-form.js';
 import AppModal from '../components/ui/AppModal.vue';
+import Pagination from '../components/ui/Pagination.vue';
 import DocumentsDetailModal from '../components/documents/DocumentsDetailModal.vue';
 import DocumentsCertA4Modal from '../components/documents/DocumentsCertA4Modal.vue';
 import DocumentsExportModal from '../components/documents/DocumentsExportModal.vue';
@@ -126,7 +127,10 @@ const workgroupOptions = ref([]);
 let searchTimer = null;
 function onSearch() {
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(load, 350);
+  searchTimer = setTimeout(() => {
+    goLastOnLoad = true;
+    load();
+  }, 350);
 }
 
 async function loadYears() {
@@ -171,6 +175,8 @@ function addWorkgroupsFromData(docs) {
 /* ---------- ตาราง ---------- */
 const PAGE_SIZE = 25;
 const currentPage = ref(1);
+/** true = การโหลดครั้งถัดไปให้ไปหน้าสุดท้าย (เปลี่ยนตัวกรอง/ค้นหา) */
+let goLastOnLoad = false;
 const docs = ref([]);
 const loading = ref(false);
 const loadError = ref('');
@@ -178,28 +184,25 @@ const loadError = ref('');
 const recipientCounts = ref({});
 
 const totalPages = computed(() => Math.max(1, Math.ceil(docs.value.length / PAGE_SIZE)));
+
+/**
+ * รายการเรียง เก่า → ใหม่ (ผู้ใช้สั่ง 3 ธ.ค. 2569)
+ *   หน้า 1 = รายการแรก (เก่าสุด) · หน้าสุดท้าย = รายการปัจจุบัน (ล่าสุด)
+ *   ในแต่ละหน้าแสดงจากล่างขึ้นบน (รายการใหม่กว่าอยู่บนสุด) — เหมือนหน้าคำขอไปราชการ
+ *
+ * backend ส่งมาใหม่ → เก่า (`ORDER BY id DESC`) จึงกลับก่อนแบ่งหน้า
+ */
+const orderedDocs = computed(() => docs.value.slice().reverse());
 const slice = computed(() =>
-  docs.value.slice((currentPage.value - 1) * PAGE_SIZE, currentPage.value * PAGE_SIZE),
+  orderedDocs.value
+    .slice((currentPage.value - 1) * PAGE_SIZE, currentPage.value * PAGE_SIZE)
+    .reverse(),
 );
 
-/** ตัวเลือกหน้า: หน้าปัจจุบันอยู่กลางช่วง 10 หน้าที่แสดง */
-const pageOptions = computed(() => {
-  const tp = totalPages.value;
-  if (tp <= 1) return [];
-  const maxShow = 10;
-  let start = 1;
-  let end = tp;
-  if (tp > maxShow) {
-    start = Math.max(1, currentPage.value - 5);
-    end = Math.min(tp, start + maxShow - 1);
-    if (end - start < maxShow - 1) start = Math.max(1, end - maxShow + 1);
-  }
-  const out = [];
-  if (currentPage.value > 1) out.push({ value: currentPage.value - 1, label: '◀' });
-  for (let p = start; p <= end; p++) out.push({ value: p, label: String(p) });
-  if (currentPage.value < tp) out.push({ value: currentPage.value + 1, label: '▶' });
-  return out;
-});
+/** ไปหน้าที่ระบุ (ใช้กับ <Pagination>) */
+function goPage(p) {
+  currentPage.value = p;
+}
 
 /** endpoint ของแต่ละแท็บ — แต่ละแท็บใช้มุมมองของตัวเอง */
 const ENDPOINTS = {
@@ -242,7 +245,14 @@ async function load() {
       for (const r of results) recipientCounts.value[r.id] = r.count;
     }
 
-    currentPage.value = parseInt(localStorage.getItem('doc_page_' + currentType.value), 10) || 1;
+    /*
+     * หน้าเริ่มต้นของแท็บ (ผู้ใช้สั่ง 3 ธ.ค. 2569)
+     *   · ไม่เคยเปิดแท็บนี้ / เพิ่งเปลี่ยนตัวกรอง → ไปหน้าสุดท้าย (รายการปัจจุบัน)
+     *   · เคยเปิดไว้ → กลับหน้าที่ค้างไว้ (แต่ต้องไม่เกินจำนวนหน้าจริง)
+     */
+    const saved = parseInt(localStorage.getItem('doc_page_' + currentType.value), 10) || 0;
+    currentPage.value = saved && !goLastOnLoad ? Math.min(saved, totalPages.value) : totalPages.value;
+    goLastOnLoad = false;
   } catch (e) {
     docs.value = [];
     loadError.value = e.message;
@@ -260,7 +270,11 @@ watch(currentPage, () => {
   }
 });
 
-watch([year, workgroup], load);
+watch([year, workgroup], () => {
+  // เปลี่ยนตัวกรอง → ไปหน้าสุดท้าย (ให้เห็นรายการปัจจุบัน)
+  goLastOnLoad = true;
+  load();
+});
 
 /**
  * ซ่อนตัวกรองกลุ่มงาน (แท็บหนังสือส่งของสถานศึกษา) → ล้างค่าที่ค้างอยู่ด้วย
@@ -1030,17 +1044,6 @@ function showAllYears() {
         ⬇ ดาวน์โหลดข้อมูล
       </button>
     </div>
-
-    <!-- ---------- เข้าหน้า ---------- -->
-    <select
-      v-if="totalPages > 1"
-      id="doc-page"
-      :value="String(currentPage)"
-      style="min-width: 110px"
-      @change="currentPage = Number($event.target.value)"
-    >
-      <option v-for="p in pageOptions" :key="p.value" :value="String(p.value)">{{ p.label }}</option>
-    </select>
   </div>
 
   <!-- ---------- ตาราง ---------- -->
@@ -1048,6 +1051,16 @@ function showAllYears() {
     <div class="card-title">
       ▭ {{ meta.label }} ({{ docs.length }} รายการ)<template v-if="unreadCount > 0"> ({{ unreadCount }} รายการใหม่)</template>
     </div>
+
+    <!-- เลขหน้า (เหมือนหน้าคำขอไปราชการ · แสดงเลขหน้าสูงสุด 10 หน้า) -->
+    <!-- หน้า 1 = รายการแรก · หน้าสุดท้าย = รายการปัจจุบัน (ผู้ใช้สั่ง 3 ธ.ค. 2569) -->
+    <Pagination
+      :total="docs.length"
+      :per-page="PAGE_SIZE"
+      :page="currentPage"
+      :max-numbers="10"
+      @update:page="goPage"
+    />
 
     <div v-if="loading" class="center-load"><span class="spin"></span> กำลังโหลดข้อมูล...</div>
     <div v-else-if="loadError" class="empty-state"><span class="em">⚠️</span>{{ loadError }}</div>

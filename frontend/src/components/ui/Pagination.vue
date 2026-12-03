@@ -27,6 +27,12 @@ const props = defineProps({
   page: { type: Number, default: 1 },
   /** คำเรียกในข้อความสรุป เช่น "รายการ" */
   label: { type: String, default: 'รายการ' },
+  /**
+   * จำนวนเลขหน้าที่แสดงพร้อมกันสูงสุด (ผู้ใช้สั่ง 3 ธ.ค. 2569)
+   *   ค่าเริ่มต้น 7 (หน้าเดิม ๆ) · หน้า หนังสือราชการ ใช้ 10
+   *   หน้าแรก (1) และหน้าสุดท้ายแสดงเสมอ — ตรงกลางเลื่อนตามหน้าปัจจุบัน
+   */
+  maxNumbers: { type: Number, default: 7 },
 });
 
 const emit = defineEmits(['update:page']);
@@ -42,22 +48,30 @@ const rangeText = computed(() => {
 });
 
 /**
- * เลขหน้าที่จะแสดง — มากกว่า 7 หน้าใช้ … คั่น
- * (หน้าแรก · หน้ารอบปัจจุบัน · หน้าสุดท้าย)
+ * เลขหน้าที่จะแสดง
+ *   · จำนวนหน้าน้อยกว่าหรือเท่ากับ maxNumbers → แสดงครบ
+ *   · มากกว่า → แสดงหน้าแรก + หน้าสุดท้ายเสมอ และหน้าตรงกลางไม่เกิน (maxNumbers - 2)
+ *     ที่เหลือใช้ … คั่น (กด « ก่อนหน้า / ถัดไป » เพื่อเลื่อน)
  */
 const items = computed(() => {
   const n = pageCount.value;
   const cur = props.page;
-  if (n <= 7) return Array.from({ length: n }, (_, i) => i + 1);
-  const keep = new Set([1, n, cur, cur - 1, cur + 1]);
-  const nums = [...keep].filter((p) => p >= 1 && p <= n).sort((a, b) => a - b);
-  const out = [];
-  let prev = 0;
-  for (const p of nums) {
-    if (prev && p - prev > 1) out.push('…');
-    out.push(p);
-    prev = p;
+  const max = Math.max(3, Number(props.maxNumbers) || 7);
+  if (n <= max) return Array.from({ length: n }, (_, i) => i + 1);
+
+  const middle = max - 2; // หน้าแรก + หน้าสุดท้ายกินไป 2 ช่อง
+  let start = Math.max(2, cur - Math.floor(middle / 2));
+  let end = start + middle - 1;
+  if (end > n - 1) {
+    end = n - 1;
+    start = Math.max(2, end - middle + 1);
   }
+
+  const out = [1];
+  if (start > 2) out.push('…');
+  for (let p = start; p <= end; p++) out.push(p);
+  if (end < n - 1) out.push('…');
+  out.push(n);
   return out;
 });
 
