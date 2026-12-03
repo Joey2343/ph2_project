@@ -1468,6 +1468,20 @@ ph2_project/
   ใช้ `backend/lib/year-filter.js` เสมอ
 - **หมายเหตุเรื่องปี พ.ศ.** — ทุก endpoint ที่มีตัวกรองปีรับ `year` เป็น พ.ศ.
   และกรองด้วยช่วงวันที่จริง (ใช้ `backend/lib/year-filter.js` เสมอ)
+- **ช่อง "เรื่อง" แนะนำเรื่องที่เคยพิมพ์** (ผู้ใช้สั่ง 3 ธ.ค. 2569)
+  - ใช้ `GET /doc-subjects?kind=memo|documents&scope=office|school` → `{ subjects: [...] }`
+    · `kind=memo` = เรื่องจากตาราง `memos` · `kind=documents` = เรื่องจาก `documents`
+      (`scope=school` = หนังสือของโรงเรียนนั้นผ่าน `schoolDocScope()` · `scope=office` = ฝั่งสำนักงานเขต)
+    · คืนไม่เกิน 30 รายการ · ตัดชื่อซ้ำ (`GROUP BY title`) · เรียงใหม่ → เก่า (`ORDER BY MAX(id) DESC`)
+  - หน้าเว็บใช้ `<datalist>` (พิมพ์บางส่วนแล้วเลือกได้ · พิมพ์เรื่องใหม่เองก็ได้)
+    | หน้าต่าง | ฟิลด์ | datalist |
+    |---|---|---|
+    | ✎ เขียนบันทึกข้อความ (`MemoForm.vue`) | `#mf-title` | `#mf-subject-list` |
+    | ▲ ส่งหนังสือไปสถานศึกษา (`DocumentsView.openSendForm`) | `#send-title` | `#send-subject-list` |
+    | ✉ ส่งไปรษณีย์ภายในเขต (`DocumentsView.openPostalForm`) | `#postal-title` | `#postal-subject-list` |
+  - ⚠️ ต้องมี `autocomplete="off"` ที่ input ไม่งั้นเบราว์เซอร์จะเดาจากประวัติของตัวเองทับรายการของระบบ
+  - เทสต์กันไว้ที่ `backend/scripts/test-doc-subjects.js` (อยู่ใน `npm run verify`)
+    และ `frontend/scripts/check-form-wiring.mjs` หัวข้อ ㊳
 - **ไฟล์อัปโหลด** — เก็บที่ `backend/public/uploads/` เสิร์ฟที่ `/uploads/...`
   - ⚠️ **คอลัมน์ไฟล์เก็บได้หลายรูปแบบ — อย่าส่งค่าดิบไปให้ฟังก์ชันที่รับชื่อไฟล์เดี่ยว**
     `documents.file` เก็บเป็น path ธรรมดาเมื่อมี 1 ไฟล์ แต่เป็น **JSON array** เมื่อมี 2 ขึ้นไป

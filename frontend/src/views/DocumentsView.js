@@ -57,6 +57,15 @@ export const DocumentsView = {
     try { const d = await api.get('/schools'); allSchools = (d.schools || []).sort((a, b) => String(a.code || '').localeCompare(String(b.code || ''), 'th', { numeric: true })); } catch (_e) {}
     try { const d = await api.get('/staff'); allStaff = d.users || d.staff || []; } catch (_e) {}
     try { const d = await api.get('/document-staff'); officeStaff = (d.officeStaff || []); } catch (_e) {}
+    /*
+     * "เรื่อง" ที่เคยพิมพ์ไว้ (ผู้ใช้สั่ง 3 ธ.ค. 2569)
+     *   สถานศึกษา → เรื่องของหนังสือโรงเรียนนั้น · สพป. → เรื่องของหนังสือฝั่งสำนักงานเขต
+     */
+    let subjectOptions = [];
+    try {
+      const d = await api.get('/doc-subjects?kind=documents&scope=' + (isSchool ? 'school' : 'office'));
+      subjectOptions = (d && d.subjects) || [];
+    } catch (_e) { subjectOptions = []; }
     // เจ้าหน้าที่สพป. = office users ที่ active
     const officeUsers = allStaff.filter(s => s.user_group !== 'school' && s.status === 'active');
     // กลุ่ม/หน่วย = สังกัด/กลุ่มงาน ที่ไม่ซ้ำ
@@ -153,9 +162,12 @@ export const DocumentsView = {
     );
 
     // === เรื่อง ===
+    //   ผู้ใช้สั่ง 3 ธ.ค. 2569: มีรายการเรื่องที่เคยพิมพ์ให้เลือก (datalist)
     const titleRow = UI.h('div', { className: 'form-group full', marginBottom: '10px' },
       UI.h('label', {}, 'เรื่อง', UI.h('span', { className: 'req' }, ' *')),
-      UI.h('input', { id: 'send-title', placeholder: 'เช่น ขอความอนุเคราะห์ข้อมูลบุคลากร' }));
+      UI.h('input', { id: 'send-title', list: 'send-subject-list', autocomplete: 'off', placeholder: 'เช่น ขอความอนุเคราะห์ข้อมูลบุคลากร' }),
+      UI.h('datalist', { id: 'send-subject-list' },
+        ...subjectOptions.map(function (s) { return UI.h('option', { value: s }); })));
 
     // === เนื้อหา ===
     const contentRow = UI.h('div', { className: 'form-group full', marginBottom: '10px' },
@@ -470,6 +482,12 @@ export const DocumentsView = {
     let officeStaffList = [];
     try { const d = await api.get('/office-staff'); officeStaffList = d.staff || []; } catch (_e) {}
     try { const d = await api.get('/schools'); allSchools = (d.schools || []).sort((a, b) => String(a.code || '').localeCompare(String(b.code || ''), 'th', { numeric: true })); } catch (_e) {}
+    // "เรื่อง" ที่เคยพิมพ์ไว้ (ผู้ใช้สั่ง 3 ธ.ค. 2569) — หนังสือฝั่งสำนักงานเขต
+    let subjectOptions = [];
+    try {
+      const d = await api.get('/doc-subjects?kind=documents&scope=office');
+      subjectOptions = (d && d.subjects) || [];
+    } catch (_e) { subjectOptions = []; }
 
     // === ส่วนหัว ===
     const headEl = UI.h('div', { className: 'card-title' }, '✉ ส่งไปรษณีย์ภายในเขต');
@@ -493,9 +511,12 @@ export const DocumentsView = {
     );
 
     // === เรื่อง ===
+    //   ผู้ใช้สั่ง 3 ธ.ค. 2569: มีรายการเรื่องที่เคยพิมพ์ให้เลือก (datalist)
     const titleRow = UI.h('div', { style: { marginBottom: '10px' } },
       UI.h('label', {}, 'เรื่อง', UI.h('span', { className: 'req' }, ' *')),
-      UI.h('input', { id: 'postal-title', style: { width: '100%' }, placeholder: 'เช่น ขอความอนุเคราะห์ข้อมูลบุคลากร' }));
+      UI.h('input', { id: 'postal-title', list: 'postal-subject-list', autocomplete: 'off', style: { width: '100%' }, placeholder: 'เช่น ขอความอนุเคราะห์ข้อมูลบุคลากร' }),
+      UI.h('datalist', { id: 'postal-subject-list' },
+        ...subjectOptions.map(function (s) { return UI.h('option', { value: s }); })));
 
     // === ส่งถึง (สถานศึกษาทุกแห่ง / บางแห่ง / กลุ่มโรงเรียน) ===
     const subPanel = UI.h('div', { id: 'postal-sub-panel', style: { display: 'none', marginTop: '8px', padding: '10px', background: '#f0f9ff', borderRadius: '6px', border: '1px solid #bfdbfe' } });

@@ -51,6 +51,9 @@ const content = ref(m.value.content || '');
 /** ผู้รับ (ส่งบันทึกข้อความถึง) — มาจากลำดับขั้นที่ admin กำหนด */
 const sendTo = ref([]);
 
+/** "เรื่อง" ที่เคยพิมพ์ไว้ (แนะนำตอนพิมพ์) — ผู้ใช้สั่ง 3 ธ.ค. 2569 */
+const subjectOptions = ref([]);
+
 /** ตัวเลือกที่เลือกอยู่ (เก็บเป็น id ของเจ้าหน้าที่ 1 คน) */
 const sendToId = ref('');
 
@@ -177,6 +180,14 @@ onMounted(async () => {
     } catch {
       /* ให้เว้าว่าง */
     }
+  }
+
+  // "เรื่อง" ที่เคยพิมพ์ไว้ → แนะนำในช่อง เรื่อง (พิมพ์บางส่วนแล้วเลือกได้)
+  try {
+    const d = await api.get('/doc-subjects?kind=memo');
+    subjectOptions.value = d.subjects || [];
+  } catch {
+    /* โหลดไม่ได้ = ไม่มีรายการแนะนำ */
   }
 });
 
@@ -443,7 +454,17 @@ function printNewForm() {
 
         <div class="form-group full">
           <label>เรื่อง<span class="req"> *</span></label>
-          <input v-model="title" placeholder="เช่น ขออนุมัติจัดซื้อวัสดุสำนักงาน" />
+          <!-- ผู้ใช้สั่ง 3 ธ.ค. 2569: พิมพ์ในช่อง "เรื่อง" แล้วมีเรื่องที่เคยพิมพ์ให้เลือก -->
+          <input
+            id="mf-title"
+            v-model="title"
+            list="mf-subject-list"
+            placeholder="เช่น ขออนุมัติจัดซื้อวัสดุสำนักงาน"
+            autocomplete="off"
+          />
+          <datalist id="mf-subject-list">
+            <option v-for="s in subjectOptions" :key="s" :value="s"></option>
+          </datalist>
         </div>
 
         <div class="form-group full">

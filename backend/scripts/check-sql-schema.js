@@ -135,6 +135,8 @@ function checkUnqualifiedSingleTable(sql, schema) {
   const table = [...tables][0];
   if (!schema.has(table)) return problems;
   const cols = schema.get(table);
+  // ชื่อ alias ของตารางนี้ (เช่น d ใน "FROM documents d") — ไม่ใช่คอลัมน์
+  const aliasNames = new Set([...aliases.keys()].map((a) => a.toLowerCase()));
 
   // ตัดส่วนที่เป็นค่าคงที่ใน quote ออก
   const stripped = outer.replace(/'[^']*'/g, "''").replace(/`[^`]*`/g, '``');
@@ -147,6 +149,7 @@ function checkUnqualifiedSingleTable(sql, schema) {
     const lower = name.toLowerCase();
     if (NOT_COLUMNS.has(lower)) continue;
     if (lower === table.toLowerCase()) continue;
+    if (aliasNames.has(lower)) continue;
     if (cols.has(name)) continue;
     if (seen.has(name)) continue;
     // ตัวเลข (เช่น LIMIT 50, CASE ... 1)
@@ -159,6 +162,12 @@ function checkUnqualifiedSingleTable(sql, schema) {
     // ตามด้วยวงเล็บ → ฟังก์ชัน
     const after = stripped.slice(m.index + name.length);
     if (/^\s*\(/.test(after)) continue;
+    /*
+     * ตามด้วยจุด → เป็น "ชื่อตาราง/alias" ที่ขยายคอลัมน์ (เช่น d.title)
+     *   ไม่ใช่คอลัมน์ของตาราง — เคยทำให้ check-sql-schema ฟ้อง "documents.d"
+     *   เมื่อ query มีตารางเดียว + ใช้ alias (เจอตอนเพิ่ม GET /doc-subjects)
+     */
+    if (/^\s*\./.test(after)) continue;
     seen.add(name);
     problems.push({ kind: 'unqualified', table, column: name, snippet: name });
   }

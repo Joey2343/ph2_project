@@ -582,6 +582,41 @@ function docYearClause(year) {
 }
 
 /** รายชื่อปี พ.ศ. ที่มีหนังสืออยู่จริง + ปีปัจจุบัน (ปีปัจจุบันขึ้นแรกเสมอ — เมื่อขึ้นปีใหม่ 1 ม.ค. รายการจะเพิ่มปีใหม่อัตโนมัติ) */
+/**
+ * GET /doc-subjects — "เรื่อง" ที่เคยพิมพ์ไว้ (สำหรับแนะนำในช่อง เรื่อง)
+ *
+ * ผู้ใช้สั่ง 3 ธ.ค. 2569: หน้าต่าง ✎ เขียนบันทึกข้อความ · ▲ ส่งหนังสือไปสถานศึกษา ·
+ *   ✉ ส่งไปรษณีย์ภายในเขต → พิมพ์ในช่อง "เรื่อง" แล้วมีรายการเก่าให้เลือก
+ *   (เลือกแล้วไม่ต้องพิมพ์ใหม่ทั้งหมด)
+ *
+ * query:
+ *   kind=memo            → เรื่องจากตาราง memos (ทุกคนเห็นบันทึกของทุกคนอยู่แล้ว)
+ *   kind=documents&scope=school  → เรื่องจากหนังสือของโรงเรียนนั้น
+ *   kind=documents&scope=office  → เรื่องจากหนังสือฝั่งสำนักงานเขต
+ */
+router.get('/doc-subjects', auth.requireAuth, async (req, res) => {
+  const kind = req.query.kind === 'memo' ? 'memo' : 'documents';
+  const scope = req.query.scope === 'school' ? 'school' : 'office';
+  const LIMIT = 30;
+  let rows = [];
+  if (kind === 'memo') {
+    rows = await db.prepare(`SELECT title FROM memos
+      WHERE TRIM(COALESCE(title, '')) <> ''
+      GROUP BY title ORDER BY MAX(id) DESC LIMIT ${LIMIT}`).all();
+  } else if (scope === 'school' && req.user.user_group === 'school') {
+    const sc = await schoolDocScope(req.user);
+    rows = await db.prepare(`SELECT d.title FROM documents d
+      WHERE TRIM(COALESCE(d.title, '')) <> '' AND (${sc.clause})
+      GROUP BY d.title ORDER BY MAX(d.id) DESC LIMIT ${LIMIT}`).all(...sc.params);
+  } else {
+    rows = await db.prepare(`SELECT d.title FROM documents d
+      LEFT JOIN users u ON u.id = d.created_by
+      WHERE TRIM(COALESCE(d.title, '')) <> '' AND COALESCE(u.user_group, 'office') <> 'school'
+      GROUP BY d.title ORDER BY MAX(d.id) DESC LIMIT ${LIMIT}`).all();
+  }
+  res.json({ subjects: rows.map((r) => String(r.title || '').trim()).filter(Boolean) });
+});
+
 router.get('/document-years', auth.requireAuth, async (req, res) => {
   const rows = await db.prepare("SELECT DISTINCT SUBSTRING(date, 1, 4) AS y FROM documents WHERE date IS NOT NULL AND date != ''").all();
   const years = rows.map(r => Number(r.y) + 543);

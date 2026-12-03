@@ -1088,6 +1088,27 @@ const adminRouteUploadSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', '
 check(/createDynamicUpload\('documents', \{ fileSize: 20 \* 1024 \* 1024 \}\)/.test(adminRouteUploadSrc),
   'เซิร์ฟเวอร์: หนังสือราชการรับไฟล์ได้ 20 MB ต่อไฟล์');
 
+/* ── ㊳ ช่อง "เรื่อง" แนะนำเรื่องที่เคยพิมพ์ (ผู้ใช้สั่ง 3 ธ.ค. 2569) ── */
+console.log('\n㊳ ช่อง "เรื่อง": แนะนำเรื่องที่เคยพิมพ์');
+
+check(/router\.get\('\/doc-subjects'/.test(adminRouteUploadSrc) &&
+      /kind === 'memo' \? 'memo' : 'documents'/.test(adminRouteUploadSrc),
+  'เซิร์ฟเวอร์: GET /doc-subjects (memo / documents)');
+
+const memoFormSubjectSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'MemoForm.vue'), 'utf8');
+check(/list="mf-subject-list"/.test(memoFormSubjectSrc) && /<datalist id="mf-subject-list">/.test(memoFormSubjectSrc),
+  'MemoForm: ช่องเรื่องผูก datalist');
+check(/api\.get\('\/doc-subjects\?kind=memo'\)/.test(memoFormSubjectSrc),
+  'MemoForm: โหลดเรื่องที่เคยพิมพ์จาก /doc-subjects?kind=memo');
+
+const docsViewSubjectSrc = readFileSync(join(ROOT, 'src', 'views', 'DocumentsView.js'), 'utf8');
+check(/list: 'send-subject-list'/.test(docsViewSubjectSrc) && /id: 'send-subject-list'/.test(docsViewSubjectSrc),
+  'ส่งหนังสือไปสถานศึกษา: ช่องเรื่องผูก datalist');
+check(/list: 'postal-subject-list'/.test(docsViewSubjectSrc) && /id: 'postal-subject-list'/.test(docsViewSubjectSrc),
+  'ส่งไปรษณีย์ภายในเขต: ช่องเรื่องผูก datalist');
+check((docsViewSubjectSrc.match(/api\.get\('\/doc-subjects\?kind=documents&scope=/g) || []).length === 2,
+  'ทั้ง 2 ฟอร์มโหลดเรื่องที่เคยพิมพ์ตามขอบเขต (office/school)');
+
 /* ── ㉒ ผู้อนุมัติขั้นต้น (สายสถานศึกษา) เลือกผู้อนุมัติ (ผู้ใช้สั่ง 26 พ.ย. 2569) ──
  *
  * ขั้นที่ 2 (อนุมัติขั้นต้น) → เลือกผู้อนุมัติ (ขั้นที่ 3) จากคอลัมน์ "ผู้อนุมัติ"

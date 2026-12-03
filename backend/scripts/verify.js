@@ -330,6 +330,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบ "เรื่อง" ที่เคยพิมพ์ — ตัวเลือกแนะนำในช่องเรื่อง]');
+  results.push(run('test-doc-subjects', [path.join(__dirname, 'test-doc-subjects.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบเจ้าหน้าที่การลาสายสถานศึกษา — ข้อมูล public ต้องแยกสายให้ถูก]');
   results.push(run('test-leave-approvers-public', [path.join(__dirname, 'test-leave-approvers-public.js')], {
     env: { TEST_BASE_URL },
