@@ -229,6 +229,21 @@ function addWorkgroupsFromData(docs) {
   }
 }
 
+/**
+ * เวลาที่บันทึกหนังสือ (จาก created_at) — ใช้แสดงเป็นบรรทัดเล็ก ๆ ใต้ช่อง "วันที่"
+ *
+ * ผู้ใช้สั่ง 4 ธ.ค. 2569: "รายการหนังสือรับ,ส่ง ให้เพิ่มเวลา (ไว้ใต้วันที่
+ *   เป็นตัวหนังสือเล็กกว่าวันที่ และสีจางกว่าวันที่)"
+ *   · คอลัมน์ date ของ documents เก็บแค่วันที่ → เวลาจึงมาจาก created_at
+ *   · created_at เป็น varchar ('2026-12-04 09:05:12') → ตัดเฉพาะ HH:MM
+ */
+function docTimeOf(r) {
+  const s = String((r && r.created_at) || '');
+  const m = s.match(/(\d{1,2}):(\d{2})/);
+  if (!m) return '';
+  return `${String(m[1]).padStart(2, '0')}:${m[2]}`;
+}
+
 /* ---------- ตาราง ---------- */
 const PAGE_SIZE = 25;
 const currentPage = ref(1);
@@ -929,7 +944,13 @@ const columns = computed(() => {
   if (t === 'order' || t === 'certificate') {
     cols.push({ key: 'date', label: t === 'order' ? 'สั่ง ณ วันที่' : 'วันที่', cell: (r) => ({ text: UI.date(r.date) }) });
   } else {
-    cols.push({ key: 'date', label: t === 'incoming_reg' ? 'วันที่รับ' : 'วันที่', cell: (r) => ({ text: UI.date(r.date) }) });
+    // หนังสือรับ/หนังสือส่ง: แสดงเวลา (HH:MM) เป็นบรรทัดเล็กจาง ๆ ใต้วันที่ — ผู้ใช้สั่ง 4 ธ.ค. 2569
+    const withTime = t === 'incoming' || t === 'outgoing';
+    cols.push({
+      key: 'date',
+      label: t === 'incoming_reg' ? 'วันที่รับ' : 'วันที่',
+      cell: (r) => ({ text: UI.date(r.date), sub: withTime ? docTimeOf(r) : '' }),
+    });
   }
 
   cols.push({ key: 'title', label: 'เรื่อง' });
@@ -1269,7 +1290,8 @@ function showAllYears() {
                 :style="{ color: c.cell(r).color, fontWeight: c.cell(r).bold ? 600 : '' }"
                 >{{ c.cell(r).text }}</span
               >
-              <template v-else>{{ r[c.key] }}</template>
+              <!-- เวลาใต้ช่องวันที่ (ตัวเล็กกว่า/สีจางกว่า) — ผู้ใช้สั่ง 4 ธ.ค. 2569 -->
+              <span v-if="c.cell && c.cell(r).sub" class="cell-sub">{{ c.cell(r).sub }}</span>
             </td>
 
             <!-- ---------- ปุ่มจัดการ ---------- -->
@@ -1566,5 +1588,19 @@ function showAllYears() {
   background: #0f766e;
   border-color: #0f766e;
   color: #fff;
+}
+
+/*
+ * เวลาที่แสดงใต้ "วันที่" ในรายการหนังสือรับ/ส่ง — ผู้ใช้สั่ง 4 ธ.ค. 2569
+ *   ตัวเล็กกว่าวันที่ (11px) และสีจางกว่า (#94a3b8) · ขึ้นบรรทัดใหม่ใต้เสมอ
+ */
+.cell-sub {
+  display: block;
+  margin-top: 1px;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.15;
+  color: #94a3b8;
+  white-space: nowrap;
 }
 </style>

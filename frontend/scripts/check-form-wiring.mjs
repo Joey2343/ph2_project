@@ -1359,6 +1359,20 @@ check(/expenseChecked\.value\.baht\s*\?/.test(travel),
   'TravelForm: ตอนส่งข้อมูลเช็ค "ติ๊กไว้" ไม่ใช่ "ค่ามากกว่า 0"',
   'ถ้าเช็คแค่ค่า: ติ๊กแล้วลืมพิมพ์จำนวน → ยอด 0 ถูกส่งไปเหมือนไม่ได้ติ๊ก');
 
+/* ── ㊽ เวลาใต้ช่อง "วันที่" ของหนังสือรับ/ส่ง (ผู้ใช้สั่ง 4 ธ.ค. 2569) ── */
+console.log('\n㊽ หนังสือรับ/ส่ง: แสดงเวลาเป็นบรรทัดเล็กจาง ๆ ใต้ช่องวันที่');
+
+check(/function docTimeOf\(r\)/.test(docsPageColSrc) &&
+      /return `\$\{String\(m\[1\]\)\.padStart\(2, '0'\)\}:\$\{m\[2\]\}`/.test(docsPageColSrc),
+  'DocumentsPage: docTimeOf() ดึงเวลา HH:MM จาก created_at');
+check(/const withTime = t === 'incoming' \|\| t === 'outgoing'/.test(docsPageColSrc) &&
+      /sub: withTime \? docTimeOf\(r\) : ''/.test(docsPageColSrc),
+  'DocumentsPage: คอลัมน์วันที่ของหนังสือรับ/ส่งมีค่า sub (เวลา)');
+check(/<span v-if="c\.cell && c\.cell\(r\)\.sub" class="cell-sub">/.test(docsPageColSrc),
+  'DocumentsPage: template แสดงบรรทัดย่อยใต้ข้อความ (เฉพาะเมื่อมีค่า sub)');
+check(/\.cell-sub \{[\s\S]{0,200}?font-size: 11px;[\s\S]{0,120}?color: #94a3b8;/.test(docsPageColSrc),
+  'DocumentsPage: .cell-sub ตัวเล็กกว่าและสีจางกว่าวันที่');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);
