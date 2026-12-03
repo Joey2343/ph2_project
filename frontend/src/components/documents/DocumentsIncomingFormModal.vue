@@ -419,7 +419,18 @@ async function save() {
     const allFiles = await loadAttachmentsAsFiles(savedPaths, savedNames);
     emit('open-postal', {
       files: allFiles.length ? allFiles : files,
-      prefill: { title: title.value, message: note.value, date: dateTH.value },
+      /*
+       * ส่งเลขที่หนังสือ/เลขหนังสือรับของต้นฉบับไปด้วย (ผู้ใช้แจ้ง 3 ธ.ค. 2569)
+       *   → ใบส่งต่อที่สร้างจากหน้าส่งไปรษณีย์จะแสดงเลขรับเดียวกันในรายการของกลุ่ม
+       *     (เดิมใบส่งต่อไม่มีเลขรับ กลุ่มจึงเห็น "-" ทั้งที่ต้นฉบับลงทะเบียนแล้ว)
+       */
+      prefill: {
+        title: title.value,
+        message: note.value,
+        date: dateTH.value,
+        doc_no: docNo.value,
+        reg_no: regNo.value,
+      },
     });
   } catch (e) {
     UI.toast(e.message || 'เกิดข้อผิดพลาด', 'error');

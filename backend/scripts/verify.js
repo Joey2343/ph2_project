@@ -32,7 +32,12 @@ const DATABASE_URL = process.env.DATABASE_URL || '';
  * → เซิร์ฟเวอร์ทดสอบถูกเปิดด้วย TELEGRAM_DISABLED=1 เสมอ และใช้พอร์ตสุ่ม
  *   เพื่อไม่ให้ไปชน/ไปต่อกับเซิร์ฟเวอร์ dev ที่ผู้พัฒนากำลังเปิดอยู่
  */
-const TEST_PORT = Number(process.env.TEST_SERVER_PORT || (3301 + Math.floor(Math.random() * 200)));
+/*
+ * พอร์ตของเซิร์ฟเวอร์ทดสอบ
+ *   ⚠️ เคยชนกับ MariaDB ของเครื่อง dev (3308) → เทสต์ทั้งชุดล้มเพราะเปิดเซิร์ฟเวอร์ไม่ได้
+ *     (เจอจริง 3 ธ.ค. 2569) → เริ่มที่ 3311 (ข้าม 3306 MySQL/MariaDB และ 3308 ของ docker-compose)
+ */
+const TEST_PORT = Number(process.env.TEST_SERVER_PORT || (3311 + Math.floor(Math.random() * 189)));
 const TEST_BASE_URL = `http://127.0.0.1:${TEST_PORT}`;
 
 /** เปิดเซิร์ฟเวอร์ทดสอบ (ปิด Telegram) แล้วรอจน /api/office ตอบ 200 */
@@ -324,6 +329,16 @@ async function main() {
 
   console.log('\n[ทดสอบปั้มรับ = เขียนทับไฟล์เดิม (ไม่สร้างไฟล์ใหม่) + ไม่ rasterize หน้า]');
   results.push(run('test-doc-stamp-inplace', [path.join(__dirname, 'test-doc-stamp-inplace.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
+  console.log('\n[ทดสอบใบส่งต่อภายในมีเลขหนังสือรับของต้นฉบับ — กลุ่มผู้รับเห็นเลขรับ]');
+  results.push(run('test-dispatch-reg-no', [path.join(__dirname, 'test-dispatch-reg-no.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
+  console.log('\n[ทดสอบหนังสือรับของเจ้าหน้าที่ สพป. แยก 2 แท็บ (จากสถานศึกษา / ภายในเขต)]');
+  results.push(run('test-incoming-source-tabs', [path.join(__dirname, 'test-incoming-source-tabs.js')], {
     env: { TEST_BASE_URL },
   }));
 

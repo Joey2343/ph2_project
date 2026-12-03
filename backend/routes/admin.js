@@ -2195,6 +2195,19 @@ router.get('/my-incoming', auth.requireAuth, async (req, res) => {
    *     หรือ "เจ้าหน้าที่สารบัญสถานศึกษา" เปิดดู → ทั้งโรงเรียนอ่านแล้ว
    *     (ผู้ใช้ทั่วไปเปิดดูไม่ทำให้คนอื่นเป็นอ่านแล้ว และไม่กระทบคอลัมน์ผู้รับฝั่งผู้ส่ง)
    */
+  /*
+   * ผู้ใช้สั่ง 3 ธ.ค. 2569: แยก "หนังสือรับ" ของเจ้าหน้าที่ สพป. เป็น 2 แท็บ
+   *   source=school  → หนังสือที่ส่งมาจากบัญชีฝั่งสถานศึกษา
+   *   source=office  → หนังสือภายในเขต (เจ้าหน้าที่ สพป. ส่งถึงกัน/ถึงกลุ่มงาน)
+   *   ไม่ส่งมา = ทั้งหมด (คงพฤติกรรมเดิม)
+   */
+  {
+    const src = String(req.query.source || '').trim();
+    if (!isSchool && (src === 'school' || src === 'office')) {
+      const isSchoolLetter = "(d.sender_type IN ('school', 'school_to_school') OR COALESCE(u.user_group, 'office') = 'school')";
+      sql += src === 'school' ? ` AND ${isSchoolLetter}` : ` AND NOT ${isSchoolLetter}`;
+    }
+  }
   const yc1 = docYearClause(req.query.year); if (yc1) { sql += yc1.clause; params.push(yc1.arg); }
   const wgi = (req.query.workgroup || '').trim(); if (wgi) { const sf = sangkadFilter(wgi); sql += sf.clause; params.push(...sf.args); }
   if (q) {

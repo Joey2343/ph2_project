@@ -488,6 +488,13 @@ export const DocumentsView = {
       const d = await api.get('/doc-subjects?kind=documents&scope=office');
       subjectOptions = (d && d.subjects) || [];
     } catch (_e) { subjectOptions = []; }
+    /*
+     * เลขที่หนังสือ/เลขหนังสือรับของต้นฉบับ (ผู้ใช้แจ้ง 3 ธ.ค. 2569)
+     *   เปิดฟอร์มนี้จากการลงทะเบียนรับหนังสือ → ส่งต่อเลขเดิมมาด้วย
+     *   ใบส่งต่อจะแสดงเลขรับเดียวกันในรายการของกลุ่มผู้รับ (เดิมขึ้น "-")
+     */
+    const preDocNo = String((prefill && prefill.doc_no) || '');
+    const preRegNo = String((prefill && prefill.reg_no) || '');
 
     // === ส่วนหัว ===
     const headEl = UI.h('div', { className: 'card-title' }, '✉ ส่งไปรษณีย์ภายในเขต');
@@ -785,7 +792,9 @@ export const DocumentsView = {
        *   (เดิมเห็นซ้ำกับหนังสือต้นฉบับเมื่อเปิดให้เห็นหนังสือของทุกกลุ่มงาน)
        */
       fd.append('is_dispatch', '1');
-      fd.append('doc_no', '');
+      // เลขของต้นฉบับ → ใบส่งต่อแสดงเลขรับเดียวกัน (ผู้ใช้แจ้ง 3 ธ.ค. 2569)
+      fd.append('doc_no', preDocNo);
+      fd.append('reg_no', preRegNo);
       fd.append('date', UI.readThaiDateInput('postal-date'));
       fd.append('title', titleVal);
       fd.append('from_org', fromText);

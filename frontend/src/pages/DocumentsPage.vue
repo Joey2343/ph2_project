@@ -125,6 +125,26 @@ const year = ref('');
 const workgroup = ref('');
 const workgroupOptions = ref([]);
 
+/**
+ * แท็บย่อยของ "หนังสือรับ" (เฉพาะเจ้าหน้าที่ สพป.) — ผู้ใช้สั่ง 3 ธ.ค. 2569
+ *   school = หนังสือรับจากสถานศึกษา (ผู้ใช้ฝั่งโรงเรียนส่งมา)
+ *   office = หนังสือรับภายในเขต (เจ้าหน้าที่ สพป. ส่งถึงกัน/ถึงกลุ่มงาน)
+ */
+const incomingSource = ref('school');
+const showIncomingSource = computed(() => currentType.value === 'incoming' && !isSchoolUser.value);
+const INCOMING_SOURCES = [
+  { key: 'school', label: '🏫 หนังสือรับจากสถานศึกษา' },
+  { key: 'office', label: '🏢 หนังสือรับภายในเขต' },
+];
+
+/** เปลี่ยนแท็บย่อย → กลับไปหน้าสุดท้ายของรายการใหม่ */
+function setIncomingSource(key) {
+  if (incomingSource.value === key) return;
+  incomingSource.value = key;
+  goLastOnLoad = true;
+  load();
+}
+
 let searchTimer = null;
 function onSearch() {
   clearTimeout(searchTimer);
@@ -222,6 +242,8 @@ async function load() {
   if (q.value.trim()) qs.push('q=' + encodeURIComponent(q.value.trim()));
   if (year.value) qs.push('year=' + encodeURIComponent(year.value));
   if (workgroup.value) qs.push('workgroup=' + encodeURIComponent(workgroup.value));
+  // แท็บย่อยของหนังสือรับ (เฉพาะเจ้าหน้าที่ สพป.) — ผู้ใช้สั่ง 3 ธ.ค. 2569
+  if (showIncomingSource.value && incomingSource.value) qs.push('source=' + encodeURIComponent(incomingSource.value));
 
   const ep = ENDPOINTS[currentType.value];
   const url = ep ? ep + (qs.length ? '?' + qs.join('&') : '')
@@ -997,6 +1019,21 @@ function showAllYears() {
     </button>
   </div>
 
+  <!-- ---------- แท็บย่อยของ "หนังสือรับ" (เจ้าหน้าที่ สพป.) ---------- -->
+  <!-- ผู้ใช้สั่ง 3 ธ.ค. 2569: แยกหนังสือรับจากสถานศึกษา / หนังสือรับภายในเขต -->
+  <div v-if="showIncomingSource" id="doc-incoming-source" class="inc-source-row">
+    <button
+      v-for="s in INCOMING_SOURCES"
+      :key="s.key"
+      type="button"
+      class="inc-source-btn"
+      :class="{ active: incomingSource === s.key }"
+      @click="setIncomingSource(s.key)"
+    >
+      {{ s.label }}
+    </button>
+  </div>
+
   <!-- ---------- ตัวกรอง ---------- -->
   <div class="filter-row" style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
     <input
@@ -1322,6 +1359,7 @@ function showAllYears() {
     v-if="exportOpen"
     :current-type="currentType"
     :current-year="year"
+    :extra-query="showIncomingSource && incomingSource ? ['source=' + incomingSource] : []"
     @close="exportOpen = false"
   />
 
@@ -1421,5 +1459,36 @@ function showAllYears() {
   border-color: #dc2626;
   color: #dc2626;
   font-weight: 600;
+}
+
+/*
+ * แท็บย่อยของ "หนังสือรับ" (หนังสือรับจากสถานศึกษา / ภายในเขต)
+ *   หน้าตาเดียวกับ .segment-row ของ theme แต่เป็นแถวรอง (ผู้ใช้สั่ง 3 ธ.ค. 2569)
+ */
+.inc-source-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.inc-source-btn {
+  padding: 7px 16px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #334155;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.inc-source-btn:hover {
+  border-color: #93c5fd;
+  background: #eff6ff;
+}
+.inc-source-btn.active {
+  background: #0f766e;
+  border-color: #0f766e;
+  color: #fff;
 }
 </style>

@@ -827,6 +827,41 @@ async function migrate() {
   await backfillDispatchFlag();
 
   /*
+   * เติมเลขที่หนังสือ/เลขหนังสือรับของต้นฉบับให้ "ใบส่งต่อภายใน" ที่ยังว่าง
+   *
+   * ⚠️ ผู้ใช้แจ้ง 3 ธ.ค. 2569: กลุ่มนิเทศฯ ไม่เห็นเลขรับ 15879 ในรายการหนังสือรับ
+   *    เพราะใบส่งต่อ (ที่สร้างจากหน้าส่งไปรณีย์) ไม่มีเลขรับของต้นฉบับ
+   *    → จับคู่ด้วย "เรื่องเดียวกัน + วันที่ใกล้กัน (±3 วัน)" และต้องเจอเพียงรายการเดียว
+   *      (ไม่ชัดเจน = ข้าม เพื่อไม่ให้เลขไปผิดฉบับ) · รันซ้ำได้ (เฉพาะที่ reg_no ว่าง)
+   */
+  async function backfillDispatchNumbers() {
+    try {
+      const rows = await db.prepare(`SELECT id, title, date FROM documents
+        WHERE COALESCE(is_dispatch, 0) = 1 AND TRIM(COALESCE(reg_no, '')) = ''`).all();
+      let n = 0;
+      for (const r of rows) {
+        const src = await db.prepare(`SELECT reg_no, doc_no FROM documents
+          WHERE COALESCE(is_dispatch, 0) = 0
+            AND COALESCE(is_registered, 0) = 1
+            AND TRIM(COALESCE(reg_no, '')) <> ''
+            AND TRIM(COALESCE(title, '')) = TRIM(?)
+            AND ABS(DATEDIFF(date, ?)) <= 3
+          LIMIT 2`).all(r.title, r.date);
+        if (!Array.isArray(src) || src.length !== 1) continue; // ไม่ชัดเจน → ข้าม
+        await db.prepare(`UPDATE documents
+          SET reg_no = ?,
+              doc_no = CASE WHEN TRIM(COALESCE(doc_no, '')) = '' THEN ? ELSE doc_no END
+          WHERE id = ?`).run(src[0].reg_no, src[0].doc_no || '', r.id);
+        n += 1;
+      }
+      if (n) console.log(`[migrate] เติมเลขรับให้ใบส่งต่อภายใน ${n} รายการ`);
+    } catch (e) {
+      console.error('[migrate] เติมเลขรับให้ใบส่งต่อไม่สำเร็จ:', e.message);
+    }
+  }
+  await backfillDispatchNumbers();
+
+  /*
    * memos.revision_note: VARCHAR(2000) → MEDIUMTEXT
    *
    * ผู้ใช้ขอให้ "สิ่งที่ให้แก้ไข" มีไฮไลท์สีได้ → เก็บเป็น HTML (<span style="...">)

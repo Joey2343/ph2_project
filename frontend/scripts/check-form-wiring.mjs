@@ -1198,6 +1198,36 @@ check(/const stampRowKey = ref\(null\)/.test(incStampSrc) && /stampRowKey\.value
   'ฟอร์มลงทะเบียนรับ: จำแถวของไฟล์ที่กำลังปั้ม');
 check(/if \(stampRowKey\.value != null\)[\s\S]{0,260}?row\.file = f;/.test(incStampSrc),
   'ฟอร์มลงทะเบียนรับ: ปั้มทับไฟล์ที่แนบใหม่ → แทนที่ไฟล์ในแถวเดิม (ไม่มีไฟล์เกินมา 1)');
+
+/* ใบส่งต่อภายในต้องมีเลขรับของต้นฉบับ (ผู้ใช้แจ้ง 3 ธ.ค. 2569) */
+check(/doc_no: docNo\.value,\s*\n\s*reg_no: regNo\.value/.test(incStampSrc),
+  'ฟอร์มลงทะเบียนรับ: ส่งเลขที่หนังสือ/เลขรับของต้นฉบับไปกับ prefill');
+check(/fd\.append\('reg_no', preRegNo\)/.test(docsViewSubjectSrc) && /const preRegNo = String\(\(prefill && prefill\.reg_no\) \|\| ''\)/.test(docsViewSubjectSrc),
+  'หน้าส่งไปรณีย์: บันทึกเลขรับของต้นฉบับลงใบส่งต่อ');
+const dbDispatchSrc2 = readFileSync(join(ROOT, '..', 'backend', 'db.js'), 'utf8');
+check(/async function backfillDispatchNumbers\(\)/.test(dbDispatchSrc2),
+  'ฐานข้อมูล: เติมเลขรับให้ใบส่งต่อเก่าที่ว่าง (จับคู่เรื่องเดียวกัน ±3 วัน)');
+
+/* ── ㊹ หนังสือรับของเจ้าหน้าที่ สพป. แยก 2 แท็บ (ผู้ใช้สั่ง 3 ธ.ค. 2569) ── */
+console.log('\n㊹ หนังสือรับ: แยกแท็บ จากสถานศึกษา / ภายในเขต');
+
+check(/const incomingSource = ref\('school'\)/.test(docsPageColSrc) &&
+      /const INCOMING_SOURCES = \[/.test(docsPageColSrc),
+  'DocumentsPage: มีแท็บย่อย 2 แท็บ (จากสถานศึกษา / ภายในเขต)');
+check(/id="doc-incoming-source"/.test(docsPageColSrc) &&
+      /v-if="showIncomingSource"/.test(docsPageColSrc),
+  'DocumentsPage: แสดงแท็บย่อยเฉพาะแท็บหนังสือรับของเจ้าหน้าที่ สพป.');
+check(/qs\.push\('source=' \+ encodeURIComponent\(incomingSource\.value\)\)/.test(docsPageColSrc),
+  'DocumentsPage: ส่ง source ไปกรองที่เซิร์ฟเวอร์');
+check(/:extra-query="showIncomingSource && incomingSource \? \['source=' \+ incomingSource\] : \[\]"/.test(docsPageColSrc),
+  'DocumentsPage: ไฟล์ Excel ใช้ตัวกรองเดียวกับที่เห็นบนจอ');
+check(/src === 'school' \|\| src === 'office'/.test(adminRouteUploadSrc) &&
+      /d\.sender_type IN \('school', 'school_to_school'\)/.test(adminRouteUploadSrc),
+  'เซิร์ฟเวอร์: กรอง source=school / source=office ตามผู้ส่ง');
+const exportExtraSrc = readFileSync(join(ROOT, 'src', 'components', 'documents', 'DocumentsExportModal.vue'), 'utf8');
+check(/extraQuery: \{ type: Array, default: \(\) => \[\] \}/.test(exportExtraSrc) &&
+      /for \(const x of \(props\.extraQuery \|\| \[\]\)\)/.test(exportExtraSrc),
+  'หน้าดาวน์โหลด Excel: รับตัวกรองเพิ่มเติม (source)');
 check(/\/uploads\/' \+ UI\.encodePath\(p\)/.test(filesModalSrc),
   'DocumentsFilesModal: ลิงก์ไฟล์ใช้ UI.encodePath (ไม่พังเมื่อมีอักขระพิเศษ)');
 const docLibNameSrc = readFileSync(join(ROOT, 'src', 'lib', 'documents.js'), 'utf8');

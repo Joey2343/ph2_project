@@ -20,6 +20,11 @@ const props = defineProps({
   currentType: { type: String, default: 'incoming' },
   /** ปี พ.ศ. ที่เลือกไว้ในหน้าหลัก — ใช้เป็นค่าเริ่มต้น */
   currentYear: { type: [String, Number], default: '' },
+  /**
+   * ตัวกรองเพิ่มเติมจากหน้าหลัก (เช่น source=school ของแท็บย่อย "หนังสือรับ")
+   *   ผู้ใช้สั่ง 3 ธ.ค. 2569: ไฟล์ Excel ต้องตรงกับรายการที่เห็นบนจอ
+   */
+  extraQuery: { type: Array, default: () => [] },
 });
 
 const emit = defineEmits(['close']);
@@ -94,6 +99,10 @@ async function doExport() {
 
     const qs = [];
     if (yBE) qs.push('year=' + encodeURIComponent(yBE));
+    // ตัวกรองเพิ่มเติมจากหน้าหลัก (แท็บย่อยของหนังสือรับ) — ให้ตรงกับที่เห็นบนจอ
+    for (const x of (props.extraQuery || [])) {
+      if (x) qs.push(x);
+    }
 
     // endpoint ต้องตรงกับที่หน้าหลักใช้โหลดตาราง จึงดึงข้อมูลได้เหมือนกัน
     const url = listUrlFor(props.currentType, qs);
