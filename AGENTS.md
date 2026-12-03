@@ -1547,7 +1547,10 @@ ph2_project/
       → ข้อความไทยถูกแทนด้วย "?" ตั้งแต่ตอนบันทึก
       · แก้: `['documents','file_names',"file_names TEXT COLLATE utf8mb4_bin"]` +
         `fixFileNamesCharset()` ใน `migrate()` (ALTER ของเดิมบน production ถ้า collation ไม่ตรง)
-      · ข้อมูลเก่าที่เป็น "?" กู้คืนไม่ได้ — `DocumentsDetailModal.fileLabel()` จึงแสดงชื่อไฟล์จริงแทน
+      · ข้อมูลเก่าที่เป็น "?" กู้คืนไม่ได้ → ใช้ `fileDisplayName(name, path)` ใน `src/lib/documents.js`
+        (ชื่อที่มี `?` และไม่มีตัวอักษรเลย → ใช้ชื่อไฟล์จริง) ทุกจุดที่แสดงชื่อไฟล์:
+        `DocumentsFilesModal` · `DocumentsDetailModal` · และฟอร์มลงทะเบียนรับหนังสือจะเริ่มช่องชื่อเป็นค่าว่าง
+        ให้ตั้งใหม่ (บันทึกทับได้)
       · เทสต์: `backend/scripts/test-doc-file-names-charset.js` (อยู่ใน `npm run verify`)
     · ⚠️ คอลัมน์ข้อความไทยที่เพิ่มใหม่ **ต้องระบุ `COLLATE utf8mb4_bin` เสมอ**
     · เซิร์ฟเวอร์: `createDynamicUpload('documents', { fileSize: 20 * 1024 * 1024 })` ใน `routes/admin.js`

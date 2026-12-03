@@ -1172,8 +1172,19 @@ check(/const files = computed\(\(\) => parseFiles\(props\.doc && props\.doc\.fil
   'DocumentsFilesModal: แสดงไฟล์แนบทุกไฟล์ของเอกสาร (ไม่ใช่ไฟล์เดียว)');
 check(/\/uploads\/' \+ UI\.encodePath\(p\)/.test(filesModalSrc),
   'DocumentsFilesModal: ลิงก์ไฟล์ใช้ UI.encodePath (ไม่พังเมื่อมีอักขระพิเศษ)');
-check(/\^\\\?\+\$/.test(filesModalSrc) || /\/\^\\\?\+\$\//.test(filesModalSrc),
-  'DocumentsFilesModal: ชื่อไฟล์เก่าที่เป็น "?" → ใช้ชื่อไฟล์จริงแทน');
+const docLibNameSrc = readFileSync(join(ROOT, 'src', 'lib', 'documents.js'), 'utf8');
+check(/export function fileDisplayName\(name, path\)/.test(docLibNameSrc) &&
+      /const broken = \/\\\?\/\.test\(custom\) && !\/\[A-Za-zก-๙\]\/\.test\(custom\);/.test(docLibNameSrc),
+  'lib/documents: fileDisplayName() แทนชื่อไฟล์ที่เสีย (มีแต่ ?/ตัวเลข) ด้วยชื่อไฟล์จริง');
+check(/fileDisplayName\(names\.value\[i\], p\)/.test(filesModalSrc),
+  'DocumentsFilesModal: ใช้ fileDisplayName() กับชื่อไฟล์');
+const detailModalNameSrc = readFileSync(join(ROOT, 'src', 'components', 'documents', 'DocumentsDetailModal.vue'), 'utf8');
+check(/const fileLabel = \(p, i\) => fileDisplayName\(fileNames\.value\[i\], p\)/.test(detailModalNameSrc),
+  'DocumentsDetailModal: ใช้ fileDisplayName() กับชื่อไฟล์');
+const incomingFormNameSrc = readFileSync(join(ROOT, 'src', 'components', 'documents', 'DocumentsIncomingFormModal.vue'), 'utf8');
+check(/const broken = \/\\\?\/\.test\(raw\) && !\/\[A-Za-zก-๙\]\/\.test\(raw\);/.test(incomingFormNameSrc) &&
+      /name: broken \? '' : raw/.test(incomingFormNameSrc),
+  'ฟอร์มลงทะเบียนรับหนังสือ: ชื่อไฟล์เก่าที่เสีย → เริ่มช่องว่างให้ตั้งใหม่');
 
 /* ── ㉒ ผู้อนุมัติขั้นต้น (สายสถานศึกษา) เลือกผู้อนุมัติ (ผู้ใช้สั่ง 26 พ.ย. 2569) ──
  *

@@ -14,7 +14,7 @@
 import { ref, computed, watch } from 'vue';
 import api from '../../api/client.js';
 import { UI } from '../../ui/ui.js';
-import { docTypeMeta, parseFiles } from '../../lib/documents.js';
+import { docTypeMeta, parseFiles, fileDisplayName } from '../../lib/documents.js';
 import AppModal from '../ui/AppModal.vue';
 
 const props = defineProps({
@@ -124,16 +124,7 @@ const fileName = (p) => String(p).split('/').pop();
 const fileHref = (p) => '/uploads/' + UI.encodePath(p);
 
 /** ชื่อที่แสดง: ถ้าผู้ใช้ตั้งชื่อเองให้ใช้ชื่อนั้น ไม่งั้นใช้ชื่อไฟล์จริง */
-const fileLabel = (p, i) => {
-  const custom = String(fileNames.value[i] || '').trim();
-  /*
-   * ข้อมูลเก่าที่ชื่อไฟล์ถูกบันทึกเป็น "?????" (คอลัมน์ file_names เคยเป็น latin1)
-   *   → ไม่โชว์เครื่องหมายคำถามทั้งก้อน ให้ใช้ชื่อไฟล์จริงบนดิสก์แทน
-   *   (ผู้ใช้แจ้ง 3 ธ.ค. 2569 · แก้ charset ที่ต้นเหตุแล้วใน db.js)
-   */
-  if (custom && /^\?+$/.test(custom)) return fileName(p);
-  return custom || fileName(p);
-};
+const fileLabel = (p, i) => fileDisplayName(fileNames.value[i], p);
 
 /** ชื่อ-นามสกุล + โรงเรียน ของเกียรติบัตร */
 const personText = computed(() => {

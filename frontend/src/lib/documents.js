@@ -147,6 +147,23 @@ export function parseFiles(file) {
   }
 }
 
+/**
+ * ชื่อไฟล์ที่แสดงให้ผู้ใช้เห็น
+ *
+ *   ใช้ชื่อที่ผู้ใช้ตั้งไว้ ถ้าปกติ
+ *   ถ้าว่าง หรือ "เสีย" (มีแต่ ? / ตัวเลข — ข้อมูลเก่าที่คอลัมน์ file_names เคยเป็น latin1)
+ *     → ใช้ชื่อไฟล์จริงบนดิสก์แทน (ผู้ใช้แจ้ง 3 ธ.ค. 2569)
+ *
+ * @param {string} name ชื่อที่ผู้ใช้ตั้ง
+ * @param {string} path พาธไฟล์จริง (เช่น "documents/1796....pdf")
+ */
+export function fileDisplayName(name, path) {
+  const custom = String(name || '').trim();
+  const broken = /\?/.test(custom) && !/[A-Za-zก-๙]/.test(custom);
+  if (!custom || broken) return String(path || '').split('/').pop();
+  return custom;
+}
+
 /** แค่ชื่อไฟล์ (ไม่เอาพาธ) คั่นด้วยจุลภาค ใช้ตอน export เป็น Excel */
 export function fileNamesText(file) {
   return parseFiles(file)

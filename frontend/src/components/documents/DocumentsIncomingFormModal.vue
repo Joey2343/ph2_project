@@ -163,7 +163,16 @@ function parseFileNames(raw) {
 /** ไฟล์เดิม + ชื่อที่ตั้งไว้ (คู่กันตาม index) — ใช้แสดงช่องตั้งชื่อและตอนบันทึก */
 const oldFileRows = computed(() => {
   const names = parseFileNames(d.value.file_names);
-  return oldFiles.value.map((path, i) => ({ key: 'old-' + i, path, name: names[i] || '' }));
+  return oldFiles.value.map((path, i) => {
+    const raw = names[i] || '';
+    /*
+     * ชื่อเก่าที่เก็บเป็น "???????????? 1" (คอลัมน์ file_names เคยเป็น latin1)
+     *   → เริ่มช่องด้วยค่าว่าง ให้ผู้ใช้ตั้งชื่อใหม่ได้ทันที และไม่บันทึก "?" ซ้ำ
+     *   (ผู้ใช้แจ้ง 3 ธ.ค. 2569)
+     */
+    const broken = /\?/.test(raw) && !/[A-Za-zก-๙]/.test(raw);
+    return { key: 'old-' + i, path, name: broken ? '' : raw };
+  });
 });
 
 /* ---------- ตัวปั้มตรา ---------- */

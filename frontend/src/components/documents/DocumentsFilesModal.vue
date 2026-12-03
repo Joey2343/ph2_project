@@ -8,7 +8,7 @@
  */
 import { computed } from 'vue';
 import { UI } from '../../ui/ui.js';
-import { parseFiles } from '../../lib/documents.js';
+import { parseFiles, fileDisplayName } from '../../lib/documents.js';
 import AppModal from '../ui/AppModal.vue';
 
 const props = defineProps({
@@ -34,16 +34,13 @@ const names = computed(() => {
 });
 
 const isImage = (p) => /\.(png|jpe?g|gif|webp)$/i.test(String(p));
-const baseName = (p) => String(p || '').split('/').pop();
 
 /**
- * ชื่อที่แสดง: ชื่อที่ผู้ใช้ตั้งไว้ ถ้าว่างหรือเป็น "?" ล้วน (ข้อมูลเก่า charset ผิด)
+ * ชื่อที่แสดง: ชื่อที่ผู้ใช้ตั้งไว้ ถ้าว่างหรือเป็น "?" (ข้อมูลเก่า charset ผิด)
  *   → ใช้ชื่อไฟล์จริงบนดิสก์
  */
 function label(p, i) {
-  const custom = String(names.value[i] || '').trim();
-  if (custom && /^\?+$/.test(custom)) return baseName(p);
-  return custom || baseName(p);
+  return fileDisplayName(names.value[i], p);
 }
 
 const href = (p) => '/uploads/' + UI.encodePath(p);
