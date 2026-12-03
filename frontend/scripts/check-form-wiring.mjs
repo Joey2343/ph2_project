@@ -1172,6 +1172,18 @@ check(/function openIncomingRegister\(row\) \{[\s\S]{0,600}?markRowRead\(row\);/
 check(/if \(v === 1\) onDetailRead\(row\.id\);/.test(docsPageColSrc),
   'DocumentsPage: อัปเดตแถวทันทีหลังเซิร์ฟเวอร์ยืนยัน (ไม่ต้องรีเฟรช)');
 
+/* ── ㊼ คอลัมน์ "ถึง": ย่อเมื่อเกิน 3 รายการ + คลิกดูทั้งหมด (ผู้ใช้สั่ง 4 ธ.ค. 2569) ── */
+console.log('\n㊼ คอลัมน์ "ถึง": ย่อ/ขยายรายการ');
+
+check(/kind: 'toOrg'/.test(docsPageColSrc) && /<ToOrgCell :text="r\.to_org \|\| ''" \/>/.test(docsPageColSrc),
+  'DocumentsPage: คอลัมน์ "ถึง" ใช้ ToOrgCell');
+const toOrgSrc = readFileSync(join(ROOT, 'src', 'components', 'documents', 'ToOrgCell.vue'), 'utf8');
+check(/const COLLAPSED = 3;/.test(toOrgSrc), 'ToOrgCell: แสดง 3 รายการเมื่อย่อ');
+check(/items\.value\.length > COLLAPSED/.test(toOrgSrc) && /items\.value\.slice\(0, COLLAPSED\)/.test(toOrgSrc),
+  'ToOrgCell: เกิน 3 รายการ → ย่อ + "…"');
+check(/@click="toggle"/.test(toOrgSrc) && /ย่อกลับ/.test(toOrgSrc),
+  'ToOrgCell: คลิกเพื่อดูทั้งหมด / ย่อกลับ');
+
 const paginationSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'Pagination.vue'), 'utf8');
 check(/maxNumbers: \{ type: Number, default: 7 \}/.test(paginationSrc),
   'Pagination: มี prop maxNumbers (ค่าเริ่มต้น 7 — หน้าอื่นไม่เปลี่ยน)');

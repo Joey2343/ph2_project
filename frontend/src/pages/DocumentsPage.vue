@@ -46,6 +46,7 @@ import DocumentsIncomingFormModal from '../components/documents/DocumentsIncomin
 import DocumentsOutgoingFormModal from '../components/documents/DocumentsOutgoingFormModal.vue';
 import DocumentsReturnModal from '../components/documents/DocumentsReturnModal.vue';
 import DocumentsFilesModal from '../components/documents/DocumentsFilesModal.vue';
+import ToOrgCell from '../components/documents/ToOrgCell.vue';
 
 /* ---------- ประเภททะเบียน ---------- */
 const TYPES = [
@@ -918,7 +919,7 @@ const columns = computed(() => {
     if (t === 'incoming' || t === 'outgoing') {
       cols.push({ key: 'sangkad', label: 'สังกัด/กลุ่มงาน', cell: (r) => ({ text: r.sangkad || '-' }) });
     }
-    cols.push({ key: 'to_org', label: t === 'incoming_reg' ? 'กลุ่มปฏิบัติ' : 'ถึง' });
+    cols.push({ key: 'to_org', label: t === 'incoming_reg' ? 'กลุ่มปฏิบัติ' : 'ถึง', kind: 'toOrg' });
   }
 
   if (t === 'incoming_reg' || t === 'outgoing_reg') {
@@ -1151,6 +1152,11 @@ function showAllYears() {
                 :class="r.cert_status === 'เสร็จแล้ว' ? 'done' : 'processing'"
                 >{{ c.cell(r).cert }}</span
               >
+
+              <!-- ---------- คอลัมน์ "ถึง" (ย่อเมื่อเกิน 3 รายการ · คลิกดูทั้งหมด) ---------- -->
+              <template v-else-if="c.kind === 'toOrg'">
+                <ToOrgCell :text="r.to_org || ''" />
+              </template>
 
               <!-- ---------- ตัวเลขผู้รับ (คลิกดูรายชื่อ) ---------- -->
               <span
