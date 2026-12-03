@@ -335,6 +335,45 @@ async function load() {
 /* ---------- ปั้มจริง ---------- */
 const saving = ref(false);
 
+/** โหลดรูปจาก URL → HTMLImageElement */
+function loadImageEl(src) {
+  return new Promise((res, rej) => {
+    const im = new Image();
+    im.onload = () => res(im);
+    im.onerror = () => rej(new Error('โหลดรูปไม่สำเร็จ'));
+    im.src = src;
+  });
+}
+
+/**
+ * วาดข้อความ/เครื่องหมายถูกเป็น PNG พื้นหลังโปร่งใส (ความละเอียด 4 เท่า)
+ *   ใช้กับ PDF เพราะ pdf-lib ฝังฟอนต์ไทยไม่ได้ (StandardFonts เป็น WinAnsi)
+ *   → ฝังเป็นภาพเล็ก ๆ ตรงตำแหน่งแทน (หน้าอื่นยังเป็นเวกเตอร์เหมือนเดิม)
+ */
+async function textPlacementPng(x, cssW, cssH) {
+  const scale = 4;
+  const cv = document.createElement('canvas');
+  cv.width = Math.max(1, Math.round(cssW * scale));
+  cv.height = Math.max(1, Math.round(cssH * scale));
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = x.color || (x.type === 'symbol' ? '#3b82f6' : '#000');
+  const fs = (x.fontSize || 16) * scale;
+  ctx.font = (x.type === 'symbol' ? fs + 'px sans-serif' : fs + 'px TH SarabunNew, sans-serif');
+  ctx.fillText(String(x.text || '').trim(), 0, 0);
+  return new Promise((res) => cv.toBlob(res, 'image/png'));
+}
+
+/**
+ * ปั้มลงเอกสาร (ผู้ใช้สั่ง 3 ธ.ค. 2569)
+ *
+ * ⚠️ ห้าม rasterize หน้าทั้งหน้า (เดิมวาดทุกหน้าเป็น PNG แล้วฝังกลับ → ไฟล์ใหญ่/ภาพแตก)
+ *   · PDF: ฝังเฉพาะ "สิ่งที่ปั้ม" ลงบนหน้าต้นฉบับด้วย pdf-lib → ตัวอักษรยังเป็นเวกเตอร์
+ *     ขนาดหน้ากระดาษ/ความคมชัด/รูปแบบไฟล์เดิมไม่เปลี่ยน
+ *   · รูปภาพ: วาดที่ความละเอียดต้นฉบับ (natural size) แล้วบันทึกเป็นรูปแบบเดิม (PNG/JPEG/WebP)
+ *   · ชื่อไฟล์คงเดิม → ฝั่งเซิร์ฟเวอร์เขียนทับไฟล์เดิม (ไม่สร้างไฟล์ใหม่)
+ */
 async function applyStamp() {
   if (saving.value) return;
   if (!placements.value.length) {
@@ -344,87 +383,121 @@ async function applyStamp() {
   saving.value = true;
 
   try {
-    // โหลดรูปปั้มรับ (มี timeout เผื่อไฟล์โหลดไม่ขึ้น)
-    const stampImg = new Image();
-    stampImg.src = STAMP_SRC;
-    await new Promise((res) => {
-      stampImg.onload = res;
-      stampImg.onerror = res;
-      setTimeout(res, 1000);
-    });
-
     const isPdf = props.file.type === 'application/pdf';
 
-    // วาดทุกอย่างลง canvas ชั่วคราวทีละหน้า
-    const pageImages = [];
+    /*
+     * เก็บตำแหน่งของสิ่งที่ปั้มเป็น "สัดส่วน" ของหน้ากระดาษ (0-1)
+     *   ใช้ได้ทั้ง PDF (แปลงเป็นจุด pt) และรูปภาพ (แปลงเป็นพิกเซลจริง)
+     */
+    const perPage = [];
     for (let ci = 0; ci < pages.value.length; ci++) {
-      const cv = canvasEls.value[ci];
-      if (!cv) continue;
-      const pn = ci + 1;
-
-      const tmp = document.createElement('canvas');
-      tmp.width = cv.width;
-      tmp.height = cv.height;
-      const ctx = tmp.getContext('2d');
-      ctx.drawImage(cv, 0, 0);
-
       const wrap = wrapEls.value[ci];
+      if (!wrap) continue;
       const wr = wrap.getBoundingClientRect();
-
-      for (const x of placements.value.filter((p) => p.page === pn)) {
+      if (!wr.width || !wr.height) continue;
+      const list = [];
+      for (const x of placements.value.filter((p) => p.page === ci + 1)) {
         const el = wrap.querySelector(`[data-id="${x.id}"]`);
         if (!el) continue;
         const er = el.getBoundingClientRect();
+        list.push({
+          x,
+          relX: (er.left - wr.left) / wr.width,
+          relY: (er.top - wr.top) / wr.height,
+          relW: er.width / wr.width,
+          relH: er.height / wr.height,
+          cssW: er.width,
+          cssH: er.height,
+        });
+      }
+      perPage.push({ list });
+    }
 
-        // แปลงจาก CSS px → canvas px (หน้ากระดาษอาจถูกย่อ/ขยายตามจอ)
-        const ox = ((er.left - wr.left) / wr.width) * cv.width;
-        const oy = ((er.top - wr.top) / wr.height) * cv.height;
-        const ow = (er.width / wr.width) * cv.width;
+    if (isPdf) {
+      // ── PDF: ฝังเฉพาะสิ่งที่ปั้ม ไม่แตะเนื้อหาเดิม ──────────────────────────
+      const stampRes = await fetch(STAMP_SRC);
+      const stampBytes = await stampRes.arrayBuffer();
+      const origBytes = await props.file.arrayBuffer();
+      const pdfDoc = await PDFLib.PDFDocument.load(origBytes);
+      const stampPng = await pdfDoc.embedPng(stampBytes);
 
-        if (x.type === 'image') {
-          ctx.drawImage(stampImg, ox, oy, ow, ow * (stampImg.naturalHeight / stampImg.naturalWidth || 1));
-        } else if (x.type === 'symbol') {
-          ctx.font = x.fontSize + 'px sans-serif';
-          ctx.fillStyle = x.color || '#3b82f6';
-          ctx.fillText((x.text || '').trim(), ox, oy + 20);
-        } else {
-          ctx.font = (x.fontSize || 16) + 'px TH SarabunNew, sans-serif';
-          ctx.fillStyle = x.color || '#000';
-          ctx.fillText((x.text || '').trim(), ox, oy + (x.fontSize || 16));
+      for (let pi = 0; pi < pages.value.length; pi++) {
+        const page = pdfDoc.getPage(pi);
+        const { width: pw, height: ph } = page.getSize();
+        const list = (perPage[pi] && perPage[pi].list) || [];
+        for (const it of list) {
+          const left = it.relX * pw;
+          const top = it.relY * ph;
+          if (it.x.type === 'image') {
+            const w = it.relW * pw;
+            const h = w * ((stampPng.height / stampPng.width) || 1);
+            page.drawImage(stampPng, { x: left, y: ph - top - h, width: w, height: h });
+          } else {
+            const png = await textPlacementPng(it.x, it.cssW, it.cssH);
+            if (!png) continue;
+            const img = await pdfDoc.embedPng(await png.arrayBuffer());
+            const w = it.relW * pw;
+            const h = it.relH * ph;
+            page.drawImage(img, { x: left, y: ph - top - h, width: w, height: h });
+          }
         }
       }
 
-      const imgData = await new Promise((res) => tmp.toBlob(res, 'image/png'));
-      pageImages.push({ data: imgData, width: cv.width, height: cv.height });
-    }
-
-    // ประกอบกลับเป็นไฟล์เดิม
-    let resultBlob = null;
-    if (isPdf) {
-      const origBytes = await props.file.arrayBuffer();
-      const pdfDoc = await PDFLib.PDFDocument.load(origBytes);
-      for (let pi = 0; pi < pageImages.length; pi++) {
-        const pg = pdfDoc.getPage(pi);
-        const dims = pg.getSize();
-        const imgBytes = await pageImages[pi].data.arrayBuffer();
-        const imgEmbed = await pdfDoc.embedPng(imgBytes);
-        pg.drawImage(imgEmbed, { x: 0, y: 0, width: dims.width, height: dims.height });
-      }
-      resultBlob = new Blob([await pdfDoc.save()], { type: 'application/pdf' });
-    } else if (pageImages.length > 0) {
-      resultBlob = new Blob([await pageImages[0].data.arrayBuffer()], { type: 'image/png' });
-    }
-
-    if (!resultBlob) {
-      UI.toast('ไม่สามารถปั้มไฟล์ได้', 'error');
+      // ชื่อไฟล์เดิม (ไม่เปลี่ยนนามสกุล) → เซิร์ฟเวอร์เขียนทับไฟล์เดิม
+      const outBytes = await pdfDoc.save();
+      emit('stamped', new File([outBytes], props.file.name, { type: 'application/pdf' }));
+      emit('close');
       return;
     }
 
-    const ext = isPdf ? '.pdf' : '.png';
-    const mime = isPdf ? 'application/pdf' : 'image/png';
-    const fname = String(props.file.name).split('.').slice(0, -1).join('.') + ext;
+    // ── รูปภาพ: วาดที่ความละเอียดต้นฉบับ แล้วบันทึกเป็นรูปแบบเดิม ─────────────
+    const url = URL.createObjectURL(props.file);
+    let im;
+    try {
+      im = await loadImageEl(url);
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+    }
+    const cv = document.createElement('canvas');
+    cv.width = im.naturalWidth;
+    cv.height = im.naturalHeight;
+    const ctx = cv.getContext('2d');
+    ctx.drawImage(im, 0, 0);
 
-    emit('stamped', new File([resultBlob], fname, { type: mime }));
+    const wrap = wrapEls.value[0];
+    const wr = wrap ? wrap.getBoundingClientRect() : null;
+    const list = (perPage[0] && perPage[0].list) || [];
+    if (wr && wr.width) {
+      const scale = cv.width / wr.width; // CSS px → px จริงของภาพ
+      const stampImg = await loadImageEl(STAMP_SRC).catch(() => null);
+      for (const it of list) {
+        const ox = it.relX * cv.width;
+        const oy = it.relY * cv.height;
+        const ow = it.relW * cv.width;
+        if (it.x.type === 'image') {
+          if (!stampImg) continue;
+          ctx.drawImage(stampImg, ox, oy, ow, ow * ((stampImg.naturalHeight / stampImg.naturalWidth) || 1));
+        } else {
+          ctx.textBaseline = 'top';
+          ctx.fillStyle = it.x.color || (it.x.type === 'symbol' ? '#3b82f6' : '#000');
+          const fs = (it.x.fontSize || 16) * scale;
+          ctx.font = (it.x.type === 'symbol' ? fs + 'px sans-serif' : fs + 'px TH SarabunNew, sans-serif');
+          ctx.fillText(String(it.x.text || '').trim(), ox, oy);
+        }
+      }
+    }
+
+    // คงรูปแบบเดิม (PNG/JPEG/WebP) — คุณภาพสูง ไม่ลดความละเอียด
+    const orig = String(props.file.type || '');
+    const mime = orig === 'image/jpeg' ? 'image/jpeg' : orig === 'image/webp' ? 'image/webp' : 'image/png';
+    const blob = await new Promise((res) => cv.toBlob(res, mime, 0.95));
+    if (!blob) {
+      UI.toast('ไม่สามารถปั้มไฟล์ได้', 'error');
+      return;
+    }
+    const ext = mime === 'image/jpeg' ? '.jpg' : mime === 'image/webp' ? '.webp' : '.png';
+    const base = String(props.file.name || 'image').replace(/\.[^.]+$/, '');
+    emit('stamped', new File([blob], base + ext, { type: mime }));
     emit('close');
   } catch (e) {
     UI.toast('ข้อผิดพลาด: ' + e.message, 'error');

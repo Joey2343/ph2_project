@@ -322,6 +322,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบปั้มรับ = เขียนทับไฟล์เดิม (ไม่สร้างไฟล์ใหม่) + ไม่ rasterize หน้า]');
+  results.push(run('test-doc-stamp-inplace', [path.join(__dirname, 'test-doc-stamp-inplace.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบแจ้งเตือน Telegram เมื่อมีหนังสือเข้าเมนูหนังสือรับ]');
   results.push(run('test-doc-incoming-telegram', [path.join(__dirname, 'test-doc-incoming-telegram.js')]));
 

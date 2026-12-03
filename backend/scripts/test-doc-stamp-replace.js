@@ -73,7 +73,7 @@ function check(ok, name, detail = '') {
     writeFile(oldName);
     const docId = await mkDoc(oldPath, JSON.stringify(['หนังสือรับเดิม']));
 
-    console.log('① ปั้มรับทับไฟล์เดิม → ไฟล์แนบยังมีฉบับเดียว');
+    console.log('① ปั้มรับทับไฟล์เดิม → เขียนทับที่เดิม ไม่สร้างไฟล์ใหม่ (ผู้ใช้สั่ง 3 ธ.ค. 2569)');
     const r1 = await putWithFile(adminCookie, docId, {
       title: 'ทดสอบปั้มรับทับไฟล์',
       is_registered: '1',
@@ -83,12 +83,12 @@ function check(ok, name, detail = '') {
     check(r1.status === 200, `PUT /documents/:id → 200 (ได้ ${r1.status})`, JSON.stringify(r1.body));
     const files1 = Array.isArray(r1.body.files) ? r1.body.files : [];
     check(files1.length === 1, `คืน files 1 ไฟล์ (ได้ ${files1.length})`, JSON.stringify(files1));
-    check(files1[0] && files1[0] !== oldPath, 'ไฟล์ที่คืนเป็นไฟล์ใหม่ (ไม่ใช่ path เดิม)', JSON.stringify(files1));
+    check(files1[0] === oldPath, 'ไฟล์ที่คืนเป็น path เดิม (ชื่อไฟล์ไม่เปลี่ยน)', JSON.stringify(files1));
     const dbRow1 = await db.prepare('SELECT file FROM documents WHERE id = ?').get(docId);
-    check(String(dbRow1.file) === String(files1[0]), 'ฐานข้อมูลชี้ไฟล์ใหม่', JSON.stringify(dbRow1));
-    check(!fs.existsSync(path.join(UPLOAD_DIR, oldName)), 'ไฟล์ต้นฉบับถูกลบออกจากดิสก์แล้ว');
-    const newName = String(files1[0]).split('/').pop();
-    check(fs.existsSync(path.join(UPLOAD_DIR, newName)), 'ไฟล์ที่ปั้มถูกเก็บไว้บนดิสก์');
+    check(String(dbRow1.file) === String(oldPath), 'ฐานข้อมูลยังชี้ไฟล์เดิม', JSON.stringify(dbRow1));
+    check(fs.existsSync(path.join(UPLOAD_DIR, oldName)), 'ไฟล์เดิมยังอยู่ (ถูกเขียนทับ ไม่ได้ลบ)');
+    const onDisk = fs.readFileSync(path.join(UPLOAD_DIR, oldName), 'utf8');
+    check(onDisk.includes('stamped'), 'เนื้อหาในไฟล์เดิมเป็นฉบับที่ปั้มแล้ว', onDisk.slice(0, 30));
     check((r1.body.file_names || '').includes('ปั้มแล้ว'), 'คืน file_names ให้หน้าเว็บใช้ต่อ',
       JSON.stringify(r1.body.file_names));
 

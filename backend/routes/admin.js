@@ -1001,19 +1001,31 @@ router.put('/documents/:id', auth.requireAuth, uploadDocDynamic.array('files', 7
     if (Number(b.is_registered) === 1 && row.file) {
       var oldFiles = parseFileList(row.file);
       /*
-       * ปั้มรับ "ทับไฟล์เดิม" (ผู้ใช้สั่ง 11 พ.ย. 2569)
+       * ปั้มรับ "ทับไฟล์เดิม" (ผู้ใช้สั่ง 11 พ.ย. 2569 · ปรับ 3 ธ.ค. 2569)
        *   หน้าเว็บส่ง `stamp_replace` = path ของไฟล์ต้นฉบับที่ถูกปั้ม
-       *   → เอาไฟล์ที่อัปโหลดใหม่ใส่แทน "ตำแหน่งเดิม" (ไม่สร้างไฟล์เพิ่มซ้ำ)
-       *     แล้วลบไฟล์ต้นฉบับออกจากดิสก์หลัง UPDATE สำเร็จ
-       *   ไฟล์ใหม่ที่เหลือ (ถ้ามี) ต่อท้ายตามเดิม
+       *   → **เขียนทับไฟล์เดิมในที่เดิม** (path/ชื่อไฟล์เดิม) ไม่สร้างไฟล์ใหม่
+       *     ชื่อไฟล์ในฐานข้อมูลจึงไม่เปลี่ยน และไม่มีไฟล์ขยะเพิ่ม
+       *   ⚠️ เดิมสลับ path เป็นไฟล์ใหม่ (multer ตั้งชื่อใหม่) แล้วลบไฟล์เดิม
+       *      → ชื่อไฟล์เปลี่ยนทุกครั้งที่ปั้ม และมีไฟล์เพิ่มชั่วคราว
        */
       var restFiles = newFiles.slice();
       var replacePath = String(b.stamp_replace || '').trim();
       if (replacePath) {
         var replaceIdx = oldFiles.indexOf(replacePath);
         if (replaceIdx >= 0 && restFiles.length) {
-          fileToDelete = replacePath;
-          oldFiles[replaceIdx] = restFiles.shift();
+          var uploadedPath = restFiles.shift();
+          try {
+            var uploadRoot = path.join(__dirname, '..', 'public', 'uploads');
+            var srcAbs = path.join(uploadRoot, uploadedPath);
+            var dstAbs = path.join(uploadRoot, replacePath);
+            if (fs.existsSync(srcAbs)) {
+              fs.copyFileSync(srcAbs, dstAbs); // เขียนทับเนื้อหาไฟล์เดิม
+              fs.unlinkSync(srcAbs);           // ลบไฟล์ชั่วคราวที่ multer สร้าง
+            }
+          } catch (e) {
+            console.error('[documents] เขียนทับไฟล์ที่ปั้มไม่สำเร็จ:', e.message);
+          }
+          // คง path เดิมไว้ในรายการไฟล์ (ไม่สลับเป็นชื่อใหม่)
         }
       }
       /*

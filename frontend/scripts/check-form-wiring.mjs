@@ -1170,6 +1170,27 @@ check(/const filesDoc = ref\(null\)/.test(docsPageColSrc) &&
 const filesModalSrc = readFileSync(join(ROOT, 'src', 'components', 'documents', 'DocumentsFilesModal.vue'), 'utf8');
 check(/const files = computed\(\(\) => parseFiles\(props\.doc && props\.doc\.file\)\)/.test(filesModalSrc),
   'DocumentsFilesModal: แสดงไฟล์แนบทุกไฟล์ของเอกสาร (ไม่ใช่ไฟล์เดียว)');
+
+/* ── ㊸ ปั้มรับ: ฝังเฉพาะรูปที่ปั้ม ไม่ rasterize หน้า (ผู้ใช้สั่ง 3 ธ.ค. 2569) ── */
+console.log('\n㊸ ปั้มรับ: ไม่ rasterize หน้า + เขียนทับไฟล์เดิม');
+
+const stampEditorSrc = readFileSync(join(ROOT, 'src', 'components', 'documents', 'DocumentsStampEditor.vue'), 'utf8');
+check(/const stampPng = await pdfDoc\.embedPng\(stampBytes\)/.test(stampEditorSrc),
+  'ตัวปั้ม: ฝังเฉพาะรูปปั้มลง PDF เดิม (ไม่วาดหน้าทั้งหน้าเป็นภาพ)');
+check(!/pg\.drawImage\(imgEmbed, \{ x: 0, y: 0, width: dims\.width, height: dims\.height \}\)/.test(stampEditorSrc),
+  'ตัวปั้ม: ไม่มีการแทนหน้าเต็มหน้าด้วยภาพอีก');
+check(/cv\.width = im\.naturalWidth/.test(stampEditorSrc) && /cv\.height = im\.naturalHeight/.test(stampEditorSrc),
+  'ตัวปั้ม (รูปภาพ): วาดที่ความละเอียดต้นฉบับ');
+check(/const mime = orig === 'image\/jpeg' \? 'image\/jpeg' : orig === 'image\/webp' \? 'image\/webp' : 'image\/png'/.test(stampEditorSrc),
+  'ตัวปั้ม (รูปภาพ): คงรูปแบบไฟล์เดิม');
+check(/emit\('stamped', new File\(\[outBytes\], props\.file\.name/.test(stampEditorSrc),
+  'ตัวปั้ม: ใช้ชื่อไฟล์เดิม (ให้เซิร์ฟเวอร์เขียนทับ)');
+
+const adminStampSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'admin.js'), 'utf8');
+check(/fs\.copyFileSync\(srcAbs, dstAbs\); \/\/ เขียนทับเนื้อหาไฟล์เดิม/.test(adminStampSrc),
+  'เซิร์ฟเวอร์: เขียนทับไฟล์เดิมในที่เดิม (stamp_replace)');
+check(/const fileToDelete = null/.test(adminStampSrc) || /let fileToDelete = null/.test(adminStampSrc),
+  'เซิร์ฟเวอร์: ไม่ลบไฟล์เดิมทิ้งหลังปั้ม');
 check(/\/uploads\/' \+ UI\.encodePath\(p\)/.test(filesModalSrc),
   'DocumentsFilesModal: ลิงก์ไฟล์ใช้ UI.encodePath (ไม่พังเมื่อมีอักขระพิเศษ)');
 const docLibNameSrc = readFileSync(join(ROOT, 'src', 'lib', 'documents.js'), 'utf8');
