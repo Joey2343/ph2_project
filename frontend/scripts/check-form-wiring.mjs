@@ -1399,6 +1399,34 @@ check(/toOfficeGroup[\s\S]{0,200}?!autoRegNo && !toOfficeGroup/.test(adminRouteU
 check(/if \(toOfficeGroup\) \{[\s\S]{0,500}?workplace IN \(\$\{ph\}\)[\s\S]{0,120}?insertRecip\.run\(docId, s\.id\)/.test(adminRouteUploadSrc),
   'เซิร์ฟเวอร์: ส่งถึงกลุ่มงาน → ผู้รับ = บุคลากรในกลุ่มงานนั้น');
 
+/* ── ㊿ หมายเหตุการเข้างานตั้งแต่ 08:31 + คอลัมน์หมายเหตุ (ผู้ใช้สั่ง 4 ธ.ค. 2569) ── */
+console.log('\n㊿ ลงเวลาเข้างานหลัง 08:30: ถามหมายเหตุ + แสดงคอลัมน์หมายเหตุ');
+
+const clockPageNoteSrc = readFileSync(join(ROOT, 'src', 'pages', 'ClockPage.vue'), 'utf8');
+const homePageNoteSrc = readFileSync(join(ROOT, 'src', 'pages', 'HomePage.vue'), 'utf8');
+check(/const NOTE_FROM = '08:31'/.test(clockPageNoteSrc) &&
+      /function needClockNote\(\)/.test(clockPageNoteSrc) &&
+      /function onClockIn\(\)/.test(clockPageNoteSrc),
+  'ClockPage: ตั้งแต่ 08:31 เปิดหน้าต่างหมายเหตุก่อนลงเวลา');
+check(/id="clock-in-note"/.test(clockPageNoteSrc) &&
+      /v-model="noteText"/.test(clockPageNoteSrc) &&
+      /id="clock-in-note-ok"/.test(clockPageNoteSrc),
+  'ClockPage: มีช่องพิมพ์หมายเหตุ + ปุ่ม "เข้างาน" ในหน้าต่าง');
+check(/@click="onClockIn"/.test(clockPageNoteSrc),
+  'ClockPage: ปุ่มลงเวลาเข้างานเรียก onClockIn() (ไม่ลงเวลาทันที)');
+check(/\{ type, note: note === '' \? undefined : note \}|if \(note\) payload\.note = note;/.test(clockPageNoteSrc) ||
+      /if \(note\) payload\.note = note;/.test(clockPageNoteSrc),
+  'ClockPage: ส่ง note ไปกับ /time/check');
+check(/<th>เวลาเข้า<\/th>[\s\S]{0,200}?<th>หมายเหตุ<\/th>[\s\S]{0,120}?<th>เวลาออก<\/th>/.test(clockPageNoteSrc),
+  'ตารางบันทึกเวลาของเจ้าหน้าที่: คอลัมน์ "หมายเหตุ" อยู่ต่อจาก "เวลาเข้า"');
+check(/<td class="note-td">/.test(clockPageNoteSrc) && /\{\{ r\.note \}\}/.test(clockPageNoteSrc),
+  'ตาราง: แสดงข้อความหมายเหตุของแถวนั้น');
+check(/const NOTE_FROM = '08:31'/.test(homePageNoteSrc) &&
+      /function onClockIn\(\)/.test(homePageNoteSrc) &&
+      /id="home-clock-in-note"/.test(homePageNoteSrc) &&
+      /@click="onClockIn"/.test(homePageNoteSrc),
+  'HomePage: ปุ่มเข้างานก็ถามหมายเหตุหลัง 08:30 เช่นกัน');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);

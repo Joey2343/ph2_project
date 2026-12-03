@@ -347,6 +347,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบหมายเหตุการเข้างาน (ตั้งแต่ 08:31) + คอลัมน์หมายเหตุ]');
+  results.push(run('test-clock-note', [path.join(__dirname, 'test-clock-note.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบโรงเรียนส่งหนังสือถึงกลุ่มงานใน สพป. (ไม่ผ่านสารบัญเขต · ไม่ลงทะเบียนรับ)]');
   results.push(run('test-school-send-group', [path.join(__dirname, 'test-school-send-group.js')], {
     env: { TEST_BASE_URL },

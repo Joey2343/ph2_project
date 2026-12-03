@@ -1052,17 +1052,24 @@ router.post('/time/check', auth.requireAuth, async (req, res) => {
     if (rec && rec.clock_in) {
       return res.status(400).json({ error: 'คุณได้ลงเวลาเข้างานแล้วในวันนี้' });
     }
+    /*
+     * หมายเหตุการเข้างาน (ไม่บังคับ) — ผู้ใช้สั่ง 4 ธ.ค. 2569
+     *   หน้าเว็บจะถามหมายเหตุเมื่อกดเข้างานตั้งแต่ 08:31 เป็นต้นไป
+     *   เก็บใน time_records.note (คอลัมน์เดิมที่ยังไม่เคยใช้) แล้วแสดงในตาราง
+     *   "บันทึกเวลาทำงานของเจ้าหน้าที่" คอลัมน์หมายเหตุ (ต่อจากเวลาเข้า)
+     */
+    const clockNote = String((req.body || {}).note || '').trim().slice(0, 500);
     if (!rec) {
-      await db.prepare('INSERT INTO time_records (user_id, date, clock_in, clock_in_src) VALUES (?,?,?,?)').run(req.user.id, today, t, src || null);
+      await db.prepare('INSERT INTO time_records (user_id, date, clock_in, clock_in_src, note) VALUES (?,?,?,?,?)').run(req.user.id, today, t, src || null, clockNote);
     } else {
       /*
        * มีแถวของวันนี้อยู่แล้วแต่ยังไม่ได้ลงเวลาเข้า
        *   เช่น แถวที่เกิดจาก "ลงเวลาทำงานล่วงเวลา" (ot_in) ก่อน
        *   → เติม clock_in ลงแถวเดิม (เดิมตอบ 400 ว่า "ลงเวลาเข้างานแล้ว" ทั้งที่ยังไม่ได้ลง)
        */
-      await db.prepare('UPDATE time_records SET clock_in = ?, clock_in_src = ? WHERE id = ?').run(t, src || null, rec.id);
+      await db.prepare('UPDATE time_records SET clock_in = ?, clock_in_src = ?, note = ? WHERE id = ?').run(t, src || null, clockNote, rec.id);
     }
-    return res.json({ ok: true, site: siteName || null, message: `ลงเวลาเข้างาน ${t}${siteLabel} เรียบร้อย${note}`, warning: warn });
+    return res.json({ ok: true, site: siteName || null, message: `ลงเวลาเข้างาน ${t}${siteLabel} เรียบร้อย${note}`, warning: warn, note: clockNote });
   }
   if (type === 'out') {
     if (!rec || !rec.clock_in) return res.status(400).json({ error: 'กรุณาลงเวลาเข้างานก่อน' });

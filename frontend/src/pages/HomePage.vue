@@ -84,7 +84,7 @@ function fmtTime(t) {
   return t ? String(t).slice(0, 5) : '-';
 }
 
-async function checkTime(type) {
+async function checkTime(type, note = '') {
   if (checking.value) return;
   checking.value = true;
   try {
@@ -98,6 +98,8 @@ async function checkTime(type) {
       } catch (e) {
         return UI.toast(geoErrorMessage(e), 'error');
       }
+      // หมายเหตุการเข้างาน (ไม่บังคับ) — ผู้ใช้สั่ง 4 ธ.ค. 2569
+      if (note) payload.note = note;
     }
     const res = await api.post('/time/check', payload);
     const hasWarn = res.warning && res.warning.length;
@@ -108,6 +110,36 @@ async function checkTime(type) {
   } finally {
     checking.value = false;
   }
+}
+
+/* ---------- หมายเหตุการเข้างาน (ผู้ใช้สั่ง 4 ธ.ค. 2569) ---------- */
+/*
+ * ลงเวลาเข้างานตั้งแต่ 08:31 เป็นต้นไป → เปิดหน้าต่าง "หมายเหตุ" ก่อน
+ *   (ช่องข้อความไม่บังคับ + ปุ่ม "เข้างาน")
+ */
+const NOTE_FROM = '08:31';
+const noteOpen = ref(false);
+const noteText = ref('');
+
+function needClockNote() {
+  const now = new Date();
+  const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  return hm >= NOTE_FROM;
+}
+
+function onClockIn() {
+  if (needClockNote()) {
+    noteText.value = '';
+    noteOpen.value = true;
+    return;
+  }
+  checkTime('in');
+}
+
+async function confirmClockIn() {
+  const note = noteText.value.trim();
+  noteOpen.value = false;
+  await checkTime('in', note);
 }
 
 /* ---------- ทำงานล่วงเวลา (OT) — ผู้ใช้สั่ง 24 พ.ย. 2569 ---------- */
@@ -540,7 +572,7 @@ const greeting = computed(() => {
             class="btn btn-clock-in btn-sm home-clock-btn home-clock-in"
             :class="{ 'home-clock-blink': !clockOnLeave && !(clockRec && clockRec.clock_in) }"
             :disabled="checking || clockOnLeave || !!(clockRec && clockRec.clock_in)"
-            @click="checkTime('in')"
+            @click="onClockIn"
           >
             ⬡ เข้างาน
           </button>
@@ -653,6 +685,35 @@ const greeting = computed(() => {
 
     <template #footer>
       <button class="btn btn-outline" @click="listOpen = false">ปิด</button>
+    </template>
+  </AppModal>
+
+  <!-- ---------- หมายเหตุการเข้างาน (ตั้งแต่ 08:31) — ผู้ใช้สั่ง 4 ธ.ค. 2569 ---------- -->
+  <AppModal v-if="noteOpen" title="หมายเหตุ" footer @close="noteOpen = false">
+    <div style="font-size: 14.5px">
+      <div style="margin-bottom: 8px">
+        ลงเวลาเข้างานวันที่ <b>{{ UI.thaiDate(todaySummary && todaySummary.today ? todaySummary.today : '') }}</b>
+      </div>
+      <div class="hint" style="margin-bottom: 10px; color: #b45309">
+        ลงเวลาเข้างานหลัง 08:30 — กรุณาระบุหมายเหตุ (ไม่บังคับ)
+      </div>
+      <div class="form-group">
+        <label>หมายเหตุ</label>
+        <textarea
+          id="home-clock-in-note"
+          v-model="noteText"
+          rows="3"
+          maxlength="500"
+          placeholder="เช่น ติดธุระส่วนตัว / เดินทางจากต่างอำเภอ / ฝนตกหนัก"
+          style="width: 100%; box-sizing: border-box; padding: 8px 12px; font-size: 14px; border-radius: 6px; border: 1px solid #e2e8f0; resize: vertical"
+        ></textarea>
+      </div>
+    </div>
+    <template #footer>
+      <button class="btn btn-outline" @click="noteOpen = false">ยกเลิก</button>
+      <button id="home-clock-in-note-ok" class="btn btn-primary" :disabled="checking" @click="confirmClockIn">
+        {{ checking ? '📡 กำลังตรวจสอบตำแหน่ง...' : 'เข้างาน' }}
+      </button>
     </template>
   </AppModal>
 

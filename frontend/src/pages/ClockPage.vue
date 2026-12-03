@@ -72,7 +72,7 @@ async function loadToday() {
 }
 
 /** ลงเวลาพร้อมตรวจตำแหน่ง (GPS เฉพาะเข้างาน — ออกงานไม่ต้องมีพิกัด) */
-async function doCheck(type) {
+async function doCheck(type, note = '') {
   if (checking.value) return;
   checking.value = type;
   try {
@@ -86,6 +86,8 @@ async function doCheck(type) {
       } catch (e) {
         return UI.toast(geoErrorMessage(e), 'error');
       }
+      // หมายเหตุการเข้างาน (ไม่บังคับ) — ผู้ใช้สั่ง 4 ธ.ค. 2569
+      if (note) payload.note = note;
     }
     const res = await api.post('/time/check', payload);
     const hasWarn = res.warning && res.warning.length;
@@ -96,6 +98,40 @@ async function doCheck(type) {
   } finally {
     checking.value = '';
   }
+}
+
+/* ---------- หมายเหตุการเข้างาน (ผู้ใช้สั่ง 4 ธ.ค. 2569) ---------- */
+/*
+ * ลงเวลาเข้างานตั้งแต่ 08:31 เป็นต้นไป → เปิดหน้าต่าง "หมายเหตุ"
+ *   มีช่องพิมพ์ข้อความ (ไม่บังคับ) + ปุ่ม "เข้างาน"
+ *   กดแล้วลงเวลาเข้างานพร้อมบันทึกหมายเหตุ (แสดงในตารางคอลัมน์ "หมายเหตุ")
+ */
+const NOTE_FROM = '08:31';
+const noteOpen = ref(false);
+const noteText = ref('');
+
+/** ตอนนี้ถึงเวลาที่ต้องถามหมายเหตุหรือยัง (HH:MM >= 08:31) */
+function needClockNote() {
+  const now = new Date();
+  const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  return hm >= NOTE_FROM;
+}
+
+/** ปุ่ม "ลงเวลาเข้างาน" — สาย (>= 08:31) เปิดหน้าต่างหมายเหตุก่อน */
+function onClockIn() {
+  if (needClockNote()) {
+    noteText.value = '';
+    noteOpen.value = true;
+    return;
+  }
+  doCheck('in');
+}
+
+/** ยืนยันในหน้าต่างหมายเหตุ → ลงเวลาเข้างานพร้อมหมายเหตุ */
+async function confirmClockIn() {
+  const note = noteText.value.trim();
+  noteOpen.value = false;
+  await doCheck('in', note);
 }
 
 /* ---------- ภาพรวมวันนี้ ---------- */
@@ -707,7 +743,7 @@ onBeforeUnmount(() => {
           class="btn clock-btn clock-btn-in"
           :class="{ 'clock-btn-blink': !onLeave && !checkedIn }"
           :disabled="onLeave || checkedIn || checking === 'in'"
-          @click="doCheck('in')"
+          @click="onClockIn"
         >
           {{ checking === 'in' ? '📡 กำลังตรวจสอบตำแหน่ง...' : '⬡ ลงเวลาเข้างาน' }}
         </button>
@@ -848,6 +884,8 @@ onBeforeUnmount(() => {
               <th v-if="scope === 'all'">กลุ่มงาน</th>
               <th>สถานที่ทำงาน</th>
               <th>เวลาเข้า</th>
+              <!-- หมายเหตุการเข้างาน (ผู้ใช้สั่ง 4 ธ.ค. 2569) — ต่อจากคอลัมน์เวลาเข้า -->
+              <th>หมายเหตุ</th>
               <th>เวลาออก</th>
               <th>ล่วงเวลา</th>
               <th v-if="scope === 'all' || canEditMine"></th>
@@ -870,6 +908,12 @@ onBeforeUnmount(() => {
               </td>
               <!-- ไปราชการ/ลา/ไม่ได้ลงชื่อปฏิบัติงาน: ไม่มีเวลาเข้า/ออก จึงเว้นว่างไว้ -->
               <td>{{ r.is_travel || r.is_leave || r.is_absent ? '' : UI.time(r.clock_in) }}</td>
+              <!-- หมายเหตุการเข้างาน (ผู้ใช้สั่ง 4 ธ.ค. 2569) -->
+              <td class="note-td">
+                <template v-if="r.is_travel || r.is_leave || r.is_absent"></template>
+                <span v-else-if="r.note">{{ r.note }}</span>
+                <span v-else style="color: #94a3b8">-</span>
+              </td>
               <td>{{ r.is_travel || r.is_leave || r.is_absent ? '' : UI.time(r.clock_out) }}</td>
               <!-- ล่วงเวลา (ot_in–ot_out) ของวันนั้น -->
               <td>
@@ -890,6 +934,35 @@ onBeforeUnmount(() => {
       </div>
     </template>
   </div>
+
+  <!-- ---------- หมายเหตุการเข้างาน (ตั้งแต่ 08:31) — ผู้ใช้สั่ง 4 ธ.ค. 2569 ---------- -->
+  <AppModal v-if="noteOpen" title="หมายเหตุ" footer @close="noteOpen = false">
+    <div style="font-size: 14.5px">
+      <div style="margin-bottom: 8px">
+        ลงเวลาเข้างานวันที่ <b>{{ UI.thaiDate(today) }}</b> เวลา <b>{{ (nowTime || '').slice(0, 5) }}</b>
+      </div>
+      <div class="hint" style="margin-bottom: 10px; color: #b45309">
+        ลงเวลาเข้างานหลัง 08:30 — กรุณาระบุหมายเหตุ (ไม่บังคับ)
+      </div>
+      <div class="form-group">
+        <label>หมายเหตุ</label>
+        <textarea
+          id="clock-in-note"
+          v-model="noteText"
+          rows="3"
+          maxlength="500"
+          placeholder="เช่น ติดธุระส่วนตัว / เดินทางจากต่างอำเภอ / ฝนตกหนัก"
+          style="width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 14px; border-radius: 6px; border: 1px solid #e2e8f0; resize: vertical"
+        ></textarea>
+      </div>
+    </div>
+    <template #footer>
+      <button class="btn btn-outline" @click="noteOpen = false">ยกเลิก</button>
+      <button id="clock-in-note-ok" class="btn btn-primary" :disabled="checking === 'in'" @click="confirmClockIn">
+        {{ checking === 'in' ? '📡 กำลังตรวจสอบตำแหน่ง...' : 'เข้างาน' }}
+      </button>
+    </template>
+  </AppModal>
 
   <!-- ---------- ลงเวลาทำงานล่วงเวลา (ผู้ใช้สั่ง 24 พ.ย. 2569) ---------- -->
   <AppModal v-if="otOpen" title="⏱ ลงเวลาทำงานล่วงเวลา" footer @close="otOpen = false">
@@ -1433,5 +1506,16 @@ onBeforeUnmount(() => {
 }
 .absent-row td {
   background: #fff5f5;
+}
+
+/*
+ * คอลัมน์ "หมายเหตุ" ของตารางบันทึกเวลาของเจ้าหน้าที่ (ผู้ใช้สั่ง 4 ธ.ค. 2569)
+ *   ข้อความยาวต้องตัดขึ้นบรรทัดใหม่ได้ (theme.css ตั้ง td เป็น nowrap)
+ */
+.note-td {
+  white-space: normal;
+  max-width: 240px;
+  word-break: break-word;
+  line-height: 1.4;
 }
 </style>
