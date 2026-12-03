@@ -2131,7 +2131,31 @@ router.get('/my-incoming', auth.requireAuth, async (req, res) => {
       activeCode + '%',
     ];
   } else {
-    sql = 'SELECT d.*, u.full_name AS creator_name, u.workplace AS creator_workplace, COALESCE(u.user_group, \'office\') AS creator_group, dr.is_read, dr.read_at, dr.as_school FROM document_recipients dr JOIN documents d ON d.id = dr.document_id LEFT JOIN users u ON u.id = d.created_by WHERE dr.user_id = ?';
+    /*
+     * ผู้ใช้ฝั่งสำนักงานเขต (และบัญชีสถานศึกษาที่ยังไม่รู้รหัสโรงเรียน)
+     *
+     * ผู้ใช้สั่ง 3 ธ.ค. 2569: "ในรายการ ▼ หนังสือรับ ของเจ้าหน้าที่ สพป. ให้เห็นหนังสือรับ
+     *   ของทุกกลุ่มงาน (ที่มีการส่งจากเจ้าหน้าที่สารบัญเขต)"
+     *   → เปลี่ยนจาก JOIN เฉพาะแถวผู้รับของตัวเอง เป็น LEFT JOIN แถวของตัวเอง
+     *     แล้วเปิดให้เห็นหนังสือที่ "ส่งจากฝั่งสำนักงาน" (`sender_type='office'`) ซึ่งมีผู้รับ
+     *     เป็นเจ้าหน้าที่ฝั่งสำนักงาน (กลุ่มงานใดก็ได้) ด้วย
+     *   · ยังไม่เห็นจดหมายที่โรงเรียนส่งตรงถึงสารบัญเขตคนเดียว (ไม่ใช่ "ส่งจากสารบัญเขต")
+     *   · สถานะ "อ่านแล้ว" ยังเป็นของแต่ละคน (dr.is_read ของแถวตัวเอง — ว่าง = ยังไม่อ่าน)
+     */
+    const officeShared = isSchool
+      ? ''
+      : ` OR (d.sender_type = 'office' AND EXISTS (
+             SELECT 1 FROM document_recipients r2
+               JOIN users u2 ON u2.id = r2.user_id
+              WHERE r2.document_id = d.id AND COALESCE(u2.user_group, 'office') <> 'school'
+           ))`;
+    sql = `SELECT d.*, u.full_name AS creator_name, u.workplace AS creator_workplace,
+                  COALESCE(u.user_group, 'office') AS creator_group,
+                  dr.is_read, dr.read_at, dr.as_school
+             FROM documents d
+             LEFT JOIN users u ON u.id = d.created_by
+             LEFT JOIN document_recipients dr ON dr.document_id = d.id AND dr.user_id = ?
+            WHERE (dr.id IS NOT NULL${officeShared})`;
     params = [req.user.id];
     // ผู้ใช้กลุ่มสถานศึกษาที่ยังไม่รู้รหัสโรงเรียนที่ใช้งาน → เดิมกรองตาม as_school
     if (isSchool && activeCode) {
@@ -2290,10 +2314,32 @@ router.put('/document-recipients/:docId/read', auth.requireAuth, async (req, res
       WHERE document_id = ? AND as_school = ? AND (is_read = 0 OR is_read IS NULL)
     `).run(docId, activeCode);
   } else {
-    await db.prepare(`
+    const upd = await db.prepare(`
       UPDATE document_recipients SET is_read = 1, read_at = NOW()
       WHERE document_id = ? AND user_id = ?
     `).run(docId, userId);
+    const changed = Number(upd && (upd.changes || upd.affectedRows)) || 0;
+    /*
+     * ผู้ใช้สั่ง 3 ธ.ค. 2569: เจ้าหน้าที่ สพป. เห็นหนังสือรับของทุกกลุ่มงาน
+     *   (หนังสือที่ฝั่งสำนักงานส่งให้กลุ่มอื่น) → ไม่มีแถวผู้รับของตัวเอง
+     *   เปิดดูแล้วต้องเป็น "อ่านแล้ว" ของตัวเองจริง ไม่ใช่แค่หน้าจอ
+     *   → สร้างแถวผู้รับของตัวเอง (is_read = 1) เมื่อหนังสือเป็นของฝั่งสำนักงาน
+     */
+    if (!changed && !isSchool) {
+      const shared = await db.prepare(`
+        SELECT 1 AS ok
+          FROM documents d
+          JOIN document_recipients r2 ON r2.document_id = d.id
+          JOIN users u2 ON u2.id = r2.user_id
+         WHERE d.id = ? AND d.sender_type = 'office'
+           AND COALESCE(u2.user_group, 'office') <> 'school'
+         LIMIT 1
+      `).get(docId);
+      if (shared) {
+        await db.prepare('INSERT INTO document_recipients (document_id, user_id, is_read, read_at) VALUES (?,?,1,NOW())')
+          .run(docId, userId);
+      }
+    }
   }
   // row = สถานะจริงหลังทำเครื่องหมายว่าอ่านแล้ว
   //   หน้าเว็บใช้อัปเดตแถวนี้ทันที ไม่ต้องรอผู้ใช้รีเฟรชเอง

@@ -340,6 +340,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบหนังสือรับของเจ้าหน้าที่ สพป. — เห็นของทุกกลุ่มงานที่สารบัญเขตส่งให้]');
+  results.push(run('test-incoming-office-all-groups', [path.join(__dirname, 'test-incoming-office-all-groups.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบเจ้าหน้าที่การลาสายสถานศึกษา — ข้อมูล public ต้องแยกสายให้ถูก]');
   results.push(run('test-leave-approvers-public', [path.join(__dirname, 'test-leave-approvers-public.js')], {
     env: { TEST_BASE_URL },
