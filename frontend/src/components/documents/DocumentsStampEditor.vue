@@ -25,6 +25,11 @@ import * as PDFLib from 'pdf-lib';
 const props = defineProps({
   /** ไฟล์ต้นฉบับที่จะปั้ม (PDF หรือรูปภาพ) */
   file: { type: Object, required: true },
+  /**
+   * ข้อความตั้งต้นของเครื่องมือ Text (ผู้ใช้สั่ง 4 ธ.ค. 2569)
+   *   ฟอร์มลงทะเบียนรับหนังสือส่ง "เลขหนังสือรับ" มาให้ → กดเครื่องมือ Text แล้วได้เลขนั้นเลย
+   */
+  defaultText: { type: String, default: '' },
 });
 
 const emit = defineEmits(['close', 'stamped']);
@@ -50,7 +55,8 @@ const loading = ref(true);
 /** 'stamp' | 'symbol' | 'text' | 'date' | null (null = ไม่ได้เลือก) */
 const tool = ref('stamp');
 
-const textVal = ref('');
+// ข้อความตั้งต้น = "เลขหนังสือรับ" ที่ส่งมาจากฟอร์มลงทะเบียนรับ (ผู้ใช้สั่ง 4 ธ.ค. 2569)
+const textVal = ref(String(props.defaultText || ''));
 const textColor = ref('#3b82f6');
 const textSize = ref(16);
 
@@ -61,6 +67,10 @@ const activeTool = computed(() => tool.value);
 
 function pickTool(t) {
   tool.value = t;
+  // เลือกเครื่องมือ Text แล้วยังไม่มีข้อความ → เติมเลขหนังสือรับให้ทันที
+  if (t === 'text' && !String(textVal.value || '').trim() && props.defaultText) {
+    textVal.value = String(props.defaultText);
+  }
 }
 
 const datePopup = ref(false);

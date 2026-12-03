@@ -649,7 +649,14 @@ async function save() {
     </template>
 
     <!-- ---------- ตัวปั้มตรา ---------- -->
-    <DocumentsStampEditor v-if="stampFile" :file="stampFile" @stamped="onStamped" @close="stampFile = null" />
+    <!-- default-text = "เลขหนังสือรับ" → เครื่องมือ Text ใช้เลขนี้ได้ทันที (ผู้ใช้สั่ง 4 ธ.ค. 2569) -->
+    <DocumentsStampEditor
+      v-if="stampFile"
+      :file="stampFile"
+      :default-text="regNo"
+      @stamped="onStamped"
+      @close="stampFile = null"
+    />
   </AppModal>
 </template>
 

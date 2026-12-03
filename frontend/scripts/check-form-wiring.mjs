@@ -1194,6 +1194,10 @@ check(/const mime = orig === 'image\/jpeg' \? 'image\/jpeg' : orig === 'image\/w
   'ตัวปั้ม (รูปภาพ): คงรูปแบบไฟล์เดิม');
 check(/emit\('stamped', new File\(\[outBytes\], props\.file\.name/.test(stampEditorSrc),
   'ตัวปั้ม: ใช้ชื่อไฟล์เดิม (ให้เซิร์ฟเวอร์เขียนทับ)');
+check(/defaultText: \{ type: String, default: '' \}/.test(stampEditorSrc) &&
+      /const textVal = ref\(String\(props\.defaultText \|\| ''\)\)/.test(stampEditorSrc) &&
+      /t === 'text' && !String\(textVal\.value \|\| ''\)\.trim\(\) && props\.defaultText/.test(stampEditorSrc),
+  'ตัวปั้ม: เครื่องมือ Text ดึงเลขหนังสือรับมาใช้ (defaultText)');
 
 const adminStampSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'admin.js'), 'utf8');
 check(/fs\.copyFileSync\(srcAbs, dstAbs\); \/\/ เขียนทับเนื้อหาไฟล์เดิม/.test(adminStampSrc),
@@ -1207,6 +1211,8 @@ check(/const stampRowKey = ref\(null\)/.test(incStampSrc) && /stampRowKey\.value
   'ฟอร์มลงทะเบียนรับ: จำแถวของไฟล์ที่กำลังปั้ม');
 check(/if \(stampRowKey\.value != null\)[\s\S]{0,260}?row\.file = f;/.test(incStampSrc),
   'ฟอร์มลงทะเบียนรับ: ปั้มทับไฟล์ที่แนบใหม่ → แทนที่ไฟล์ในแถวเดิม (ไม่มีไฟล์เกินมา 1)');
+check(/:default-text="regNo"/.test(incStampSrc),
+  'ฟอร์มลงทะเบียนรับ: ส่งเลขหนังสือรับให้ตัวปั้ม (เครื่องมือ Text ใช้ได้ทันที)');
 
 /* ใบส่งต่อภายในต้องมีเลขรับของต้นฉบับ (ผู้ใช้แจ้ง 3 ธ.ค. 2569) */
 check(/doc_no: docNo\.value,\s*\n\s*reg_no: regNo\.value/.test(incStampSrc),
