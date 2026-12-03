@@ -335,6 +335,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบเลขหนังสือรับในแท็บหนังสือรับ — ดึงจากทะเบียนหนังสือรับ]');
+  results.push(run('test-incoming-reg-no', [path.join(__dirname, 'test-incoming-reg-no.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบเจ้าหน้าที่การลาสายสถานศึกษา — ข้อมูล public ต้องแยกสายให้ถูก]');
   results.push(run('test-leave-approvers-public', [path.join(__dirname, 'test-leave-approvers-public.js')], {
     env: { TEST_BASE_URL },

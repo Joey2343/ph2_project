@@ -1109,6 +1109,18 @@ check(/list: 'postal-subject-list'/.test(docsViewSubjectSrc) && /id: 'postal-sub
 check((docsViewSubjectSrc.match(/api\.get\('\/doc-subjects\?kind=documents&scope=/g) || []).length === 2,
   'ทั้ง 2 ฟอร์มโหลดเรื่องที่เคยพิมพ์ตามขอบเขต (office/school)');
 
+/* ── ㊴ แท็บหนังสือรับมีคอลัมน์ "เลขหนังสือรับ" จากทะเบียนหนังสือรับ (ผู้ใช้สั่ง 3 ธ.ค. 2569) ── */
+console.log('\n㊴ หนังสือรับ: คอลัมน์เลขหนังสือรับ');
+
+const docsPageColSrc = readFileSync(join(ROOT, 'src', 'pages', 'DocumentsPage.vue'), 'utf8');
+check(/if \(t === 'incoming'\) \{\s*\n\s*cols\.push\(\{\s*\n\s*key: 'reg_no',\s*\n\s*label: 'เลขหนังสือรับ'/.test(docsPageColSrc),
+  'DocumentsPage: แท็บหนังสือรับมีคอลัมน์ "เลขหนังสือรับ" (key reg_no)');
+check(/r\.reg_no[\s\S]{0,120}?text: r\.reg_no/.test(docsPageColSrc),
+  'แสดงเลขจริงเมื่อลงทะเบียนแล้ว และ "-" เมื่อยังไม่ลงทะเบียน');
+const exportColsSrc = readFileSync(join(ROOT, 'src', 'lib', 'documents.js'), 'utf8');
+check(/incoming: \[\s*\['is_read', 'สถานะ'\], \['doc_no', 'เลขที่หนังสือ'\], \['reg_no', 'เลขหนังสือรับ'\]/.test(exportColsSrc),
+  'ไฟล์ Excel ของแท็บหนังสือรับมีคอลัมน์เลขหนังสือรับด้วย');
+
 /* ── ㉒ ผู้อนุมัติขั้นต้น (สายสถานศึกษา) เลือกผู้อนุมัติ (ผู้ใช้สั่ง 26 พ.ย. 2569) ──
  *
  * ขั้นที่ 2 (อนุมัติขั้นต้น) → เลือกผู้อนุมัติ (ขั้นที่ 3) จากคอลัมน์ "ผู้อนุมัติ"
