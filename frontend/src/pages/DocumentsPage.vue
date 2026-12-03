@@ -314,8 +314,18 @@ watch(showWorkgroupFilter, (show) => {
  * โค้ดเดิม (docs/legacy/source-v1/js/views/documents.js:129) เรียก load() ใน onclick
  * พอย้ายมาแล้ว setTab() เปลี่ยนแค่ currentType — ตารางกับหัวข้อเปลี่ยนตาม
  * แต่แถวข้อมูลยังเป็นของแท็บเดิม → หนังสือที่ลงทะเบียนแล้วยังโผล่ในแท็บ "หนังสือส่ง"
+ *
+ * ผู้ใช้สั่ง 4 ธ.ค. 2569: ทุกแท็บที่มีตัวกรอง "สังกัด/กลุ่มงาน" ต้องเริ่มที่
+ *   **"ทุกกลุ่มงาน"** ทุกครั้งที่เปลี่ยนแท็บ (และรีเฟรช) — ไม่ค้างค่าจากแท็บก่อน
  */
-watch(currentType, load);
+watch(currentType, () => {
+  if (workgroup.value) {
+    // เปลี่ยนค่า → watcher [year, workgroup] จะสั่ง load() ให้เอง (กันโหลดซ้ำ)
+    workgroup.value = '';
+    return;
+  }
+  load();
+});
 
 /**
  * ?tab= เปลี่ยน (deep-link / กด back) → เปลี่ยนแท็บตาม

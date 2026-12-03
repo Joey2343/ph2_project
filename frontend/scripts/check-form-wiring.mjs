@@ -1152,6 +1152,14 @@ check(/\.slice\(\(currentPage\.value - 1\) \* PAGE_SIZE, currentPage\.value \* P
 check(/currentPage\.value = saved && !goLastOnLoad \? Math\.min\(saved, totalPages\.value\) : totalPages\.value/.test(docsPageColSrc),
   'DocumentsPage: เปิดแท็บ/เปลี่ยนตัวกรอง → ไปหน้าสุดท้าย (รายการปัจจุบัน)');
 
+/* ── ㊺ ตัวกรอง "สังกัด/กลุ่มงาน" เริ่มที่ "ทุกกลุ่มงาน" เสมอ (ผู้ใช้สั่ง 4 ธ.ค. 2569) ── */
+console.log('\n㊺ ตัวกรองสังกัด/กลุ่มงาน: เริ่มที่ "ทุกกลุ่มงาน" ทุกครั้ง');
+
+check(/<option value="">ทุกกลุ่มงาน<\/option>/.test(docsPageColSrc),
+  'ตัวเลือกแรกของตัวกรองคือ "ทุกกลุ่มงาน"');
+check(/watch\(currentType, \(\) => \{\s*\n\s*if \(workgroup\.value\) \{[\s\S]{0,180}?workgroup\.value = '';/.test(docsPageColSrc),
+  'เปลี่ยนแท็บ → ล้างค่ากลุ่มงานกลับเป็น "ทุกกลุ่มงาน"');
+
 const paginationSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'Pagination.vue'), 'utf8');
 check(/maxNumbers: \{ type: Number, default: 7 \}/.test(paginationSrc),
   'Pagination: มี prop maxNumbers (ค่าเริ่มต้น 7 — หน้าอื่นไม่เปลี่ยน)');
