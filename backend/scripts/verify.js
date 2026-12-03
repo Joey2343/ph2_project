@@ -347,6 +347,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบโรงเรียนส่งหนังสือถึงกลุ่มงานใน สพป. (ไม่ผ่านสารบัญเขต · ไม่ลงทะเบียนรับ)]');
+  results.push(run('test-school-send-group', [path.join(__dirname, 'test-school-send-group.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบแจ้งเตือน Telegram เมื่อมีหนังสือเข้าเมนูหนังสือรับ]');
   results.push(run('test-doc-incoming-telegram', [path.join(__dirname, 'test-doc-incoming-telegram.js')]));
 

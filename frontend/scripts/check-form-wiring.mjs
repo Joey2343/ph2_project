@@ -1380,6 +1380,25 @@ check(!/key: 'status',\s*\n\s*label: 'สถานะ'/.test(docsPageColSrc) &&
   'DocumentsPage: หนังสือส่ง (ทั้งฝั่ง สพป. และสถานศึกษา) ไม่มีคอลัมน์ "สถานะ" แล้ว',
   'ผู้ใช้สั่ง 4 ธ.ค. 2569: เอาคอลัมน์สถานะออกจากรายการหนังสือส่งทุกแท็บ');
 
+/* ── ㊾ โรงเรียนส่งหนังสือถึงกลุ่มงานใน สพป. (ผู้ใช้สั่ง 4 ธ.ค. 2569) ── */
+console.log('\n㊾ ส่งหนังสือไป สพป.: เลือก "สังกัด/กลุ่มงาน" ได้ (ไม่ผ่านสารบัญเขต)');
+
+const docsViewSendSrc = readFileSync(join(ROOT, 'src', 'views', 'DocumentsView.js'), 'utf8')
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .replace(/^\s*\/\/.*$/gm, '');
+check(/id: 'send-to'/.test(docsViewSendSrc) &&
+      /สำนักงานเขตพื้นที่การศึกษาประถมศึกษาแพร่ เขต 2 \(ส่งถึงเจ้าหน้าที่สารบัญเขต\)/.test(docsViewSendSrc),
+  'ฟอร์มส่งหนังสือของสถานศึกษา: "ส่งถึง" เป็นตัวเลือก ค่าเริ่มต้น = ถึงเจ้าหน้าที่สารบัญเขต');
+check(/api\.get\('\/workplace-groups'\)/.test(docsViewSendSrc) &&
+      /officeGroups\.forEach\(function \(g\) \{ toSel\.append\(/.test(docsViewSendSrc),
+  'ฟอร์มส่งหนังสือของสถานศึกษา: เติมตัวเลือกกลุ่มงานจาก /workplace-groups');
+check(/toPick !== 'office'[\s\S]{0,120}?'กลุ่ม:' \+ toPick/.test(docsViewSendSrc),
+  'ฟอร์มส่งหนังสือของสถานศึกษา: เลือกกลุ่มงาน → ส่ง to_org = "กลุ่ม:<ชื่อกลุ่ม>"');
+check(/toOfficeGroup[\s\S]{0,200}?!autoRegNo && !toOfficeGroup/.test(adminRouteUploadSrc),
+  'เซิร์ฟเวอร์: ส่งถึงกลุ่มงาน → ไม่รันเลขหนังสือรับ (ไม่ลงทะเบียนรับ)');
+check(/if \(toOfficeGroup\) \{[\s\S]{0,500}?workplace IN \(\$\{ph\}\)[\s\S]{0,120}?insertRecip\.run\(docId, s\.id\)/.test(adminRouteUploadSrc),
+  'เซิร์ฟเวอร์: ส่งถึงกลุ่มงาน → ผู้รับ = บุคลากรในกลุ่มงานนั้น');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);

@@ -773,7 +773,13 @@ router.post('/documents', auth.requireAuth, uploadDocDynamic.array('files', 7), 
   // Auto-generate reg_no for school-to-office documents
   var autoRegNo = (b.reg_no || '').trim();
   var senderTypeVal = (b.sender_type || 'office').trim();
-  if (senderTypeVal === 'school' && !autoRegNo) {
+  /*
+   * โรงเรียนส่งหนังสือถึง "กลุ่มงาน" ใน สพป. → ไม่ลงทะเบียนรับ (ผู้ใช้สั่ง 4 ธ.ค. 2569)
+   *   เพราะไม่ผ่านเจ้าหน้าที่สารบัญเขต → ใบนี้ไม่ต้องมีเลขหนังสือรับ/ไม่เข้าแท็บทะเบียนหนังสือรับ
+   */
+  var _toOrgVal = String(b.to_org || '').trim();
+  var toOfficeGroup = senderTypeVal === 'school' && _toOrgVal.startsWith('กลุ่ม:');
+  if (senderTypeVal === 'school' && !autoRegNo && !toOfficeGroup) {
     autoRegNo = await nextDocNo('documents', 'reg_no');
   }
   /*
@@ -876,12 +882,27 @@ router.post('/documents', auth.requireAuth, uploadDocDynamic.array('files', 7), 
     };
     }
   } else if (senderType === 'school') {
-    // โรงเรียนส่งหนังสือมา สพป. → ผู้รับคือเจ้าหน้าที่สารบัญเขตเท่านั้น
-    // (ถ้ายังไม่ได้ตั้งสารบัญเขต ให้ admin เป็นผู้รับชั่วคราว กันหนังสือหาย)
+    /*
+     * โรงเรียนส่งหนังสือมา สพป.
+     *   · ปกติ → ผู้รับ = เจ้าหน้าที่สารบัญเขต (ถ้ายังไม่ได้ตั้ง ให้ admin รับชั่วคราว กันหนังสือหาย)
+     *   · ส่งถึง "กลุ่ม:…" (ผู้ใช้สั่ง 4 ธ.ค. 2569) → บุคลากรในกลุ่มงานนั้นโดยตรง
+     *     ไม่ผ่านเจ้าหน้าที่สารบัญเขต และไม่ลงทะเบียนรับ (reg_no/is_registered ว่าง)
+     */
     const insertRecip = db.prepare('INSERT IGNORE INTO document_recipients (document_id, user_id) VALUES (?, ?)');
-    let clerks = (await db.prepare("SELECT user_id FROM document_staff WHERE staff_type = 'office'").all()).map(r => r.user_id);
-    if (!clerks.length && req.user.role === 'admin') clerks = [req.user.id];
-    for (const s of clerks) { await insertRecip.run(docId, s) };
+    if (toOfficeGroup) {
+      const groupNames = _toOrgVal.replace('กลุ่ม:', '').split(',').map(g => g.trim()).filter(Boolean);
+      if (groupNames.length) {
+        const ph = groupNames.map(() => '?').join(',');
+        const staff = await db.prepare(
+          `SELECT id FROM users WHERE COALESCE(user_group, 'office') <> 'school' AND status = 'active' AND workplace IN (${ph})`
+        ).all(...groupNames);
+        for (const s of staff) { await insertRecip.run(docId, s.id) };
+      }
+    } else {
+      let clerks = (await db.prepare("SELECT user_id FROM document_staff WHERE staff_type = 'office'").all()).map(r => r.user_id);
+      if (!clerks.length && req.user.role === 'admin') clerks = [req.user.id];
+      for (const s of clerks) { await insertRecip.run(docId, s) };
+    }
   } else if (senderType === 'school_to_school' && !b.recipient_schools) {
     // School sending to another school (โรงเรียนเดียว จาก client เก่า) — สารบัญสถานศึกษาของโรงเรียนปลายทางรับ
     const insertRecip2 = db.prepare('INSERT INTO document_recipients (document_id, user_id, as_school) VALUES (?, ?, ?)');

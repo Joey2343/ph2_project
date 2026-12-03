@@ -363,8 +363,34 @@ export const DocumentsView = {
         }
       }
     } else {
-      // === ส่งถึงสำหรับ สถานศึกษา (ส่งไปสพป.) ===
-      toPanel.append(UI.h('input', { id: 'send-to', value: 'สำนักงานเขตพื้นที่การศึกษาประถมศึกษาแพร่ เขต 2', readonly: true, style: { width: '100%', padding: '8px', background: '#f1f5f9', borderRadius: '6px', fontSize: '14px', border: '1px solid #e2e8f0' } }));
+      /*
+       * === ส่งถึงสำหรับ สถานศึกษา (ส่งไป สพป.) ===
+       * ผู้ใช้สั่ง 4 ธ.ค. 2569: เพิ่มตัวเลือก "สังกัด/กลุ่มงานใน สพป."
+       *   · ค่าเริ่มต้น (office) = ส่งถึงเจ้าหน้าที่สารบัญเขต → ลงทะเบียนรับตามเดิม
+       *   · เลือกกลุ่มงาน → ส่งถึงบุคลากรในกลุ่มนั้นโดยตรง (ไม่ผ่านสารบัญเขต · ไม่ลงทะเบียนรับ)
+       */
+      let officeGroups = [];
+      try {
+        const dg = await api.get('/workplace-groups');
+        officeGroups = (dg.groups || []).map(function (g) { return String(g || '').trim(); }).filter(Boolean);
+      } catch (_e) { officeGroups = []; }
+      const toSel = UI.h('select', {
+        id: 'send-to',
+        style: { width: '100%', padding: '8px', borderRadius: '6px', fontSize: '14px', border: '1px solid #e2e8f0', background: '#fff', boxSizing: 'border-box' },
+      });
+      toSel.append(UI.h('option', { value: 'office' }, 'สำนักงานเขตพื้นที่การศึกษาประถมศึกษาแพร่ เขต 2 (ส่งถึงเจ้าหน้าที่สารบัญเขต)'));
+      officeGroups.forEach(function (g) { toSel.append(UI.h('option', { value: g }, g)); });
+      /*
+       * ⚠️ ใช้ <span> ไม่ใช่ <div> — theme.css บังคับ
+       *   `#send-to-panel > div { display: block !important; border: none !important }`
+       *   (ห้ามแก้ theme.css) → ถ้าเป็น div จะซ่อนไม่ได้ และกรอบสีหาย
+       */
+      const toHint = UI.h('span', {
+        id: 'send-to-hint',
+        style: { display: 'none', marginTop: '6px', fontSize: '12.5px', color: '#b45309', background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: '6px', padding: '6px 10px' },
+      }, 'ส่งถึงบุคลากรในกลุ่มงานนี้โดยตรง — ไม่ผ่านเจ้าหน้าที่สารบัญเขต และไม่ลงทะเบียนรับ');
+      toSel.onchange = function () { toHint.style.display = toSel.value === 'office' ? 'none' : 'block'; };
+      toPanel.append(toSel, toHint);
     }
 
     // === หมายเหตุ / ไฟล์ ===
@@ -415,8 +441,16 @@ export const DocumentsView = {
       fd.append('from_org', fromText);
       fd.append('workgroup', sangkadText);
       if (isSchool && !isSchoolToSchool) {
-        // สถานศึกษาส่งไป สพป. — คงที่
-        fd.append('to_org', 'สำนักงานเขตพื้นที่การศึกษาประถมศึกษาแพร่ เขต 2');
+        /*
+         * สถานศึกษาส่งไป สพป.
+         *   · ค่าเริ่มต้น = สำนักงานเขต... (ถึงเจ้าหน้าที่สารบัญเขต → ลงทะเบียนรับ)
+         *   · เลือกกลุ่มงาน → "กลุ่ม:<ชื่อกลุ่ม>" (ถึงบุคลากรในกลุ่มนั้นตรง ๆ · ไม่ลงทะเบียนรับ)
+         */
+        const toSelEl = document.getElementById('send-to');
+        const toPick = toSelEl ? String(toSelEl.value || '') : '';
+        fd.append('to_org', toPick && toPick !== 'office'
+          ? 'กลุ่ม:' + toPick
+          : 'สำนักงานเขตพื้นที่การศึกษาประถมศึกษาแพร่ เขต 2');
       } else {
         const chosen = document.querySelector('input[name="send-to-type"]:checked');
         if (!chosen) return UI.toast('กรุณาเลือกส่งถึง', 'error');
