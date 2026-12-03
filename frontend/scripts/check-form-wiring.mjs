@@ -1155,11 +1155,13 @@ check(/currentPage\.value = totalPages\.value;/.test(docsPageColSrc) &&
 
 /* ── ㊺ ตัวกรอง "สังกัด/กลุ่มงาน" เริ่มที่ "ทุกกลุ่มงาน" เสมอ (ผู้ใช้สั่ง 4 ธ.ค. 2569) ── */
 console.log('\n㊺ ตัวกรองสังกัด/กลุ่มงาน: เริ่มที่ "ทุกกลุ่มงาน" ทุกครั้ง');
-
 check(/<option value="">ทุกกลุ่มงาน<\/option>/.test(docsPageColSrc),
   'ตัวเลือกแรกของตัวกรองคือ "ทุกกลุ่มงาน"');
 check(/watch\(currentType, \(\) => \{\s*\n\s*if \(workgroup\.value\) \{[\s\S]{0,180}?workgroup\.value = '';/.test(docsPageColSrc),
   'เปลี่ยนแท็บ → ล้างค่ากลุ่มงานกลับเป็น "ทุกกลุ่มงาน"');
+check(/function looksLikeSchool\(v\)/.test(docsPageColSrc) &&
+      /if \(String\(d\.creator_group \|\| 'office'\) === 'school'\) continue;/.test(docsPageColSrc),
+  'ตัวกรองกลุ่มงาน: ไม่เอา "โรงเรียน" มาเป็นตัวเลือก (ข้ามหนังสือของฝั่งสถานศึกษา)');
 
 /* ── ㊻ กดปุ่ม "ลงทะเบียน" = อ่านแล้ว (ผู้ใช้สั่ง 4 ธ.ค. 2569) ── */
 console.log('\n㊻ กดปุ่มลงทะเบียน → สถานะอ่านแล้ว');

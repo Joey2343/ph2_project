@@ -200,14 +200,28 @@ async function loadWorkgroups() {
   }
 }
 
-/** เติมกลุ่มงานจากข้อมูลจริงของแท็บปัจจุบัน (สะสม ไม่ล้างตัวเลือกเดิม) */
+/**
+ * เติมกลุ่มงานจากข้อมูลจริงของแท็บปัจจุบัน (สะสม ไม่ล้างตัวเลือกเดิม)
+ *
+ * ⚠️ ผู้ใช้แจ้ง 4 ธ.ค. 2569: ตัวกรอง "สังกัด/กลุ่มงาน" มีชื่อ "โรงเรียน" ปนมา
+ *   เพราะหนังสือที่โรงเรียนส่งมา มี sangkad = ชื่อโรงเรียน
+ *   → เติมเฉพาะหนังสือที่ผู้สร้างเป็นฝั่งสำนักงานเขต (`creator_group !== 'school'`)
+ *     และกันค่าที่หน้าตาเป็นชื่อโรงเรียนไว้ด้วย
+ */
+function looksLikeSchool(v) {
+  const s = String(v || '').trim();
+  return /^โรงเรียน/.test(s) || /^\d{7,8}\s*โรงเรียน/.test(s) || /^\d{7,8}\s/.test(s);
+}
+
 function addWorkgroupsFromData(docs) {
   const have = new Set(workgroupOptions.value);
   for (const d of docs) {
+    // หนังสือของโรงเรียน → ไม่เอามาเป็นตัวเลือกกลุ่มงานของสำนักงาน
+    if (String(d.creator_group || 'office') === 'school') continue;
     // ใช้ค่าที่แสดงจริงในคอลัมน์ (สังกัด/กลุ่มงาน · กลุ่มปฏิบัติ) เพื่อให้เลือกแล้วเจอแถวเสมอ
     for (const w of [d.sangkad, d.workgroup]) {
       const v = String(w || '').trim();
-      if (v && !have.has(v)) {
+      if (v && !looksLikeSchool(v) && !have.has(v)) {
         have.add(v);
         workgroupOptions.value.push(v);
       }
