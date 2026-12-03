@@ -40,6 +40,16 @@
   // ✓ ถูก
   function goTo(key) { window.__P2_GO__(key); }
   ```
+- `<template>` **ไม่มีตัวแปร `e`** — ต้องใช้ `$event`
+  ```js
+  // ✗ ผิด — TypeError: Cannot read properties of undefined (reading 'target')
+  @change="pickFile(e, r.key)"
+  // ✓ ถูก
+  @change="pickFile($event, r.key)"
+  ```
+  > ใช้ `(e) => …` ใน template ได้ (เป็น arrow function ใน expression)
+  > แต่การเรียกฟังก์ชันที่ส่ง event ต้องเป็น `$event` — เคยพลาดตอนเพิ่มการตรวจขนาดไฟล์
+  > แนบหนังสือราชการ (ไฟล์ไม่ถูกบันทึก และตัวปั้มตราเปิดไม่ได้) · `verify:pages` จับได้
 - รูปจาก `frontend/public/` (`logo.png`, `/form/krut.png`, `/fonts/*`) ต้องเป็น **runtime URL**
   - ไฟล์พวกนี้อยู่ใน `publicDir` ของ Vite จึงถูก copy ไปที่ `dist/` **โดยไม่ตัดชื่อ**
     URL เดิมจึงใช้ได้ทั้งตอน dev และ production โดยไม่ต้อง import
@@ -1470,6 +1480,16 @@ ph2_project/
     ตอนนี้ `deleteUploadedFile()` เรียก `parseFileList()` แปลงให้ก่อนเสมอ
     **คอลัมน์อื่น** (`attachment`, `photo`, `signature`, `disaster_image`) ใช้ `.single()`
     เสมอ → เป็นไฟล์เดี่ยว แต่ถ้าวันหนึ่งเปลี่ยนไปใช้หลายไฟล์ ต้องผ่าน `deleteUploadedFile()` เหมือนกัน
+  - **ขนาดไฟล์แนบ "ต่อไฟล์" ของหนังสือราชการ = 20 MB** (ผู้ใช้สั่ง 3 ธ.ค. 2569)
+    · เซิร์ฟเวอร์: `createDynamicUpload('documents', { fileSize: 20 * 1024 * 1024 })` ใน `routes/admin.js`
+      (ค่าเริ่มต้นของตัวสร้างคือ 10 MB — ต้องระบุให้ชัด)
+    · หน้าเว็บ: `DOC_MAX_FILE_BYTES` + `docFileSizeError()` ใน `src/lib/documents.js`
+      → ฟอร์มทั้ง 3 ตัว (`DocumentsFormModal` · `DocumentsIncomingFormModal` · `DocumentsOutgoingFormModal`)
+      ใช้ `pickFile()` ตรวจก่อนรับไฟล์ + แจ้ง "แต่ละไฟล์ต้องไม่เกิน 20 MB (สูงสุด 7 ไฟล์)"
+    · ⚠️ **`uploadErrorHandler` ต้องได้ `err.limit` จาก `withLimitNotice()`** — `MulterError`
+      ของ multer ไม่มี `limit` มาด้วย เดิมข้อความจึงบอก "ไม่เกิน 5 MB" ตายตัวทุกเมนู
+    · ⚠️ production มี proxy (nginx) — ถ้า `client_max_body_size` น้อยกว่า 20 MB จะได้ 413
+      ก่อนถึง Node (ทดสอบอัปโหลดไฟล์ >10 MB บน production แล้วผ่าน)
   - **รูปโปรไฟล์/ลายเซ็น ชื่อไฟล์ใหม่ทุกครั้งที่อัปโหลด** (ผู้ใช้สั่ง 26 พ.ย. 2569)
     `renameAsCitizen()` ตั้งชื่อ `<citizen>_<kind>_<timestamp>.<ext>` (เดิมชื่อคงที่)
     → เบราว์เซอร์ไม่ค้างรูปเก่าจากแคชหลังเปลี่ยนรูป

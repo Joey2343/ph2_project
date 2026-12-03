@@ -97,7 +97,7 @@ function createMenuUpload(subfolder, options = {}) {
     opts.limits = { fileSize: options.fileSize || 10 * 1024 * 1024 };
   }
   if (options.fieldSize) opts.limits.fieldSize = options.fieldSize;
-  return multer(opts);
+  return withLimitNotice(multer(opts), opts.limits.fileSize);
 }
 
 // ===== Upload objects สำหรับแต่ละเมนู (สร้างด้วย createMenuUpload) =====
@@ -116,6 +116,36 @@ const uploadFiles     = uploadDocuments;
 const uploadMemoFiles = uploadMemos;
 
 // ===== Helpers =====
+
+/**
+ * ห่อ middleware ของ multer เพื่อให้ error มีขนาดที่จำกัดติดมาด้วย
+ *
+ * ⚠️ ทำไมต้องมี
+ *   multer ส่ง `MulterError` ที่มีแค่ code/field — **ไม่มี `limit`**
+ *   → `uploadErrorHandler` จึงต้องใช้ค่า fallback 5 MB เสมอ
+ *   เคยทำให้ผู้ใช้เห็น "ไม่เกิน 5 MB" ทั้งที่ตั้งไว้ 20 MB (หนังสือราชการ)
+ *
+ * @param {import('multer').Multer} instance
+ * @param {number} limit ไบต์
+ */
+function withLimitNotice(instance, limit) {
+  const wrap = (name) => (...args) => {
+    const mw = instance[name](...args);
+    return (req, res, next) => mw(req, res, (err) => {
+      if (err && err.code === 'LIMIT_FILE_SIZE' && !err.limit) {
+        try { err.limit = limit; } catch (e) { /* ignore */ }
+      }
+      next(err);
+    });
+  };
+  return {
+    single: wrap('single'),
+    array: wrap('array'),
+    fields: wrap('fields'),
+    any: wrap('any'),
+    none: wrap('none'),
+  };
+}
 
 function uploadErrorHandler(err, req, res, next) {
   if (err) {
@@ -250,7 +280,7 @@ function createDynamicUpload(subfolder, options) {
     opts.limits = { fileSize: (options && options.fileSize) || 10 * 1024 * 1024 };
   }
   if (options && options.fieldSize) opts.limits.fieldSize = options.fieldSize;
-  return multer(opts);
+  return withLimitNotice(multer(opts), opts.limits.fileSize);
 }
 module.exports = {
   UPLOAD_DIR, SUBFOLDERS, createMenuUpload, createDynamicUpload, getUploadSubdir,

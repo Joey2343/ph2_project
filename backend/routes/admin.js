@@ -11,7 +11,14 @@ const cleanup = require('../lib/cleanup');
 const staffSort = require('../lib/staff-sort');
 const telegram = require('../lib/telegram');
 const { schoolCodeOf, eightDigits } = require('../lib/school-code');
-const uploadDocDynamic = createDynamicUpload('documents');
+/*
+ * ไฟล์แนบของหนังสือราชการ — แต่ละไฟล์ไม่เกิน 20 MB (ผู้ใช้สั่ง 3 ธ.ค. 2569)
+ *   ค่าเริ่มต้นของ createDynamicUpload คือ 10 MB → ต้องระบุให้ชัด
+ *   ⚠️ ฝั่งหน้าเว็บใช้ DOC_MAX_FILE_BYTES ใน src/lib/documents.js (ต้องตรงกัน)
+ *   ⚠️ ถ้า production มี proxy (nginx) ต้องตั้ง client_max_body_size ให้พอด้วย
+ *     ไม่งั้นจะได้ 413 ก่อนถึง Node
+ */
+const uploadDocDynamic = createDynamicUpload('documents', { fileSize: 20 * 1024 * 1024 });
 
 const router = express.Router();
 // Get school prefix for file paths

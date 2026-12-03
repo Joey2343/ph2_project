@@ -325,6 +325,11 @@ async function main() {
   console.log('\n[ทดสอบแจ้งเตือน Telegram เมื่อมีหนังสือเข้าเมนูหนังสือรับ]');
   results.push(run('test-doc-incoming-telegram', [path.join(__dirname, 'test-doc-incoming-telegram.js')]));
 
+  console.log('\n[ทดสอบขนาดไฟล์แนบหนังสือราชการ — แต่ละไฟล์ไม่เกิน 20 MB]');
+  results.push(run('test-doc-upload-limit', [path.join(__dirname, 'test-doc-upload-limit.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบเจ้าหน้าที่การลาสายสถานศึกษา — ข้อมูล public ต้องแยกสายให้ถูก]');
   results.push(run('test-leave-approvers-public', [path.join(__dirname, 'test-leave-approvers-public.js')], {
     env: { TEST_BASE_URL },

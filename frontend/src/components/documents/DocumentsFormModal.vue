@@ -16,7 +16,7 @@ import { ref, computed, watch, onMounted } from 'vue';
 import api from '../../api/client.js';
 import { UI } from '../../ui/ui.js';
 import { CONSTANTS } from '../../constants/index.js';
-import { docTypeMeta } from '../../lib/documents.js';
+import { docTypeMeta, docFileSizeError } from '../../lib/documents.js';
 import ThaiDateField from '../ui/ThaiDateField.vue';
 import AppModal from '../ui/AppModal.vue';
 import {
@@ -192,6 +192,22 @@ function addFileRow(presetFile = null) {
 
 function removeFileRow(key) {
   fileRows.value = fileRows.value.filter((r) => r.key !== key);
+}
+
+/**
+ * เลือกไฟล์แนบ → ตรวจขนาด "ต่อไฟล์" ไม่เกิน 20 MB (ผู้ใช้สั่ง 3 ธ.ค. 2569)
+ *   ไฟล์ใหญ่เกิน → แจ้งเตือนและไม่รับไฟล์นั้น
+ */
+function pickFile(e, key) {
+  const f = (e.target.files && e.target.files[0]) || null;
+  const err = docFileSizeError(f);
+  if (err) {
+    UI.toast(err, 'error');
+    e.target.value = '';
+    return;
+  }
+  const row = fileRows.value.find((x) => x.key === key);
+  if (row) row.file = f;
 }
 
 /** ไฟล์เดิมที่แนบไว้แล้ว (ตอนแก้ไข) */
@@ -660,6 +676,7 @@ async function save() {
       <!-- ---------- แนบไฟล์ ---------- -->
       <div class="form-group full">
         <label>แนบไฟล์</label>
+        <div class="hint" style="margin-bottom: 4px">แต่ละไฟล์ต้องไม่เกิน 20 MB (สูงสุด 7 ไฟล์)</div>
         <div style="display: flex; flex-direction: column; gap: 4px">
           <!-- ไฟล์เดิม -->
           <div
@@ -687,13 +704,7 @@ async function save() {
               type="file"
               accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip"
               style="flex: 1; font-size: 13px"
-              @change="
-                (e) => {
-                  const f = e.target.files[0] || null;
-                  const row = fileRows.find((x) => x.key === r.key);
-                  if (row) row.file = f;
-                }
-              "
+              @change="pickFile($event, r.key)"
             />
             <button
               type="button"

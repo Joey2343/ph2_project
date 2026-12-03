@@ -1062,6 +1062,32 @@ check(/SCHOOL_DIRECTOR_ALLOWED\.includes\(key\) && isSchoolDirector\(session\.us
 check(/const SCHOOL_ALLOWED = \['documents', 'incidents'\]/.test(menusSrc2),
   'menus.js: เจ้าหน้าที่สถานศึกษาเห็นเฉพาะ หนังสือราชการ + แจ้งเหตุ (+ pub)');
 
+/* ── ㊲ ไฟล์แนบหนังสือราชการ: แต่ละไฟล์ไม่เกิน 20 MB (ผู้ใช้สั่ง 3 ธ.ค. 2569) ── */
+console.log('\n㊲ ไฟล์แนบหนังสือราชการ 20 MB ต่อไฟล์');
+
+const docsLibSrc = readFileSync(join(ROOT, 'src', 'lib', 'documents.js'), 'utf8');
+check(/export const DOC_MAX_FILE_BYTES = 20 \* 1024 \* 1024/.test(docsLibSrc),
+  'lib/documents.js: กำหนด 20 MB ต่อไฟล์');
+check(/export function docFileSizeError\(file\)/.test(docsLibSrc) &&
+      /สูงสุด 20 MB ต่อไฟล์/.test(docsLibSrc),
+  'lib/documents.js: มีตัวตรวจขนาดไฟล์ + ข้อความแจ้ง');
+const docForms = [
+  ['DocumentsFormModal.vue', readFileSync(join(ROOT, 'src', 'components', 'documents', 'DocumentsFormModal.vue'), 'utf8')],
+  ['DocumentsIncomingFormModal.vue', readFileSync(join(ROOT, 'src', 'components', 'documents', 'DocumentsIncomingFormModal.vue'), 'utf8')],
+  ['DocumentsOutgoingFormModal.vue', readFileSync(join(ROOT, 'src', 'components', 'documents', 'DocumentsOutgoingFormModal.vue'), 'utf8')],
+];
+for (const [name, src] of docForms) {
+  check(/docFileSizeError/.test(src) && /@change="pickFile\(\$event, r\.key\)"/.test(src),
+    `${name}: ตรวจขนาดไฟล์ก่อนรับไฟล์ (ใช้ $event — ใน template ไม่มีตัวแปร e)`);
+  check(/แต่ละไฟล์ต้องไม่เกิน 20 MB/.test(src), `${name}: แจ้งขนาดสูงสุดให้ผู้ใช้เห็น`);
+}
+const uploadsLibSrc = readFileSync(join(ROOT, '..', 'backend', 'lib', 'uploads.js'), 'utf8');
+check(/function withLimitNotice\(instance, limit\)/.test(uploadsLibSrc),
+  'เซิร์ฟเวอร์: multer error แนบขนาดที่จำกัดมาด้วย (ไม่ใช่ 5 MB ตายตัว)');
+const adminRouteUploadSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'admin.js'), 'utf8');
+check(/createDynamicUpload\('documents', \{ fileSize: 20 \* 1024 \* 1024 \}\)/.test(adminRouteUploadSrc),
+  'เซิร์ฟเวอร์: หนังสือราชการรับไฟล์ได้ 20 MB ต่อไฟล์');
+
 /* ── ㉒ ผู้อนุมัติขั้นต้น (สายสถานศึกษา) เลือกผู้อนุมัติ (ผู้ใช้สั่ง 26 พ.ย. 2569) ──
  *
  * ขั้นที่ 2 (อนุมัติขั้นต้น) → เลือกผู้อนุมัติ (ขั้นที่ 3) จากคอลัมน์ "ผู้อนุมัติ"

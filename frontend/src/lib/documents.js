@@ -112,6 +112,26 @@ export function listUrlFor(type, qs = []) {
 
 /* ---------- การแยกไฟล์แนบ ---------- */
 /**
+ * ขนาดไฟล์แนบสูงสุด "ต่อไฟล์" ของหนังสือราชการ (20 MB)
+ *   ต้องตรงกับ multer ฝั่งเซิร์ฟเวอร์ (`createDynamicUpload('documents', { fileSize: 20MB })`)
+ *   (ผู้ใช้สั่ง 3 ธ.ค. 2569)
+ */
+export const DOC_MAX_FILE_BYTES = 20 * 1024 * 1024;
+
+/**
+ * ตรวจขนาดไฟล์แนบของหนังสือราชการ
+ * @param {File|null} file
+ * @returns {string} ข้อความเตือน ('' = ผ่าน)
+ */
+export function docFileSizeError(file) {
+  if (!file) return '';
+  if (Number(file.size) > DOC_MAX_FILE_BYTES) {
+    return `ไฟล์ "${file.name}" ใหญ่เกินไป (สูงสุด 20 MB ต่อไฟล์) — กรุณาเลือกไฟล์เล็กลงหรือบีบอัดก่อนแนบ`;
+  }
+  return '';
+}
+
+/**
  * ค่าในคอลัมน์ file เป็น JSON array หรือ path เดี่ยว — ให้ array เสมอ
  * @param {string|Array} file
  * @returns {string[]}

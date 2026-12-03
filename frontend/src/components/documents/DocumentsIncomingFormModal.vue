@@ -15,7 +15,7 @@ import api from '../../api/client.js';
 import { UI } from '../../ui/ui.js';
 import { Auth } from '../../stores/auth.js';
 import { fetchNextRegNo, fetchWorkplaceGroups, fetchSchools } from '../../lib/documents-form.js';
-import { parseFiles } from '../../lib/documents.js';
+import { parseFiles, docFileSizeError } from '../../lib/documents.js';
 import ThaiDateField from '../ui/ThaiDateField.vue';
 import DocumentsStampEditor from './DocumentsStampEditor.vue';
 import AppModal from '../ui/AppModal.vue';
@@ -120,6 +120,22 @@ function addFileRow(preset = null, presetName = '') {
 
 function removeFileRow(key) {
   fileRows.value = fileRows.value.filter((r) => r.key !== key);
+}
+
+/**
+ * เลือกไฟล์แนบ → ตรวจขนาด "ต่อไฟล์" ไม่เกิน 20 MB (ผู้ใช้สั่ง 3 ธ.ค. 2569)
+ *   ไฟล์ใหญ่เกิน → แจ้งเตือนและไม่รับไฟล์นั้น
+ */
+function pickFile(e, key) {
+  const f = (e.target.files && e.target.files[0]) || null;
+  const err = docFileSizeError(f);
+  if (err) {
+    UI.toast(err, 'error');
+    e.target.value = '';
+    return;
+  }
+  const row = fileRows.value.find((x) => x.key === key);
+  if (row) row.file = f;
 }
 
 /** ไฟล์เดิมที่แนบไว้แล้ว */
@@ -487,6 +503,7 @@ async function save() {
       <!-- ---------- แนบไฟล์ + ลงเลขหนังสือรับ ---------- -->
       <div class="form-group full">
         <label>แนบไฟล์</label>
+        <div class="hint" style="margin-bottom: 4px">แต่ละไฟล์ต้องไม่เกิน 20 MB (สูงสุด 7 ไฟล์)</div>
         <div style="display: flex; flex-direction: column; gap: 4px">
           <!-- ไฟล์เดิม + ช่องตั้งชื่อ -->
           <div
@@ -520,12 +537,7 @@ async function save() {
               type="file"
               accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip"
               style="flex: 1; min-width: 180px"
-              @change="
-                (e) => {
-                  const row = fileRows.find((x) => x.key === r.key);
-                  if (row) row.file = e.target.files[0] || null;
-                }
-              "
+              @change="pickFile($event, r.key)"
             />
             <input
               v-model="r.name"
