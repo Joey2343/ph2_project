@@ -1405,10 +1405,12 @@ function showAllYears() {
     </template>
   </AppModal>
 
+  <!-- ไฟล์แนบทั้งหมดของหนังสือ (คลิกไอคอนในคอลัมน์ "ไฟล์") -->
+  <DocumentsFilesModal v-if="filesDoc" :doc="filesDoc" @close="filesDoc = null" />
+
+  <!-- ⚠️ ต้องเป็น modal ตัวสุดท้ายของหน้า — modal ใหม่ให้วางไว้ "ก่อน" ตัวนี้เสมอ -->
   <DocumentsReturnModal :doc="returnDoc" @close="returnDoc = null" @returned="onReturned" />
 
-  <!-- ไฟล์แนบทั้งหมดของหนังสือ (คลิกไอค่อนในคอลัมน์ "ไฟล์") -->
-  <DocumentsFilesModal v-if="filesDoc" :doc="filesDoc" @close="filesDoc = null" />
 </template>
 
 <style scoped>
