@@ -124,7 +124,16 @@ const fileName = (p) => String(p).split('/').pop();
 const fileHref = (p) => '/uploads/' + UI.encodePath(p);
 
 /** ชื่อที่แสดง: ถ้าผู้ใช้ตั้งชื่อเองให้ใช้ชื่อนั้น ไม่งั้นใช้ชื่อไฟล์จริง */
-const fileLabel = (p, i) => fileNames.value[i] || fileName(p);
+const fileLabel = (p, i) => {
+  const custom = String(fileNames.value[i] || '').trim();
+  /*
+   * ข้อมูลเก่าที่ชื่อไฟล์ถูกบันทึกเป็น "?????" (คอลัมน์ file_names เคยเป็น latin1)
+   *   → ไม่โชว์เครื่องหมายคำถามทั้งก้อน ให้ใช้ชื่อไฟล์จริงบนดิสก์แทน
+   *   (ผู้ใช้แจ้ง 3 ธ.ค. 2569 · แก้ charset ที่ต้นเหตุแล้วใน db.js)
+   */
+  if (custom && /^\?+$/.test(custom)) return fileName(p);
+  return custom || fileName(p);
+};
 
 /** ชื่อ-นามสกุล + โรงเรียน ของเกียรติบัตร */
 const personText = computed(() => {

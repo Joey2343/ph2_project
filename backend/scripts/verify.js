@@ -345,6 +345,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบชื่อไฟล์แนบภาษาไทย — คอลัมน์ file_names ต้องเป็น utf8mb4]');
+  results.push(run('test-doc-file-names-charset', [path.join(__dirname, 'test-doc-file-names-charset.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบเจ้าหน้าที่การลาสายสถานศึกษา — ข้อมูล public ต้องแยกสายให้ถูก]');
   results.push(run('test-leave-approvers-public', [path.join(__dirname, 'test-leave-approvers-public.js')], {
     env: { TEST_BASE_URL },

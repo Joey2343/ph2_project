@@ -1516,6 +1516,14 @@ ph2_project/
     **คอลัมน์อื่น** (`attachment`, `photo`, `signature`, `disaster_image`) ใช้ `.single()`
     เสมอ → เป็นไฟล์เดี่ยว แต่ถ้าวันหนึ่งเปลี่ยนไปใช้หลายไฟล์ ต้องผ่าน `deleteUploadedFile()` เหมือนกัน
   - **ขนาดไฟล์แนบ "ต่อไฟล์" ของหนังสือราชการ = 20 MB** (ผู้ใช้สั่ง 3 ธ.ค. 2569)
+    · ⚠️ **ชื่อไฟล์ภาษาไทย (`documents.file_names`) เคยแสดงเป็น "?????????"** (ผู้ใช้แจ้ง 3 ธ.ค. 2569)
+      สาเหตุ: คอลัมน์ถูกเพิ่มตอนตารางยังเป็น latin1 (`COLUMN_MIGRATIONS` เดิมไม่ได้ระบุ `COLLATE`)
+      → ข้อความไทยถูกแทนด้วย "?" ตั้งแต่ตอนบันทึก
+      · แก้: `['documents','file_names',"file_names TEXT COLLATE utf8mb4_bin"]` +
+        `fixFileNamesCharset()` ใน `migrate()` (ALTER ของเดิมบน production ถ้า collation ไม่ตรง)
+      · ข้อมูลเก่าที่เป็น "?" กู้คืนไม่ได้ — `DocumentsDetailModal.fileLabel()` จึงแสดงชื่อไฟล์จริงแทน
+      · เทสต์: `backend/scripts/test-doc-file-names-charset.js` (อยู่ใน `npm run verify`)
+    · ⚠️ คอลัมน์ข้อความไทยที่เพิ่มใหม่ **ต้องระบุ `COLLATE utf8mb4_bin` เสมอ**
     · เซิร์ฟเวอร์: `createDynamicUpload('documents', { fileSize: 20 * 1024 * 1024 })` ใน `routes/admin.js`
       (ค่าเริ่มต้นของตัวสร้างคือ 10 MB — ต้องระบุให้ชัด)
     · หน้าเว็บ: `DOC_MAX_FILE_BYTES` + `docFileSizeError()` ใน `src/lib/documents.js`

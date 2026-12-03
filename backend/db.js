@@ -549,7 +549,9 @@ const COLUMN_MIGRATIONS = [
   // ⚠️ ต้องเป็น TEXT ไม่ใช่ VARCHAR: ตาราง documents มีคอลัมน์ยาว ๆ อยู่แล้วมาก
   //    ถ้าใช้ VARCHAR(8000) utf8mb4 = 32,000 ไบต์ จะเกินขนาดแถวสูงสุด 65,535
   //    (ER_TOO_BIG_ROWSIZE) — ส่วน TEXT ไม่ถูกนับในขนาดแถว จึงเพิ่มได้
-  ['documents', 'file_names', "file_names TEXT"],
+  // ⚠️ ต้องระบุ COLLATE เอง ไม่งั้นบนฐานที่ตารางยังเป็น latin1 ชื่อไฟล์ภาษาไทยจะกลายเป็น "?"
+  //    (เจอจริงบน production 3 ธ.ค. 2569 — ดู fixFileNamesCharset())
+  ['documents', 'file_names', "file_names TEXT COLLATE utf8mb4_bin"],
   ['documents', 'workgroup', "workgroup VARCHAR(1000) COLLATE utf8mb4_bin DEFAULT \"\""],
   ['documents', 'is_registered', "is_registered INT DEFAULT 0"],
   ['documents', 'body_text', "body_text VARCHAR(1000) COLLATE utf8mb4_bin DEFAULT \"\""],
@@ -772,6 +774,27 @@ async function migrate() {
     }
   }
   await fixRevisionNoteCharset();
+
+  /*
+   * ชื่อไฟล์แนบของหนังสือราชการ (documents.file_names) ต้องเป็น utf8mb4
+   *
+   * ⚠️ เคยเจอจริง 3 ธ.ค. 2569: production แสดงชื่อไฟล์แนบเป็น "?????????"
+   *    เพราะคอลัมน์ถูกเพิ่มตอนตารางยังเป็น latin1 (ตอนนั้นยังไม่ได้ตั้ง COLLATE)
+   *    → ข้อความไทยถูกแทนด้วย "?" ตั้งแต่ตอนบันทึก (กู้คืนไม่ได้)
+   *    คอลัมน์ใหม่จาก COLUMN_MIGRATIONS จึงต้องระบุ COLLATE เอง และตัวนี้แก้ของเดิม
+   */
+  async function fixFileNamesCharset() {
+    const col = await db.prepare(`
+      SELECT COLLATION_NAME, DATA_TYPE
+      FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'documents' AND COLUMN_NAME = 'file_names'
+    `).get();
+    if (col && col.COLLATION_NAME !== 'utf8mb4_bin') {
+      await db.exec('ALTER TABLE `documents` MODIFY COLUMN `file_names` TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin');
+      console.log('[migrate] แก้ไข documents.file_names COLLATE → utf8mb4_bin');
+    }
+  }
+  await fixFileNamesCharset();
 
   /*
    * memos.revision_note: VARCHAR(2000) → MEDIUMTEXT
