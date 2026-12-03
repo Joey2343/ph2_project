@@ -136,7 +136,7 @@ const jput = async (p, cookie) => {
     check(!!findRow(listClerk.body, fromSchool), 'สารบัญเขตยังเห็นจดหมายของตัวเอง');
 
     console.log('');
-    console.log('⑤ ใบส่งต่อภายใน (is_dispatch = 1) → ไม่แสดงในหนังสือรับเลย');
+    console.log('⑤ ใบส่งต่อภายใน (is_dispatch = 1) → ผู้รับจริงเห็น · กลุ่มอื่นไม่เห็น');
     const dispatch = await mkDoc(
       { doc_no: '', title: 'ทดสอบใบส่งต่อภายใน', from_org: 'กลุ่มอำนวยการ', to_org: 'กลุ่ม: กลุ่มทดสอบ X', created_by: clerk },
       [staffX],
@@ -144,10 +144,10 @@ const jput = async (p, cookie) => {
       { is_dispatch: 1 }
     );
     const listY4 = await jget('/api/my-incoming', cY);
-    check(!findRow(listY4.body, dispatch), 'กลุ่มอื่นไม่เห็นใบส่งต่อภายใน');
+    check(!findRow(listY4.body, dispatch), 'กลุ่มอื่น (ไม่ใช่ผู้รับ) ไม่เห็นใบส่งต่อภายใน');
     const listX2 = await jget('/api/my-incoming', cX);
-    check(!findRow(listX2.body, dispatch),
-      'ผู้รับก็ไม่เห็น (หนังสือต้นฉบับยังเห็นผ่านกฎ "ทุกกลุ่มงาน")');
+    check(!!findRow(listX2.body, dispatch),
+      'ผู้รับจริง (กลุ่ม X) เห็นใบส่งต่อภายใน (หนังสือที่ส่งเข้ากลุ่ม)');
 
     console.log('');
     console.log('⑥ เซิร์ฟเวอร์รับธง is_dispatch จากหน้าส่งไปรณีย์ภายในเขต');
