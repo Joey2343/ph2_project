@@ -554,6 +554,13 @@ const COLUMN_MIGRATIONS = [
   ['documents', 'file_names', "file_names TEXT COLLATE utf8mb4_bin"],
   ['documents', 'workgroup', "workgroup VARCHAR(1000) COLLATE utf8mb4_bin DEFAULT \"\""],
   ['documents', 'is_registered', "is_registered INT DEFAULT 0"],
+  /*
+   * ใบส่งต่อภายใน = หนังสือที่สร้างจากหน้าต่าง "✉ ส่งไปรณีย์ภายในเขต" เพื่อกระจายหนังสือ
+   * ให้เจ้าหน้าที่/กลุ่มงาน (ไม่ใช่หนังสือที่ได้รับจากหน่วยงานภายนอก)
+   *   ผู้ใช้สั่ง 3 ธ.ค. 2569: "ไม่แสดงใบส่งต่อภายใน" ในรายการหนังสือรับของเจ้าหน้าที่ สพป.
+   *   (เดิมเห็นซ้ำกับหนังสือต้นฉบับเมื่อเปิดให้เห็นของทุกกลุ่มงาน)
+   */
+  ['documents', 'is_dispatch', 'is_dispatch INT DEFAULT 0'],
   ['documents', 'body_text', "body_text VARCHAR(1000) COLLATE utf8mb4_bin DEFAULT \"\""],
   ['documents', 'priority', "priority VARCHAR(1000) COLLATE utf8mb4_bin DEFAULT \"normal\""],
   ['documents', 'cert_status', "cert_status VARCHAR(1000) COLLATE utf8mb4_bin DEFAULT \"กำลังดำเนินการ\""],
@@ -795,6 +802,29 @@ async function migrate() {
     }
   }
   await fixFileNamesCharset();
+
+  /*
+   * เติมธง "ใบส่งต่อภายใน" ให้หนังสือเก่าที่สร้างจากหน้าต่าง "ส่งไปรณีย์ภายในเขต"
+   *   เงื่อนไข: หนังสือส่งของฝั่งสำนักงาน · ไม่มีเลขที่หนังสือ · ยังไม่ลงทะเบียน ·
+   *            ถึง "กลุ่ม:…" หรือ "ทุกคน…" (การกระจายให้เจ้าหน้าที่ภายใน)
+   *   รันซ้ำได้ — แถวที่ตั้งธงแล้วจะไม่ถูกแตะ (WHERE is_dispatch = 0)
+   */
+  async function backfillDispatchFlag() {
+    try {
+      const r = await db.prepare(`UPDATE documents SET is_dispatch = 1
+        WHERE COALESCE(is_dispatch, 0) = 0
+          AND doc_type = 'outgoing'
+          AND sender_type = 'office'
+          AND TRIM(COALESCE(doc_no, '')) = ''
+          AND COALESCE(is_registered, 0) = 0
+          AND (to_org LIKE 'กลุ่ม:%' OR to_org LIKE 'ทุกคน%')`).run();
+      const n = Number(r && (r.changes || r.affectedRows)) || 0;
+      if (n) console.log(`[migrate] ตั้งธงใบส่งต่อภายใน (is_dispatch) ${n} รายการ`);
+    } catch (e) {
+      console.error('[migrate] ตั้งธงใบส่งต่อภายในไม่สำเร็จ:', e.message);
+    }
+  }
+  await backfillDispatchFlag();
 
   /*
    * memos.revision_note: VARCHAR(2000) → MEDIUMTEXT

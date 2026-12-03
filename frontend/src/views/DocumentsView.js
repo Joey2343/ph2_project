@@ -779,6 +779,12 @@ export const DocumentsView = {
       const fd = new FormData();
       fd.append('doc_type', 'outgoing');
       fd.append('sender_type', 'office');
+      /*
+       * ใบส่งต่อภายใน (ผู้ใช้สั่ง 3 ธ.ค. 2569)
+       *   ตั้งธงไว้ → รายการนี้จะไม่ไปโผล่ใน "หนังสือรับ" ของเจ้าหน้าที่ สพป. คนอื่น
+       *   (เดิมเห็นซ้ำกับหนังสือต้นฉบับเมื่อเปิดให้เห็นหนังสือของทุกกลุ่มงาน)
+       */
+      fd.append('is_dispatch', '1');
       fd.append('doc_no', '');
       fd.append('date', UI.readThaiDateInput('postal-date'));
       fd.append('title', titleVal);

@@ -1109,6 +1109,23 @@ check(/list: 'postal-subject-list'/.test(docsViewSubjectSrc) && /id: 'postal-sub
 check((docsViewSubjectSrc.match(/api\.get\('\/doc-subjects\?kind=documents&scope=/g) || []).length === 2,
   'ทั้ง 2 ฟอร์มโหลดเรื่องที่เคยพิมพ์ตามขอบเขต (office/school)');
 
+/* ── ㊶ ใบส่งต่อภายใน (ส่งไปรณีย์ภายในเขต) ต้องไม่แสดงในหนังสือรับของคนอื่น (ผู้ใช้สั่ง 3 ธ.ค. 2569) ── */
+console.log('\n㊶ ใบส่งต่อภายในไม่แสดงในหนังสือรับ');
+
+check(/fd\.append\('is_dispatch', '1'\)/.test(docsViewSubjectSrc),
+  'หน้าส่งไปรณีย์ภายในเขตตั้งธง is_dispatch = 1');
+const adminRouteDispatchSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'admin.js'), 'utf8');
+check(/const isDispatchVal = Number\(b\.is_dispatch\) \? 1 : 0/.test(adminRouteDispatchSrc) &&
+      /secretHash, isDispatchVal\)/.test(adminRouteDispatchSrc),
+  'เซิร์ฟเวอร์: POST /documents บันทึก is_dispatch');
+check(/AND COALESCE\(d\.is_dispatch, 0\) = 0/.test(adminRouteDispatchSrc),
+  'เซิร์ฟเวอร์: หนังสือรับของทุกกลุ่มงานไม่รวมใบส่งต่อภายใน');
+const dbDispatchSrc = readFileSync(join(ROOT, '..', 'backend', 'db.js'), 'utf8');
+check(/\['documents', 'is_dispatch', 'is_dispatch INT DEFAULT 0'\]/.test(dbDispatchSrc),
+  'ฐานข้อมูล: มีคอลัมน์ is_dispatch');
+check(/async function backfillDispatchFlag\(\)/.test(dbDispatchSrc),
+  'ฐานข้อมูล: ตั้งธงให้หนังสือเก่าที่เป็นใบส่งต่อภายใน');
+
 /* ── ㊴ แท็บหนังสือรับมีคอลัมน์ "เลขหนังสือรับ" จากทะเบียนหนังสือรับ (ผู้ใช้สั่ง 3 ธ.ค. 2569) ── */
 console.log('\n㊴ หนังสือรับ: คอลัมน์เลขหนังสือรับ');
 

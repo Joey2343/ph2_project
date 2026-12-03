@@ -57,13 +57,13 @@ const jput = async (p, cookie) => {
     return id;
   };
 
-  const mkDoc = async (fields, recipients, targets) => {
+  const mkDoc = async (fields, recipients, targets, extra) => {
     const info = await db.prepare(`INSERT INTO documents
-      (doc_type, doc_no, title, from_org, to_org, date, created_by, sender_type, school_code, body_text, created_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(
+      (doc_type, doc_no, title, from_org, to_org, date, created_by, sender_type, school_code, body_text, is_dispatch, created_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(
       fields.doc_type || 'outgoing', fields.doc_no, fields.title, fields.from_org, fields.to_org,
       '2026-12-03', fields.created_by, fields.sender_type || 'office', fields.school_code || '',
-      'เนื้อหา', '2026-12-03 09:00:00'
+      'เนื้อหา', Number(extra && extra.is_dispatch) ? 1 : 0, '2026-12-03 09:00:00'
     );
     const id = Number(info.insertId);
     madeDocs.push(id);
@@ -134,6 +134,39 @@ const jput = async (p, cookie) => {
     check(!findRow(listY3.body, fromSchool), 'กลุ่มอื่นไม่เห็นจดหมายที่ถึงสารบัญเขตคนเดียว');
     const listClerk = await jget('/api/my-incoming', 'sid=' + (await auth.newSession(clerk)));
     check(!!findRow(listClerk.body, fromSchool), 'สารบัญเขตยังเห็นจดหมายของตัวเอง');
+
+    console.log('');
+    console.log('⑤ ใบส่งต่อภายใน (is_dispatch = 1) → ไม่แสดงให้กลุ่มอื่น แต่ผู้รับเห็น');
+    const dispatch = await mkDoc(
+      { doc_no: '', title: 'ทดสอบใบส่งต่อภายใน', from_org: 'กลุ่มอำนวยการ', to_org: 'กลุ่ม: กลุ่มทดสอบ X', created_by: clerk },
+      [staffX],
+      [],
+      { is_dispatch: 1 }
+    );
+    const listY4 = await jget('/api/my-incoming', cY);
+    check(!findRow(listY4.body, dispatch), 'กลุ่มอื่นไม่เห็นใบส่งต่อภายใน');
+    const listX2 = await jget('/api/my-incoming', cX);
+    check(!!findRow(listX2.body, dispatch), 'ผู้รับจริง (กลุ่ม X) ยังเห็นใบส่งต่อของตัวเอง');
+
+    console.log('');
+    console.log('⑥ เซิร์ฟเวอร์รับธง is_dispatch จากหน้าส่งไปรณีย์ภายในเขต');
+    const fd = new FormData();
+    fd.append('doc_type', 'outgoing');
+    fd.append('sender_type', 'office');
+    fd.append('is_dispatch', '1');
+    fd.append('doc_no', '');
+    fd.append('title', 'ทดสอบใบส่งต่อจาก API ' + Date.now());
+    fd.append('from_org', 'กลุ่มอำนวยการ');
+    fd.append('to_org', 'กลุ่ม: กลุ่มทดสอบ X');
+    fd.append('date', '2026-12-03');
+    const cClerk = 'sid=' + (await auth.newSession(clerk));
+    const post = await fetch(BASE + '/api/documents', { method: 'POST', headers: { Cookie: cClerk }, body: fd });
+    const postBody = await post.json().catch(() => null);
+    check(post.status === 200, `POST /documents (is_dispatch=1) → 200 (ได้ ${post.status})`, JSON.stringify(postBody));
+    const newId = Number(postBody && postBody.id) || 0;
+    if (newId) madeDocs.push(newId);
+    const saved = newId ? await db.prepare('SELECT is_dispatch, doc_no FROM documents WHERE id = ?').get(newId) : null;
+    check(saved && Number(saved.is_dispatch) === 1, 'ฐานข้อมูลบันทึก is_dispatch = 1', JSON.stringify(saved));
   } catch (e) {
     check(false, 'ทดสอบไม่จบ', e && e.stack ? e.stack.split('\n').slice(0, 4).join('\n') : String(e));
   } finally {

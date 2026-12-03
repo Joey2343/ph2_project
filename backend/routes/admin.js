@@ -809,6 +809,11 @@ router.post('/documents', auth.requireAuth, uploadDocDynamic.array('files', 7), 
   //    → ทะเบียนหนังสือส่งของโรงเรียนหายทั้งกระดานเมื่อเปลี่ยนเจ้าหน้าที่สารบัญ
   const docSchoolCode = schoolCodeOf(req.user);
   const isRegisteredVal = Number(b.is_registered) ? 1 : 0;
+  /*
+   * ใบส่งต่อภายใน (หน้าต่าง "ส่งไปรณีย์ภายในเขต") — ผู้ใช้สั่ง 3 ธ.ค. 2569
+   *   server รับธงจาก client (is_dispatch) เพื่อไม่ให้ไปโผล่ใน "หนังสือรับ" ของเจ้าหน้าที่ สพป.
+   */
+  const isDispatchVal = Number(b.is_dispatch) ? 1 : 0;
   // หนังสือลับ: ต้องมีรหัสอย่างน้อย 4 ตัวอักษร — เก็บเฉพาะ hash (bcrypt) ไม่เก็บรหัสจริง
   const isSecretVal = Number(b.is_secret) ? 1 : 0;
   const secretCode = String(b.secret_code || '').trim();
@@ -816,14 +821,14 @@ router.post('/documents', auth.requireAuth, uploadDocDynamic.array('files', 7), 
     return res.status(400).json({ error: 'รหัสเปิดหนังสือต้องมีอย่างน้อย ' + SECRET_MIN_LEN + ' ตัวอักษร' });
   }
   const secretHash = isSecretVal ? await auth.hashPassword(secretCode) : null;
-  const info = await db.prepare(`INSERT INTO documents (doc_type, doc_no, reg_no, title, from_org, to_org, date, letter_date, category, file, file_names, note, created_by, body_text, priority, workgroup, sender_type, school_code, person_name, person_school, honor_signer, honor_template, honor_saved_file, is_registered, requester, cert_position, officer, owner_group, order_registrar, is_secret, secret_code_hash)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(b.doc_type, (b.doc_no || '').trim(), autoRegNo, String(b.title).trim(),
+  const info = await db.prepare(`INSERT INTO documents (doc_type, doc_no, reg_no, title, from_org, to_org, date, letter_date, category, file, file_names, note, created_by, body_text, priority, workgroup, sender_type, school_code, person_name, person_school, honor_signer, honor_template, honor_saved_file, is_registered, requester, cert_position, officer, owner_group, order_registrar, is_secret, secret_code_hash, is_dispatch)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(b.doc_type, (b.doc_no || '').trim(), autoRegNo, String(b.title).trim(),
     (b.from_org || '').trim(), (b.to_org || '').trim(), (b.date || simdate.todayISO()), (b.letter_date || '').trim(),
     (b.category || '').trim(), file, (b.file_names || '').trim(), (b.note || '').trim(), req.user.id,
     (b.body_text || '').trim(), (b.priority || 'normal').trim(), (b.workgroup || '').trim(), (b.sender_type || 'office').trim(), docSchoolCode,
     (b.person_name || '').trim(), (b.person_school || '').trim(), (b.honor_signer || '').trim(), (b.honor_template || '').trim(), (b.honor_saved_file || '').trim(), isRegisteredVal,
     (b.requester || '').trim(), (b.cert_position || '').trim(), (b.officer || '').trim(), (b.owner_group || '').trim(), (b.order_registrar || '').trim(),
-    isSecretVal, secretHash);
+    isSecretVal, secretHash, isDispatchVal);
   const docId = info.lastInsertRowid;
   // Add recipients based on to_org
   const toOrg = (b.to_org || '').trim();
@@ -2144,7 +2149,9 @@ router.get('/my-incoming', auth.requireAuth, async (req, res) => {
      */
     const officeShared = isSchool
       ? ''
-      : ` OR (d.sender_type = 'office' AND EXISTS (
+      : ` OR (d.sender_type = 'office'
+             AND COALESCE(d.is_dispatch, 0) = 0
+             AND EXISTS (
              SELECT 1 FROM document_recipients r2
                JOIN users u2 ON u2.id = r2.user_id
               WHERE r2.document_id = d.id AND COALESCE(u2.user_group, 'office') <> 'school'
