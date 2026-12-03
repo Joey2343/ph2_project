@@ -137,8 +137,8 @@ check(/fd\.append\('stamp_replace',\s*stampReplacePath\.value\)/.test(inc),
   'ถ้าไม่ส่ง ไฟล์ที่ปั้มจะถูกเพิ่มเป็นไฟล์ใหม่ (มี 2 ฉบับ) แทนที่จะทับไฟล์เดิม');
 check(/stampReplacePath\.value\s*=\s*existingFirstFile\.value/.test(inc),
   'DocumentsIncomingFormModal: จำ path ไฟล์เดิมตอนปั้มจากไฟล์เดิม');
-check(/stampReplacePath\.value\s*=\s*''\s*;\s*\n\s*stampFile\.value\s*=\s*src/.test(inc),
-  'DocumentsIncomingFormModal: ปั้มจากไฟล์ที่เพิ่งเลือก → ไม่แทนที่ไฟล์เดิม');
+check(/stampRowKey\.value = row\.key/.test(inc) && /stampFile\.value = row\.file/.test(inc),
+  'DocumentsIncomingFormModal: ปั้มจากไฟล์ที่เพิ่งเลือก → แทนที่ไฟล์ในแถวนั้น (ไม่แทนที่ไฟล์เดิมของเอกสาร)');
 check(/const savedPaths\s*=\s*Array\.isArray\(res\s*&&\s*res\.files\)\s*\?\s*res\.files\s*:\s*\[\]/.test(inc),
   'DocumentsIncomingFormModal: อ่านรายการไฟล์แนบทั้งหมดจากผลบันทึก (res.files)');
 check(/loadAttachmentsAsFiles\(savedPaths,\s*savedNames\)/.test(inc),
@@ -1191,6 +1191,13 @@ check(/fs\.copyFileSync\(srcAbs, dstAbs\); \/\/ เขียนทับเน�
   'เซิร์ฟเวอร์: เขียนทับไฟล์เดิมในที่เดิม (stamp_replace)');
 check(/const fileToDelete = null/.test(adminStampSrc) || /let fileToDelete = null/.test(adminStampSrc),
   'เซิร์ฟเวอร์: ไม่ลบไฟล์เดิมทิ้งหลังปั้ม');
+
+/* ปั๊มทับ "ไฟล์ที่แนบใหม่" ต้องแทนที่ในแถวเดิม ไม่ใช่ต่อท้าย (ผู้ใช้แจ้ง 3 ธ.ค. 2569) */
+const incStampSrc = readFileSync(join(ROOT, 'src', 'components', 'documents', 'DocumentsIncomingFormModal.vue'), 'utf8');
+check(/const stampRowKey = ref\(null\)/.test(incStampSrc) && /stampRowKey\.value = row\.key/.test(incStampSrc),
+  'ฟอร์มลงทะเบียนรับ: จำแถวของไฟล์ที่กำลังปั้ม');
+check(/if \(stampRowKey\.value != null\)[\s\S]{0,260}?row\.file = f;/.test(incStampSrc),
+  'ฟอร์มลงทะเบียนรับ: ปั้มทับไฟล์ที่แนบใหม่ → แทนที่ไฟล์ในแถวเดิม (ไม่มีไฟล์เกินมา 1)');
 check(/\/uploads\/' \+ UI\.encodePath\(p\)/.test(filesModalSrc),
   'DocumentsFilesModal: ลิงก์ไฟล์ใช้ UI.encodePath (ไม่พังเมื่อมีอักขระพิเศษ)');
 const docLibNameSrc = readFileSync(join(ROOT, 'src', 'lib', 'documents.js'), 'utf8');

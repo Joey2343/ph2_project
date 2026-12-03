@@ -191,17 +191,23 @@ const stampReplacePath = ref('');
 /**
  * ไฟล์ต้นฉบับสำหรับปั้ม: ไฟล์ที่เพิ่งเลือก ถ้าไม่มีใช้ไฟล์เดิมของรายการ
  */
-const stampSource = computed(() => fileRows.value.find((r) => r.file)?.file || null);
-
 const existingFirstFile = computed(() => (oldFiles.value.length ? oldFiles.value[0] : null));
 
+/**
+ * แถวของไฟล์ที่กำลังปั้ม (เฉพาะกรณีปั้มทับ "ไฟล์ที่แนบใหม่" ที่ยังไม่บันทึก)
+ *   ใช้แทนที่ไฟล์ในแถวนั้นเลย → ไม่มีไฟล์เกินมา 1 ไฟล์ (ผู้ใช้แจ้ง 3 ธ.ค. 2569)
+ */
+const stampRowKey = ref(null);
+
 function openStamp() {
-  const src = stampSource.value;
-  if (src) {
+  const row = fileRows.value.find((r) => r.file);
+  if (row) {
+    stampRowKey.value = row.key;
     stampReplacePath.value = '';
-    stampFile.value = src;
+    stampFile.value = row.file;
     return;
   }
+  stampRowKey.value = null;
   if (existingFirstFile.value) {
     // โหลดไฟล์เดิมจากเซิร์ฟเวอร์เพื่อปั้มต่อ (ปั้มทับไฟล์เดิม ไม่เพิ่มไฟล์ใหม่)
     stampReplacePath.value = existingFirstFile.value;
@@ -227,11 +233,22 @@ function openStamp() {
 /**
  * ได้ไฟล์ที่ปั้มแล้ว
  *
- * ถ้ายังไม่ได้เลือกไฟล์ในช่องแรก → ใส่ลงช่องนั้นเลย (เหมือนของเดิม)
- * ถ้าเลือกไฟล์ไว้แล้ว → เก็บแยกไว้ แล้วค่อยแทนที่ตอนกดบันทึก
+ * ① ปั้มทับ "ไฟล์ที่แนบใหม่" (ยังไม่บันทึก) → เอาไฟล์ที่ปั้มใส่แทนในแถวเดิม
+ *    ⚠️ เดิมเอาไปเก็บใน stampedFile แล้วต่อท้าย → เอกสารมี 2 ไฟล์ (เกินมา 1)
+ * ② ปั้มทับ "ไฟล์เดิมของเอกสาร" → เก็บใน stampedFile (เซิร์ฟเวอร์เขียนทับไฟล์เดิมให้)
+ * ③ ยังไม่มีไฟล์เลย → ใส่ช่องแรก
  */
 function onStamped(f) {
   stampFile.value = null;
+  if (stampRowKey.value != null) {
+    const row = fileRows.value.find((r) => r.key === stampRowKey.value);
+    stampRowKey.value = null;
+    if (row) {
+      row.file = f;
+      UI.toast('ปั้มรับทับไฟล์เดิมแล้ว: ' + f.name);
+      return;
+    }
+  }
   const first = fileRows.value[0];
   if (first && !first.file) {
     first.file = f;
