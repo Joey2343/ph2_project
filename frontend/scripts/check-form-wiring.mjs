@@ -1375,6 +1375,10 @@ check(/\.cell-sub \{[\s\S]{0,200}?font-size: 11px;[\s\S]{0,120}?color: #94a3b8;/
 check(/<template v-if="!c\.cell && !c\.kind">\{\{ r\[c\.key\] \}\}<\/template>/.test(docsPageColSrc),
   'DocumentsPage: คอลัมน์ที่ไม่มี cell()/kind (เรื่อง · จาก · เลขที่) ยังแสดงค่าของแถว',
   'เคยพลาด: เพิ่มบรรทัดเวลาแล้วลบ fallback ทิ้ง → คอลัมน์ "เรื่อง" กับ "จาก" ว่างทั้งตาราง');
+check(!/key: 'status',\s*\n\s*label: 'สถานะ'/.test(docsPageColSrc) &&
+      /หนังสือส่งไปสถานศึกษา, หนังสือส่งภายในเขต/.test(docsPageColSrc),
+  'DocumentsPage: หนังสือส่ง (ทั้งฝั่ง สพป. และสถานศึกษา) ไม่มีคอลัมน์ "สถานะ" แล้ว',
+  'ผู้ใช้สั่ง 4 ธ.ค. 2569: เอาคอลัมน์สถานะออกจากรายการหนังสือส่งทุกแท็บ');
 
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
