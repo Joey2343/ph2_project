@@ -104,8 +104,7 @@ function syncTabUrl(v) {
 
 function setTab(v, syncUrl = true) {
   currentType.value = v;
-  // เปิดแท็บใหม่ = เริ่มที่หน้าที่เคยค้างไว้ของแท็บนั้น (ไม่มี = หน้า 1)
-  currentPage.value = parseInt(localStorage.getItem('doc_page_' + v), 10) || 1;
+  // เปลี่ยนแท็บ = ใช้ค่าเริ่มต้น (หน้าสุดท้าย) — load() จะตั้งค่าให้เอง (ผู้ใช้สั่ง 4 ธ.ค. 2569)
   if (syncUrl) syncTabUrl(v);
 }
 
@@ -140,16 +139,14 @@ const INCOMING_SOURCES = [
 /** เปลี่ยนแท็บย่อย → กลับไปหน้าสุดท้ายของรายการใหม่ */
 function setIncomingSource(key) {
   if (incomingSource.value === key) return;
-  incomingSource.value = key;
-  goLastOnLoad = true;
+  incomingSource.value = key;
   load();
 }
 
 let searchTimer = null;
 function onSearch() {
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => {
-    goLastOnLoad = true;
+  searchTimer = setTimeout(() => {
     load();
   }, 350);
 }
@@ -196,8 +193,6 @@ function addWorkgroupsFromData(docs) {
 /* ---------- ตาราง ---------- */
 const PAGE_SIZE = 25;
 const currentPage = ref(1);
-/** true = การโหลดครั้งถัดไปให้ไปหน้าสุดท้าย (เปลี่ยนตัวกรอง/ค้นหา) */
-let goLastOnLoad = false;
 const docs = ref([]);
 const loading = ref(false);
 const loadError = ref('');
@@ -269,13 +264,12 @@ async function load() {
     }
 
     /*
-     * หน้าเริ่มต้นของแท็บ (ผู้ใช้สั่ง 3 ธ.ค. 2569)
-     *   · ไม่เคยเปิดแท็บนี้ / เพิ่งเปลี่ยนตัวกรอง → ไปหน้าสุดท้าย (รายการปัจจุบัน)
-     *   · เคยเปิดไว้ → กลับหน้าที่ค้างไว้ (แต่ต้องไม่เกินจำนวนหน้าจริง)
+     * หน้าเริ่มต้นของทุกแท็บ = หน้าสุดท้าย (รายการปัจจุบัน) เสมอ — ผู้ใช้สั่ง 4 ธ.ค. 2569
+     *   · เปิดหน้า/กดรีเฟรช → หน้าล่าสุด
+     *   · เปลี่ยนแท็บ/เปลี่ยนตัวกรอง/ค้นหา → หน้าล่าสุด (ใช้ค่าเริ่มต้นเดียวกัน)
+     *   · ไม่จำหน้าค้างไว้ใน localStorage แล้ว (เดิม `doc_page_<tab>` ทำให้กลับไปหน้าของแท็บนั้น)
      */
-    const saved = parseInt(localStorage.getItem('doc_page_' + currentType.value), 10) || 0;
-    currentPage.value = saved && !goLastOnLoad ? Math.min(saved, totalPages.value) : totalPages.value;
-    goLastOnLoad = false;
+    currentPage.value = totalPages.value;
   } catch (e) {
     docs.value = [];
     loadError.value = e.message;
@@ -284,18 +278,8 @@ async function load() {
   }
 }
 
-watch(currentPage, () => {
-  // จำหน้าล่าสุดของแท็บนี้ไว้ (เปิดแท็บใหม่กลับมาที่หน้าเดิม)
-  try {
-    localStorage.setItem('doc_page_' + currentType.value, String(currentPage.value));
-  } catch {
-    /* localStorage ใช้ไม่ได้ (โหมดส่วนตัว) — ข้าม */
-  }
-});
-
 watch([year, workgroup], () => {
-  // เปลี่ยนตัวกรอง → ไปหน้าสุดท้าย (ให้เห็นรายการปัจจุบัน)
-  goLastOnLoad = true;
+  // เปลี่ยนตัวกรอง → ไปหน้าสุดท้าย (ให้เห็นรายการปัจจุบัน)
   load();
 });
 

@@ -1149,8 +1149,9 @@ check(/const orderedDocs = computed\(\(\) => docs\.value\.slice\(\)\.reverse\(\)
   'DocumentsPage: เรียง เก่า → ใหม่ (หน้า 1 = รายการแรก)');
 check(/\.slice\(\(currentPage\.value - 1\) \* PAGE_SIZE, currentPage\.value \* PAGE_SIZE\)\s*\.reverse\(\)/.test(docsPageColSrc),
   'DocumentsPage: ในแต่ละหน้าแสดงใหม่ → เก่า (บนสุด = ใหม่สุดของหน้านั้น)');
-check(/currentPage\.value = saved && !goLastOnLoad \? Math\.min\(saved, totalPages\.value\) : totalPages\.value/.test(docsPageColSrc),
-  'DocumentsPage: เปิดแท็บ/เปลี่ยนตัวกรอง → ไปหน้าสุดท้าย (รายการปัจจุบัน)');
+check(/currentPage\.value = totalPages\.value;/.test(docsPageColSrc) &&
+      !/doc_page_/.test(docsPageColSrc.replace(/^\s*\*.*$/gm, '')),
+  'DocumentsPage: ทุกแท็บเริ่มที่หน้าสุดท้ายเสมอ (ไม่จำหน้าค้างใน localStorage)');
 
 /* ── ㊺ ตัวกรอง "สังกัด/กลุ่มงาน" เริ่มที่ "ทุกกลุ่มงาน" เสมอ (ผู้ใช้สั่ง 4 ธ.ค. 2569) ── */
 console.log('\n㊺ ตัวกรองสังกัด/กลุ่มงาน: เริ่มที่ "ทุกกลุ่มงาน" ทุกครั้ง');
