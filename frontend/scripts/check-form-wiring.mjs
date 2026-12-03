@@ -1372,6 +1372,9 @@ check(/<span v-if="c\.cell && c\.cell\(r\)\.sub" class="cell-sub">/.test(docsPag
   'DocumentsPage: template แสดงบรรทัดย่อยใต้ข้อความ (เฉพาะเมื่อมีค่า sub)');
 check(/\.cell-sub \{[\s\S]{0,200}?font-size: 11px;[\s\S]{0,120}?color: #94a3b8;/.test(docsPageColSrc),
   'DocumentsPage: .cell-sub ตัวเล็กกว่าและสีจางกว่าวันที่');
+check(/<template v-if="!c\.cell && !c\.kind">\{\{ r\[c\.key\] \}\}<\/template>/.test(docsPageColSrc),
+  'DocumentsPage: คอลัมน์ที่ไม่มี cell()/kind (เรื่อง · จาก · เลขที่) ยังแสดงค่าของแถว',
+  'เคยพลาด: เพิ่มบรรทัดเวลาแล้วลบ fallback ทิ้ง → คอลัมน์ "เรื่อง" กับ "จาก" ว่างทั้งตาราง');
 
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);

@@ -1292,6 +1292,8 @@ function showAllYears() {
               >
               <!-- เวลาใต้ช่องวันที่ (ตัวเล็กกว่า/สีจางกว่า) — ผู้ใช้สั่ง 4 ธ.ค. 2569 -->
               <span v-if="c.cell && c.cell(r).sub" class="cell-sub">{{ c.cell(r).sub }}</span>
+              <!-- คอลัมน์ที่ไม่มี cell() (เช่น เรื่อง · จาก) และไม่ได้ใช้ kind พิเศษ → แสดงค่าดิบของแถว -->
+              <template v-if="!c.cell && !c.kind">{{ r[c.key] }}</template>
             </td>
 
             <!-- ---------- ปุ่มจัดการ ---------- -->
