@@ -140,9 +140,33 @@ const INCOMING_SOURCES = [
 /** เปลี่ยนแท็บย่อย → กลับไปหน้าสุดท้ายของรายการใหม่ */
 function setIncomingSource(key) {
   if (incomingSource.value === key) return;
-  incomingSource.value = key;
+  incomingSource.value = key;
   load();
 }
+
+/**
+ * แท็บย่อยของ "หนังสือส่ง" (เฉพาะเจ้าหน้าที่ สพป.) — ผู้ใช้สั่ง 4 ธ.ค. 2569
+ *   school = ส่งไปสถานศึกษา · office = ส่งภายในเขต (ถึงเจ้าหน้าที่/กลุ่มงาน)
+ */
+const outgoingSource = ref('school');
+const showOutgoingSource = computed(() => currentType.value === 'outgoing' && !isSchoolUser.value);
+const OUTGOING_SOURCES = [
+  { key: 'school', label: '🏫 หนังสือส่งไปสถานศึกษา' },
+  { key: 'office', label: '🏢 หนังสือส่งภายในเขต' },
+];
+
+function setOutgoingSource(key) {
+  if (outgoingSource.value === key) return;
+  outgoingSource.value = key;
+  load();
+}
+
+/** ค่า source ที่ต้องส่งไปกับ API ของแท็บปัจจุบัน (ว่าง = ไม่ต้องกรอง) */
+const activeSource = computed(() => {
+  if (showIncomingSource.value) return incomingSource.value;
+  if (showOutgoingSource.value) return outgoingSource.value;
+  return '';
+});
 
 let searchTimer = null;
 function onSearch() {
@@ -238,8 +262,8 @@ async function load() {
   if (q.value.trim()) qs.push('q=' + encodeURIComponent(q.value.trim()));
   if (year.value) qs.push('year=' + encodeURIComponent(year.value));
   if (workgroup.value) qs.push('workgroup=' + encodeURIComponent(workgroup.value));
-  // แท็บย่อยของหนังสือรับ (เฉพาะเจ้าหน้าที่ สพป.) — ผู้ใช้สั่ง 3 ธ.ค. 2569
-  if (showIncomingSource.value && incomingSource.value) qs.push('source=' + encodeURIComponent(incomingSource.value));
+  // แท็บย่อยของหนังสือรับ/หนังสือส่ง (เฉพาะเจ้าหน้าที่ สพป.) — ผู้ใช้สั่ง 3-4 ธ.ค. 2569
+  if (activeSource.value) qs.push('source=' + encodeURIComponent(activeSource.value));
 
   const ep = ENDPOINTS[currentType.value];
   const url = ep ? ep + (qs.length ? '?' + qs.join('&') : '')
@@ -1052,6 +1076,21 @@ function showAllYears() {
     </button>
   </div>
 
+  <!-- ---------- แท็บย่อยของ "หนังสือส่ง" (เจ้าหน้าที่ สพป.) ---------- -->
+  <!-- ผู้ใช้สั่ง 4 ธ.ค. 2569: แยกหนังสือส่งไปสถานศึกษา / หนังสือส่งภายในเขต -->
+  <div v-if="showOutgoingSource" id="doc-outgoing-source" class="inc-source-row">
+    <button
+      v-for="s in OUTGOING_SOURCES"
+      :key="s.key"
+      type="button"
+      class="inc-source-btn"
+      :class="{ active: outgoingSource === s.key }"
+      @click="setOutgoingSource(s.key)"
+    >
+      {{ s.label }}
+    </button>
+  </div>
+
   <!-- ---------- ตัวกรอง ---------- -->
   <div class="filter-row" style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
     <input
@@ -1382,7 +1421,7 @@ function showAllYears() {
     v-if="exportOpen"
     :current-type="currentType"
     :current-year="year"
-    :extra-query="showIncomingSource && incomingSource ? ['source=' + incomingSource] : []"
+    :extra-query="activeSource ? ['source=' + activeSource] : []"
     @close="exportOpen = false"
   />
 

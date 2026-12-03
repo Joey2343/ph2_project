@@ -342,6 +342,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบหนังสือส่งของเจ้าหน้าที่ สพป. แยก 2 แท็บ (ไปสถานศึกษา / ภายในเขต)]');
+  results.push(run('test-outgoing-source-tabs', [path.join(__dirname, 'test-outgoing-source-tabs.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบแจ้งเตือน Telegram เมื่อมีหนังสือเข้าเมนูหนังสือรับ]');
   results.push(run('test-doc-incoming-telegram', [path.join(__dirname, 'test-doc-incoming-telegram.js')]));
 

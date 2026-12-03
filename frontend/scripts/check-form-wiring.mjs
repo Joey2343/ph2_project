@@ -1252,12 +1252,22 @@ console.log('\n㊹ หนังสือรับ: แยกแท็บ จา�
 check(/const incomingSource = ref\('school'\)/.test(docsPageColSrc) &&
       /const INCOMING_SOURCES = \[/.test(docsPageColSrc),
   'DocumentsPage: มีแท็บย่อย 2 แท็บ (จากสถานศึกษา / ภายในเขต)');
+check(/const outgoingSource = ref\('school'\)/.test(docsPageColSrc) &&
+      /const OUTGOING_SOURCES = \[/.test(docsPageColSrc) &&
+      /id="doc-outgoing-source"/.test(docsPageColSrc),
+  'DocumentsPage: หนังสือส่งมีแท็บย่อย 2 แท็บ (ไปสถานศึกษา / ภายในเขต)');
+check(/const activeSource = computed\(\(\) => \{/.test(docsPageColSrc) &&
+      /qs\.push\('source=' \+ encodeURIComponent\(activeSource\.value\)\)/.test(docsPageColSrc),
+  'DocumentsPage: ส่ง source ของแท็บปัจจุบัน (รับ/ส่ง) ไปกรอง');
+check(/d\.to_org REGEXP '\^\[0-9\]\{7,8\}'/.test(adminRouteUploadSrc) &&
+      /document_school_targets t2/.test(adminRouteUploadSrc),
+  'เซิร์ฟเวอร์: แยกหนังสือส่ง "ไปสถานศึกษา" ด้วย targets/to_org');
 check(/id="doc-incoming-source"/.test(docsPageColSrc) &&
       /v-if="showIncomingSource"/.test(docsPageColSrc),
   'DocumentsPage: แสดงแท็บย่อยเฉพาะแท็บหนังสือรับของเจ้าหน้าที่ สพป.');
-check(/qs\.push\('source=' \+ encodeURIComponent\(incomingSource\.value\)\)/.test(docsPageColSrc),
+check(/qs\.push\('source=' \+ encodeURIComponent\(activeSource\.value\)\)/.test(docsPageColSrc),
   'DocumentsPage: ส่ง source ไปกรองที่เซิร์ฟเวอร์');
-check(/:extra-query="showIncomingSource && incomingSource \? \['source=' \+ incomingSource\] : \[\]"/.test(docsPageColSrc),
+check(/:extra-query="activeSource \? \['source=' \+ activeSource\] : \[\]"/.test(docsPageColSrc),
   'DocumentsPage: ไฟล์ Excel ใช้ตัวกรองเดียวกับที่เห็นบนจอ');
 check(/src === 'school' \|\| src === 'office'/.test(adminRouteUploadSrc) &&
       /d\.sender_type IN \('school', 'school_to_school'\)/.test(adminRouteUploadSrc),

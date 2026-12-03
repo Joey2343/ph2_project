@@ -527,6 +527,23 @@ router.get('/documents', auth.requireAuth, async (req, res) => {
     }
   }
   if (q) { sql += ' AND (d.title LIKE ? OR d.doc_no LIKE ? OR d.from_org LIKE ? OR d.to_org LIKE ?)'; const p = `%${q}%`; args.push(p, p, p, p); }
+  /*
+   * ผู้ใช้สั่ง 4 ธ.ค. 2569: แยก "หนังสือส่ง" ของเจ้าหน้าที่ สพป. เป็น 2 แท็บ
+   *   source=school → ส่งไปสถานศึกษา (มีปลายทางเป็นโรงเรียน)
+   *   source=office → ส่งภายในเขต (ถึงเจ้าหน้าที่ สพป. / กลุ่มงาน)
+   *   ตรวจว่า "ส่งไปโรงเรียน" จากตาราง document_school_targets หรือรูปแบบ to_org
+   */
+  {
+    const src = String(req.query.source || '').trim();
+    if (doc_type === 'outgoing' && req.user.user_group !== 'school' && (src === 'school' || src === 'office')) {
+      const toSchool = `(EXISTS (SELECT 1 FROM document_school_targets t2 WHERE t2.document_id = d.id)
+        OR d.to_org REGEXP '^[0-9]{7,8}'
+        OR d.to_org LIKE 'ส่งทุกโรงเรียน%'
+        OR d.to_org LIKE 'ส่งกลุ่มโรงเรียน%'
+        OR d.to_org LIKE 'กลุ่มโรงเรียน%')`;
+      sql += src === 'school' ? ` AND ${toSchool}` : ` AND NOT ${toSchool}`;
+    }
+  }
   const wg0 = (req.query.workgroup || '').trim(); if (wg0) { const sf = sangkadFilter(wg0); sql += sf.clause; args.push(...sf.args); }
   const yc0 = docYearClause(year); if (yc0) { sql += yc0.clause; args.push(yc0.arg); }
   sql += ' ORDER BY d.id DESC';
