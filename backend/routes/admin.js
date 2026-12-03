@@ -2163,6 +2163,11 @@ router.get('/my-incoming', auth.requireAuth, async (req, res) => {
              LEFT JOIN users u ON u.id = d.created_by
              LEFT JOIN document_recipients dr ON dr.document_id = d.id AND dr.user_id = ?
             WHERE (dr.id IS NOT NULL${officeShared})`;
+    /*
+     * ใบส่งต่อภายใน (ส่งไปรณีย์ภายในเขต) — ไม่แสดงในหนังสือรับเลย (ผู้ใช้สั่ง 3 ธ.ค. 2569)
+     *   เป็นสำเนาส่งต่อของหนังสือต้นฉบับที่ทุกคนเห็นอยู่แล้ว (กันเห็นซ้ำ 2 แถว)
+     */
+    if (!isSchool) sql += ' AND COALESCE(d.is_dispatch, 0) = 0';
     params = [req.user.id];
     // ผู้ใช้กลุ่มสถานศึกษาที่ยังไม่รู้รหัสโรงเรียนที่ใช้งาน → เดิมกรองตาม as_school
     if (isSchool && activeCode) {
