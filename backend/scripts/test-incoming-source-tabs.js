@@ -64,6 +64,13 @@ function check(ok, name, detail = '') {
     return (body.documents || []).map((d) => Number(d.id));
   };
 
+  /** ดึงแถวของหนังสือ 1 ฉบับจากรายการ */
+  const jgetDoc = async (p, cookie, id) => {
+    const res = await fetch(BASE + p, { headers: { Cookie: cookie } });
+    const body = await res.json().catch(() => ({}));
+    return (body.documents || []).find((d) => Number(d.id) === Number(id)) || null;
+  };
+
   try {
     const office = await mkUser('office', 'office', '');
     const school = await mkUser('school', 'school', SCHOOL_A);
@@ -98,6 +105,27 @@ function check(ok, name, detail = '') {
     const allIds = await idsOf('/api/my-incoming', cookie);
     check(allIds.includes(fromSchool) && allIds.includes(internal), 'เห็นทั้ง 2 ฉบับ',
       JSON.stringify({ n: allIds.length }));
+
+    console.log('');
+    console.log('④ หนังสือภายในเขตที่ "ฉันเป็นคนส่ง" → อ่านแล้วอัตโนมัติ (ผู้ใช้สั่ง 4 ธ.ค. 2569)');
+    {
+      const otherStaff = await mkUser('other', 'office', '');
+      // ผู้ใช้ office ส่งหนังสือถึง "คนอื่น" (ตัวเองไม่ใช่ผู้รับ)
+      const sent = await mkDoc({
+        doc_no: 'ทดสอบ/ส่งเอง/1', title: 'ทดสอบหนังสือที่ฉันส่งเอง',
+        from_org: 'สพป.แพร่ เขต 2', to_org: 'กลุ่ม:กลุ่มอำนวยการ',
+        created_by: office, sender_type: 'office',
+      }, [otherStaff]);
+
+      const mine = await jgetDoc('/api/my-incoming?source=office', cookie, sent);
+      check(!!mine, 'ผู้ส่งเห็นหนังสือที่ตัวเองส่งในรายการ', JSON.stringify(mine));
+      check(mine && Number(mine.is_read) === 1, 'สถานะของ "คนส่ง" = อ่านแล้ว', JSON.stringify(mine && mine.is_read));
+
+      const cOther = 'sid=' + (await auth.newSession(otherStaff));
+      const theirs = await jgetDoc('/api/my-incoming?source=office', cOther, sent);
+      check(theirs && Number(theirs.is_read) === 0, 'ผู้รับ (ไม่ใช่คนส่ง) ยังเป็น "ใหม่"',
+        JSON.stringify(theirs && theirs.is_read));
+    }
   } catch (e) {
     check(false, 'ทดสอบไม่จบ', e && e.stack ? e.stack.split('\n').slice(0, 4).join('\n') : String(e));
   } finally {

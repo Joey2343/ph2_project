@@ -2170,7 +2170,14 @@ router.get('/my-incoming', auth.requireAuth, async (req, res) => {
            ))`;
     sql = `SELECT d.*, u.full_name AS creator_name, u.workplace AS creator_workplace,
                   COALESCE(u.user_group, 'office') AS creator_group,
-                  dr.is_read, dr.read_at, dr.as_school
+                  /*
+                   * ผู้ใช้สั่ง 4 ธ.ค. 2569: หนังสือภายในเขตที่ "ฉันเป็นคนส่ง" → อ่านแล้วอัตโนมัติ
+                   *   (ผู้ส่งย่อมรู้เนื้อหาแล้ว) · ถ้าไม่ใช่คนส่ง → ใช้สถานะของผู้รับ (ใหม่/อ่านแล้ว)
+                   */
+                  (CASE WHEN COALESCE(dr.is_read, 0) = 1 THEN 1
+                        WHEN d.sender_type = 'office' AND d.created_by = ? THEN 1
+                        ELSE 0 END) AS is_read,
+                  dr.read_at, dr.as_school
              FROM documents d
              LEFT JOIN users u ON u.id = d.created_by
              LEFT JOIN document_recipients dr ON dr.document_id = d.id AND dr.user_id = ?
@@ -2181,7 +2188,7 @@ router.get('/my-incoming', auth.requireAuth, async (req, res) => {
      *   (สมาชิกกลุ่มที่ถูกส่งถึง) ไม่งั้นกลุ่มจะไม่เห็นหนังสือเลย
      *   → ตัดออกจากเส้นทาง "เห็นของทุกกลุ่มงาน" เท่านั้น (ดู officeShared ข้างบน)
      */
-    params = [req.user.id];
+    params = [req.user.id, req.user.id];
     // ผู้ใช้กลุ่มสถานศึกษาที่ยังไม่รู้รหัสโรงเรียนที่ใช้งาน → เดิมกรองตาม as_school
     if (isSchool && activeCode) {
       sql += " AND (dr.as_school = ? OR (dr.as_school IS NULL AND NOT (d.to_org REGEXP '^[0-9]' AND d.to_org NOT LIKE ?)))";
