@@ -330,14 +330,31 @@ async function decideDirect(r, action) {
   }
 }
 
+/**
+ * ผู้ใช้ยกเลิก/ลบรายการนี้ได้หรือไม่ (ผู้ใช้สั่ง 4 ธ.ค. 2569)
+ *   · admin → ทุกแถว
+ *   · ผู้อนุมัติการจองห้องประชุม (ขั้นใดขั้นหนึ่ง ที่ตั้งไว้ในหน้า "+ เพิ่มเจ้าหน้าที่") → ทุกแถว
+ *   · เจ้าของรายการ → เฉพาะที่ยังรออนุมัติ
+ */
+function canDeleteRow(r) {
+  if (Auth.isAdmin()) return true;
+  if (canDecideRoom.value) return true;
+  return r.user_id === Auth.user.id && r.status === 'pending';
+}
+
 async function removeBooking(r) {
-  const yes = await UI.confirm('ต้องการลบรายการจองนี้ใช่หรือไม่?', { danger: true, okText: 'ลบ' });
+  // ผู้ใช้สั่ง 4 ธ.ค. 2569: ต้องมีหน้าต่างยืนยันการยกเลิกก่อน แล้วรายการถูกลบออกจากระบบ
+  const yes = await UI.confirm(
+    `ยืนยันการยกเลิกการจองห้องประชุม "${r.room_name}" วันที่ ${dateRangeText(r)} ใช่หรือไม่?\n\nเมื่อยืนยันแล้วรายการนี้จะถูกลบออกจากระบบ`,
+    { danger: true, okText: 'ยืนยันการยกเลิก' },
+  );
   if (!yes) return;
   try {
     const res = await api.del('/room-bookings/' + r.id);
     UI.toast(res.message);
     // เอาแถวออกทันที ตารางไม่ต้องหายไปทั้งหน้า
     if (!removeRow(bookings.value, r.id)) await loadBookings();
+    if (detail.value && String(detail.value.id) === String(r.id)) detailOpen.value = false;
   } catch (e) {
     UI.toast(e.message, 'error');
   }
@@ -624,10 +641,11 @@ function openExportDialog() {
                     >
                       {{ b.label }}
                     </button>
-                    <!-- ยกเลิก/ลบได้เฉพาะรายการของตัวเอง (admin ยกเว้น) -->
+                    <!-- ยกเลิก/ลบ: admin · ผู้อนุมัติการจองห้องประชุม · เจ้าของ (เฉพาะรออนุมัติ) — ผู้ใช้สั่ง 4 ธ.ค. 2569 -->
                     <button
-                      v-if="Auth.isAdmin() || (r.user_id === Auth.user.id && r.status === 'pending')"
+                      v-if="canDeleteRow(r)"
                       class="btn btn-xs btn-outline danger-btn"
+                      :title="Auth.isAdmin() ? 'ลบรายการจอง' : 'ยกเลิกการจอง (ลบออกจากระบบ)'"
                       @click="removeBooking(r)"
                     >
                       {{ Auth.isAdmin() ? '✕' : '✕ ยกเลิก' }}

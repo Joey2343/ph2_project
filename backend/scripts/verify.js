@@ -352,6 +352,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบผู้อนุมัติจองห้องประชุมลบ/ยกเลิกรายการได้]');
+  results.push(run('test-room-approver-delete', [path.join(__dirname, 'test-room-approver-delete.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบโรงเรียนส่งหนังสือถึงกลุ่มงานใน สพป. (ไม่ผ่านสารบัญเขต · ไม่ลงทะเบียนรับ)]');
   results.push(run('test-school-send-group', [path.join(__dirname, 'test-school-send-group.js')], {
     env: { TEST_BASE_URL },

@@ -2241,8 +2241,20 @@ router.delete('/room-bookings/:id', auth.requireAuth, async (req, res) => {
   const id = Number(req.params.id);
   const row = await db.prepare('SELECT id, user_id FROM room_bookings WHERE id = ?').get(id);
   if (!row) return res.status(404).json({ error: 'ไม่พบรายการจอง' });
+  /*
+   * สิทธิ์ลบ/ยกเลิก (ผู้ใช้สั่ง 4 ธ.ค. 2569)
+   *   · เจ้าของรายการ · admin
+   *   · **ผู้อนุมัติการจองห้องประชุม** (ขั้นใดขั้นหนึ่งในหน้า "+ เพิ่มเจ้าหน้าที่")
+   *     → มีปุ่ม "ยกเลิก" ในคอลัมน์จัดการ และลบรายการออกจากระบบได้
+   */
+  let isApprover = false;
   if (row.user_id !== req.user.id && req.user.role !== 'admin') {
-    return res.status(403).json({ error: 'ไม่มีสิทธิ์ลบรายการนี้' });
+    try {
+      isApprover = (await approvals.getUserSystemLevels(req.user, 'room')).length > 0;
+    } catch (e) {
+      isApprover = false;
+    }
+    if (!isApprover) return res.status(403).json({ error: 'ไม่มีสิทธิ์ลบรายการนี้' });
   }
   await db.prepare('DELETE FROM room_bookings WHERE id = ?').run(id);
   res.json({ ok: true, message: 'ลบรายการจองเรียบร้อย' });

@@ -1467,6 +1467,21 @@ check(/const fresh = bookings\.value\.find\(\(x\) => String\(x\.id\) === String\
       /const fresh1 = bookings\.value\.find/.test(vehiclesPageApprSrc),
   'จองยานพาหนะ: อนุมัติแล้วหน้าต่างรายละเอียดอัปเดตสถานะทันที (ทั้งขั้นต้น/ขั้นสุดท้าย)');
 
+/* ── [52] ผู้อนุมัติการจองห้องประชุม มีปุ่ม "ยกเลิก" + ยืนยันก่อนลบ (ผู้ใช้สั่ง 4 ธ.ค. 2569) ── */
+console.log('\n[52] ผู้อนุมัติจองห้องประชุม: ปุ่มยกเลิกในคอลัมน์จัดการ');
+
+check(/function canDeleteRow\(r\) \{[\s\S]{0,260}?if \(canDecideRoom\.value\) return true;/.test(roomsPageApprSrc),
+  'จองห้องประชุม: ผู้อนุมัติ (ทุกขั้น) ลบ/ยกเลิกได้');
+check(/v-if="canDeleteRow\(r\)"/.test(roomsPageApprSrc) &&
+      /'✕ ยกเลิก'/.test(roomsPageApprSrc),
+  'ตารางจองห้องประชุม: แสดงปุ่ม "ยกเลิก" ในคอลัมน์จัดการ');
+check(/ยืนยันการยกเลิกการจองห้องประชุม/.test(roomsPageApprSrc) &&
+      /เมื่อยืนยันแล้วรายการนี้จะถูกลบออกจากระบบ/.test(roomsPageApprSrc) &&
+      /okText: 'ยืนยันการยกเลิก'/.test(roomsPageApprSrc),
+  'กดยกเลิกแล้วมีหน้าต่างยืนยันการยกเลิกก่อนลบ');
+check(/router\.delete\('\/room-bookings\/:id'[\s\S]{0,900}?getUserSystemLevels\(req\.user, 'room'\)\)\.length > 0/.test(opsSrc),
+  'เซิร์ฟเวอร์: ผู้อนุมัติจองห้องประชุมลบรายการได้ (ขั้นใดขั้นหนึ่ง)');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);
