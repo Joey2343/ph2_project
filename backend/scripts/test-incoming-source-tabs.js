@@ -44,11 +44,11 @@ function check(ok, name, detail = '') {
 
   const mkDoc = async (fields, recipients) => {
     const info = await db.prepare(`INSERT INTO documents
-      (doc_type, doc_no, title, from_org, to_org, date, created_by, sender_type, school_code, body_text, created_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(
+      (doc_type, doc_no, title, from_org, to_org, date, created_by, sender_type, school_code, body_text, created_at, is_dispatch, is_registered)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
       fields.doc_type || 'outgoing', fields.doc_no, fields.title, fields.from_org, fields.to_org,
       '2026-12-03', fields.created_by, fields.sender_type || 'office', fields.school_code || '',
-      'เนื้อหา', '2026-12-03 09:00:00'
+      'เนื้อหา', '2026-12-03 09:00:00', Number(fields.is_dispatch) ? 1 : 0, Number(fields.is_registered) ? 1 : 0
     );
     const id = Number(info.insertId);
     madeDocs.push(id);
@@ -85,6 +85,12 @@ function check(ok, name, detail = '') {
       from_org: 'สพป.แพร่ เขต 2', to_org: 'กลุ่ม:กลุ่มอำนวยการ',
       created_by: office, sender_type: 'office',
     }, [office]);
+    // หนังสือที่ส่งผ่าน "✉ ส่งไปรณีย์ภายในเขต" (is_dispatch = 1) — ต้องเห็นในแท็บ "ภายในเขต"
+    const postal = await mkDoc({
+      doc_no: 'ทดสอบ/ไปรณีย์/1', title: 'ทดสอบหนังสือไปรณีย์ภายในเขต',
+      from_org: 'สพป.แพร่ เขต 2', to_org: 'กลุ่ม:กลุ่มอำนวยการ',
+      created_by: office, sender_type: 'office', is_dispatch: 1,
+    }, [office]);
 
     const cookie = 'sid=' + (await auth.newSession(office));
 
@@ -95,26 +101,27 @@ function check(ok, name, detail = '') {
     check(!schoolIds.includes(internal), 'ไม่มีหนังสือภายในเขต', JSON.stringify(schoolIds.slice(0, 5)));
 
     console.log('');
-    console.log('② source=office → เฉพาะหนังสือภายในเขต');
+    console.log('② source=office → เฉพาะหนังสือที่ส่งผ่าน "✉ ส่งไปรณีย์ภายในเขต"');
     const officeIds = await idsOf('/api/my-incoming?source=office', cookie);
-    check(officeIds.includes(internal), 'มีหนังสือภายในเขต', JSON.stringify(officeIds.slice(0, 5)));
-    check(!officeIds.includes(fromSchool), 'ไม่มีหนังสือจากสถานศึกษา', JSON.stringify(officeIds.slice(0, 5)));
+    check(officeIds.includes(postal), 'มีหนังสือที่ส่งไปรณีย์ภายในเขต', JSON.stringify(officeIds.slice(0, 5)));
+    check(!officeIds.includes(internal), 'ไม่เอาหนังสือภายในเขตที่ไม่ได้ส่งไปรณีย์', JSON.stringify(officeIds.slice(0, 5)));
+    check(!officeIds.includes(fromSchool), 'ไม่เอาหนังสือจากสถานศึกษา (เช่นในทะเบียนหนังสือรับ)', JSON.stringify(officeIds.slice(0, 5)));
 
     console.log('');
     console.log('③ ไม่ส่ง source → เห็นทั้งสองแบบ (พฤติกรรมเดิม)');
     const allIds = await idsOf('/api/my-incoming', cookie);
-    check(allIds.includes(fromSchool) && allIds.includes(internal), 'เห็นทั้ง 2 ฉบับ',
-      JSON.stringify({ n: allIds.length }));
+    check(allIds.includes(fromSchool) && allIds.includes(internal) && allIds.includes(postal),
+      'เห็นครบทั้ง 3 ฉบับ', JSON.stringify({ n: allIds.length }));
 
     console.log('');
     console.log('④ หนังสือภายในเขตที่ "ฉันเป็นคนส่ง" → อ่านแล้วอัตโนมัติ (ผู้ใช้สั่ง 4 ธ.ค. 2569)');
     {
       const otherStaff = await mkUser('other', 'office', '');
-      // ผู้ใช้ office ส่งหนังสือถึง "คนอื่น" (ตัวเองไม่ใช่ผู้รับ)
+      // ผู้ใช้ office ส่งหนังสือ (ไปรณีย์ภายในเขต) ถึง "คนอื่น" (ตัวเองไม่ใช่ผู้รับ)
       const sent = await mkDoc({
         doc_no: 'ทดสอบ/ส่งเอง/1', title: 'ทดสอบหนังสือที่ฉันส่งเอง',
         from_org: 'สพป.แพร่ เขต 2', to_org: 'กลุ่ม:กลุ่มอำนวยการ',
-        created_by: office, sender_type: 'office',
+        created_by: office, sender_type: 'office', is_dispatch: 1,
       }, [otherStaff]);
 
       const mine = await jgetDoc('/api/my-incoming?source=office', cookie, sent);
@@ -126,30 +133,20 @@ function check(ok, name, detail = '') {
       check(theirs && Number(theirs.is_read) === 0, 'ผู้รับ (ไม่ใช่คนส่ง) ยังเป็น "ใหม่"',
         JSON.stringify(theirs && theirs.is_read));
     }
+
     console.log('');
-    console.log('⑤ หนังสือจากสถานศึกษาที่ "ลงทะเบียนรับแล้ว" → เห็นในแท็บ "หนังสือรับภายในเขต" ด้วย');
+    console.log('⑤ หนังสือจากสถานศึกษาที่ "ลงทะเบียนรับแล้ว" → ไม่เข้าแท็บภายในเขต');
     {
-      /*
-       * ผู้ใช้แจ้ง 4 ธ.ค. 2569: สารบัญเขตลงทะเบียนรับหนังสือของโรงเรียนแล้ว
-       *   แต่ยังไม่ส่งต่อ (ไปรณีย์ภายในเขต) → เดิมไม่แสดงในแท็บ "ภายในเขต" เลย
-       */
       await db.prepare('UPDATE documents SET is_registered = 1, reg_no = ? WHERE id = ?')
         .run('ทดสอบ-เลขรับ-1', fromSchool);
 
       const afterOffice = await idsOf('/api/my-incoming?source=office', cookie);
-      check(afterOffice.includes(fromSchool), 'ลงทะเบียนแล้ว → เห็นในแท็บหนังสือรับภายในเขต',
+      check(!afterOffice.includes(fromSchool), 'ไม่แสดงในแท็บหนังสือรับภายในเขต',
         JSON.stringify(afterOffice.slice(0, 6)));
 
       const stillSchool = await idsOf('/api/my-incoming?source=school', cookie);
-      check(stillSchool.includes(fromSchool), 'ยังเห็นในแท็บจากสถานศึกษาเหมือนเดิม',
+      check(stillSchool.includes(fromSchool), 'ยังเห็นในแท็บจากสถานศึกษา',
         JSON.stringify(stillSchool.slice(0, 6)));
-
-      // เจ้าหน้าที่สำนักงานคนอื่น (ไม่ใช่ผู้รับ) ก็ต้องเห็นในแท็บภายในเขต
-      const otherOffice = await mkUser('other2', 'office', '');
-      const cOtherOffice = 'sid=' + (await auth.newSession(otherOffice));
-      const others = await idsOf('/api/my-incoming?source=office', cOtherOffice);
-      check(others.includes(fromSchool), 'เจ้าหน้าที่ สพป. คนอื่นเห็นด้วย (ของทั้งสำนักงาน)',
-        JSON.stringify(others.slice(0, 6)));
     }
   } catch (e) {
     check(false, 'ทดสอบไม่จบ', e && e.stack ? e.stack.split('\n').slice(0, 4).join('\n') : String(e));

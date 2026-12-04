@@ -2205,8 +2205,7 @@ router.get('/my-incoming', auth.requireAuth, async (req, res) => {
      */
     const officeShared = isSchool
       ? ''
-      : ` OR (((d.sender_type = 'office')
-              OR (d.sender_type = 'school' AND COALESCE(d.is_registered, 0) = 1))
+      : ` OR (d.sender_type = 'office'
              AND COALESCE(d.is_dispatch, 0) = 0
              AND EXISTS (
              SELECT 1 FROM document_recipients r2
@@ -2226,14 +2225,19 @@ router.get('/my-incoming', auth.requireAuth, async (req, res) => {
              FROM documents d
              LEFT JOIN users u ON u.id = d.created_by
              LEFT JOIN document_recipients dr ON dr.document_id = d.id AND dr.user_id = ?
-            WHERE (dr.id IS NOT NULL${officeShared})`;
+            WHERE (dr.id IS NOT NULL
+                   OR (d.sender_type = 'office' AND COALESCE(d.is_dispatch, 0) = 1 AND d.created_by = ?)
+                   ${officeShared})`;
     /*
      * ⚠️ ผู้ใช้แจ้ง 3 ธ.ค. 2569 (หนังสือเลขรับ 15879 ส่งเข้ากลุ่มนิเทศฯ):
      *   "ใบส่งต่อภายใน" (ส่งไปรณีย์ภายในเขต) **ต้องเห็นได้โดยผู้รับจริงของใบนั้น**
      *   (สมาชิกกลุ่มที่ถูกส่งถึง) ไม่งั้นกลุ่มจะไม่เห็นหนังสือเลย
      *   → ตัดออกจากเส้นทาง "เห็นของทุกกลุ่มงาน" เท่านั้น (ดู officeShared ข้างบน)
+     *
+     * ผู้ใช้สั่ง 4 ธ.ค. 2569: แท็บ "หนังสือรับภายในเขต" = เฉพาะหนังสือที่ส่งผ่าน
+     *   "✉ ส่งไปรณีย์ภายในเขต" → ผู้ส่งต้องเห็นใบที่ตัวเองส่งด้วย (สถานะอ่านแล้ว)
      */
-    params = [req.user.id, req.user.id];
+    params = [req.user.id, req.user.id, req.user.id];
     // ผู้ใช้กลุ่มสถานศึกษาที่ยังไม่รู้รหัสโรงเรียนที่ใช้งาน → เดิมกรองตาม as_school
     if (isSchool && activeCode) {
       sql += " AND (dr.as_school = ? OR (dr.as_school IS NULL AND NOT (d.to_org REGEXP '^[0-9]' AND d.to_org NOT LIKE ?)))";
@@ -2258,14 +2262,17 @@ router.get('/my-incoming', auth.requireAuth, async (req, res) => {
     if (!isSchool && (src === 'school' || src === 'office')) {
       const isSchoolLetter = "(d.sender_type IN ('school', 'school_to_school') OR COALESCE(u.user_group, 'office') = 'school')";
       /*
-       * ผู้ใช้แจ้ง 4 ธ.ค. 2569: หนังสือที่โรงเรียนส่งมา **ลงทะเบียนรับแล้ว**
-       *   → ต้องเห็นในแท็บ "🏢 หนังสือรับภายในเขต" ด้วย (ไม่ใช่เฉพาะตอนส่งต่อไปรณีย์ภายในเขต)
-       *   แม้จะยังไม่ส่งต่อ ก็ถือว่าเป็นหนังสือรับของสำนักงานแล้ว
+       * ผู้ใช้สั่ง 4 ธ.ค. 2569: แท็บ "🏢 หนังสือรับภายในเขต" ของ ▼ หนังสือรับ
+       *   ให้เห็น **เฉพาะหนังสือที่เจ้าหน้าที่ สพป. ส่งผ่าน "✉ ส่งไปรณีย์ภายในเขต"**
+       *   (`is_dispatch = 1`) เท่านั้น
+       *   · ไม่เอาหนังสือที่ลงทะเบียนใน "▭ ทะเบียนหนังสือรับ" (เช่นหนังสือจากโรงเรียนที่ลงทะเบียนรับแล้ว) มาแสดง
+       *   · ผู้รับยังเห็นเฉพาะใบที่ส่งถึงตัวเอง/กลุ่มของตัวเอง (มาจาก dr.id ตามปกติ)
        */
-      const registeredFromSchool = "(d.sender_type = 'school' AND COALESCE(d.is_registered, 0) = 1)";
-      sql += src === 'school'
-        ? ` AND ${isSchoolLetter}`
-        : ` AND (NOT ${isSchoolLetter} OR ${registeredFromSchool})`;
+      if (src === 'school') {
+        sql += ` AND ${isSchoolLetter}`;
+      } else {
+        sql += " AND d.sender_type = 'office' AND COALESCE(d.is_dispatch, 0) = 1";
+      }
     }
   }
   const yc1 = docYearClause(req.query.year); if (yc1) { sql += yc1.clause; params.push(yc1.arg); }
