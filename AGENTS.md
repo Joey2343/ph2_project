@@ -1569,7 +1569,8 @@ ph2_project/
       → `can_edit = isAdmin || officeClerk || schoolClerk…` (ไม่ให้สิทธิ์จาก `created_by` ของแถวทะเบียน)
     · `PUT /documents/:id` / `DELETE /documents/:id`: ถ้าเป็นแถวทะเบียนรับและไม่ใช่ admin/สารบัญเขต → **403**
       ("เฉพาะเจ้าหน้าที่สารบัญเขตเท่านั้นที่แก้ไข/ลบหนังสือในทะเบียนหนังสือรับได้")
-    · ปุ่ม "✕ นำออกจากทะเบียน" แสดงเฉพาะ admin/สารบัญเขต
+    · ปุ่ม "✕ นำออกจากทะเบียน" และ "✉️ ส่งไปรษณีย์ภายในเขต" แสดงเฉพาะ admin/สารบัญเขต
+      (ผู้ใช้สั่ง 4 ธ.ค. 2569: คนอื่นเห็นแค่ 👁️)
   - เซิร์ฟเวอร์ `GET /my-incoming-registered` ฝั่งสำนักงาน: แสดงรายการเดียวกับที่สารบัญเขตเห็นทุกคน
   - เทสต์: `backend/scripts/test-incoming-registry-readonly.js` (10 ข้อ · อยู่ใน `npm run verify`)
     และ `frontend/scripts/check-form-wiring.mjs` หัวข้อ [53]

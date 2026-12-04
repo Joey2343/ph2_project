@@ -1362,9 +1362,9 @@ function showAllYears() {
                   ✕
                 </button>
 
-                <!-- ซองจดหมาย (เฉพาะแท็บทะเบียนหนังสือรับ) -->
+                <!-- ซองจดหมาย (เฉพาะแท็บทะเบียนหนังสือรับ) — เฉพาะเจ้าหน้าที่สารบัญเขต (ผู้ใช้สั่ง 4 ธ.ค. 2569) -->
                 <button
-                  v-if="currentType === 'incoming_reg'"
+                  v-if="currentType === 'incoming_reg' && (isAdmin || isOfficeDocStaff)"
                   class="btn btn-xs btn-outline"
                   title="ส่งไปรษณีย์ภายในเขต"
                   @click="DocumentsView.openPostalFromRegistry(r)"

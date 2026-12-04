@@ -1311,8 +1311,9 @@ check(/\{ label: '▭ ลงทะเบียนหนังสือรับ'
   'ปุ่ม "ลงทะเบียนหนังสือรับ" แสดงเฉพาะ admin/เจ้าหน้าที่สารบัญเขต');
 check(/currentType\.value === 'incoming_reg' && !isAdmin\.value && !isOfficeDocStaff\.value && !isSchoolUser\.value\) return false;/.test(docsPageRegSrc),
   'DocumentsPage: แถวในทะเบียนหนังสือรับแก้/ลบไม่ได้สำหรับเจ้าหน้าที่ทั่วไป');
-check(/v-if="currentType === 'incoming_reg' && \(isAdmin \|\| isOfficeDocStaff\)"/.test(docsPageRegSrc),
-  'ปุ่ม "นำออกจากทะเบียน" แสดงเฉพาะ admin/เจ้าหน้าที่สารบัญเขต');
+check(/v-if="currentType === 'incoming_reg' && \(isAdmin \|\| isOfficeDocStaff\)"/.test(docsPageRegSrc) &&
+      (docsPageRegSrc.match(/v-if="currentType === 'incoming_reg' && \(isAdmin \|\| isOfficeDocStaff\)"/g) || []).length === 2,
+  'ปุ่ม "นำออกจากทะเบียน" และ "ส่งไปรษณีย์" แสดงเฉพาะ admin/เจ้าหน้าที่สารบัญเขต');
 check(/const isIncomingRegistryRow =[\s\S]{0,900}?!isIncomingRegistryRow && Number\(row\.created_by\) === uid/.test(adminRouteUploadSrc) &&
       /row\.can_edit = !row\.locked && \(\s*isAdmin \|\| officeClerk/.test(adminRouteUploadSrc),
   'เซิร์ฟเวอร์: can_edit ของแถวทะเบียนหนังสือรับ = admin/สารบัญเขตเท่านั้น');
