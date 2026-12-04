@@ -2205,7 +2205,8 @@ router.get('/my-incoming', auth.requireAuth, async (req, res) => {
      */
     const officeShared = isSchool
       ? ''
-      : ` OR (d.sender_type = 'office'
+      : ` OR (((d.sender_type = 'office')
+              OR (d.sender_type = 'school' AND COALESCE(d.is_registered, 0) = 1))
              AND COALESCE(d.is_dispatch, 0) = 0
              AND EXISTS (
              SELECT 1 FROM document_recipients r2
@@ -2256,7 +2257,15 @@ router.get('/my-incoming', auth.requireAuth, async (req, res) => {
     const src = String(req.query.source || '').trim();
     if (!isSchool && (src === 'school' || src === 'office')) {
       const isSchoolLetter = "(d.sender_type IN ('school', 'school_to_school') OR COALESCE(u.user_group, 'office') = 'school')";
-      sql += src === 'school' ? ` AND ${isSchoolLetter}` : ` AND NOT ${isSchoolLetter}`;
+      /*
+       * ผู้ใช้แจ้ง 4 ธ.ค. 2569: หนังสือที่โรงเรียนส่งมา **ลงทะเบียนรับแล้ว**
+       *   → ต้องเห็นในแท็บ "🏢 หนังสือรับภายในเขต" ด้วย (ไม่ใช่เฉพาะตอนส่งต่อไปรณีย์ภายในเขต)
+       *   แม้จะยังไม่ส่งต่อ ก็ถือว่าเป็นหนังสือรับของสำนักงานแล้ว
+       */
+      const registeredFromSchool = "(d.sender_type = 'school' AND COALESCE(d.is_registered, 0) = 1)";
+      sql += src === 'school'
+        ? ` AND ${isSchoolLetter}`
+        : ` AND (NOT ${isSchoolLetter} OR ${registeredFromSchool})`;
     }
   }
   const yc1 = docYearClause(req.query.year); if (yc1) { sql += yc1.clause; params.push(yc1.arg); }

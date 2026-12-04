@@ -126,6 +126,31 @@ function check(ok, name, detail = '') {
       check(theirs && Number(theirs.is_read) === 0, 'ผู้รับ (ไม่ใช่คนส่ง) ยังเป็น "ใหม่"',
         JSON.stringify(theirs && theirs.is_read));
     }
+    console.log('');
+    console.log('⑤ หนังสือจากสถานศึกษาที่ "ลงทะเบียนรับแล้ว" → เห็นในแท็บ "หนังสือรับภายในเขต" ด้วย');
+    {
+      /*
+       * ผู้ใช้แจ้ง 4 ธ.ค. 2569: สารบัญเขตลงทะเบียนรับหนังสือของโรงเรียนแล้ว
+       *   แต่ยังไม่ส่งต่อ (ไปรณีย์ภายในเขต) → เดิมไม่แสดงในแท็บ "ภายในเขต" เลย
+       */
+      await db.prepare('UPDATE documents SET is_registered = 1, reg_no = ? WHERE id = ?')
+        .run('ทดสอบ-เลขรับ-1', fromSchool);
+
+      const afterOffice = await idsOf('/api/my-incoming?source=office', cookie);
+      check(afterOffice.includes(fromSchool), 'ลงทะเบียนแล้ว → เห็นในแท็บหนังสือรับภายในเขต',
+        JSON.stringify(afterOffice.slice(0, 6)));
+
+      const stillSchool = await idsOf('/api/my-incoming?source=school', cookie);
+      check(stillSchool.includes(fromSchool), 'ยังเห็นในแท็บจากสถานศึกษาเหมือนเดิม',
+        JSON.stringify(stillSchool.slice(0, 6)));
+
+      // เจ้าหน้าที่สำนักงานคนอื่น (ไม่ใช่ผู้รับ) ก็ต้องเห็นในแท็บภายในเขต
+      const otherOffice = await mkUser('other2', 'office', '');
+      const cOtherOffice = 'sid=' + (await auth.newSession(otherOffice));
+      const others = await idsOf('/api/my-incoming?source=office', cOtherOffice);
+      check(others.includes(fromSchool), 'เจ้าหน้าที่ สพป. คนอื่นเห็นด้วย (ของทั้งสำนักงาน)',
+        JSON.stringify(others.slice(0, 6)));
+    }
   } catch (e) {
     check(false, 'ทดสอบไม่จบ', e && e.stack ? e.stack.split('\n').slice(0, 4).join('\n') : String(e));
   } finally {

@@ -1295,6 +1295,9 @@ check(/src === 'school' \|\| src === 'office'/.test(adminRouteUploadSrc) &&
   'เซิร์ฟเวอร์: กรอง source=school / source=office ตามผู้ส่ง');
 check(/WHEN d\.sender_type = 'office' AND d\.created_by = \? THEN 1/.test(adminRouteUploadSrc),
   'เซิร์ฟเวอร์: หนังสือภายในเขตที่ฉันเป็นคนส่ง → อ่านแล้วอัตโนมัติ');
+check(/\(d\.sender_type = 'school' AND COALESCE\(d\.is_registered, 0\) = 1\)/.test(adminRouteUploadSrc) &&
+      /OR \$\{registeredFromSchool\}/.test(adminRouteUploadSrc),
+  'เซิร์ฟเวอร์: หนังสือจากสถานศึกษาที่ลงทะเบียนรับแล้ว → แสดงในแท็บหนังสือรับภายในเขตด้วย');
 const exportExtraSrc = readFileSync(join(ROOT, 'src', 'components', 'documents', 'DocumentsExportModal.vue'), 'utf8');
 check(/extraQuery: \{ type: Array, default: \(\) => \[\] \}/.test(exportExtraSrc) &&
       /for \(const x of \(props\.extraQuery \|\| \[\]\)\)/.test(exportExtraSrc),
