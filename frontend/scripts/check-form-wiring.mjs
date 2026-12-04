@@ -1446,6 +1446,27 @@ check(/const NOTE_FROM = '08:31'/.test(homePageNoteSrc) &&
       /@click="onClockIn"/.test(homePageNoteSrc),
   'HomePage: ปุ่มเข้างานก็ถามหมายเหตุหลัง 08:30 เช่นกัน');
 
+/* ── [51] ปุ่มอนุมัติในหน้าต่างรายละเอียดการจอง (เปิดจากมุมมองปฏิทิน) — ผู้ใช้สั่ง 4 ธ.ค. 2569 ── */
+console.log('\n[51] รายละเอียดการจอง (จากปฏิทิน) มีปุ่มอนุมัติ/ไม่อนุมัติ');
+
+const roomsPageApprSrc = readFileSync(join(ROOT, 'src', 'pages', 'RoomsPage.vue'), 'utf8');
+const vehiclesPageApprSrc = readFileSync(join(ROOT, 'src', 'pages', 'VehiclesPage.vue'), 'utf8');
+check(/<AppModal v-if="detailOpen" title="▭ รายละเอียดการจอง" size="lg" footer @close="detailOpen = false">/.test(roomsPageApprSrc) &&
+      /v-for="\(b, bi\) in \(detail \? buttonsFor\(detail\) : \[\]\)"/.test(roomsPageApprSrc) &&
+      /onRoomButton\(detail, b\.kind\)/.test(roomsPageApprSrc),
+  'จองห้องประชุม: หน้าต่างรายละเอียดมีปุ่มอนุมัติ/ไม่อนุมัติ');
+check(/<AppModal v-if="detail" title="▭ รายละเอียดการจอง" size="lg" footer @close="detail = null">/.test(vehiclesPageApprSrc) &&
+      /v-for="\(b, bi\) in buttonsFor\(detail\)"/.test(vehiclesPageApprSrc) &&
+      /onButton\(detail, b\.kind\)/.test(vehiclesPageApprSrc),
+  'จองยานพาหนะ: หน้าต่างรายละเอียดมีปุ่มอนุมัติ/ไม่อนุมัติ');
+check(/const fresh = bookings\.value\.find\(\(x\) => String\(x\.id\) === String\(r\.id\)\)/.test(roomsPageApprSrc) &&
+      /detail\.value = fresh/.test(roomsPageApprSrc),
+  'จองห้องประชุม: อนุมัติแล้วหน้าต่างรายละเอียดอัปเดตสถานะทันที');
+check(/const fresh = bookings\.value\.find\(\(x\) => String\(x\.id\) === String\(r\.id\)\)/.test(vehiclesPageApprSrc) &&
+      /detail\.value = fresh/.test(vehiclesPageApprSrc) &&
+      /const fresh1 = bookings\.value\.find/.test(vehiclesPageApprSrc),
+  'จองยานพาหนะ: อนุมัติแล้วหน้าต่างรายละเอียดอัปเดตสถานะทันที (ทั้งขั้นต้น/ขั้นสุดท้าย)');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);

@@ -399,6 +399,12 @@ async function submitApproveLevel1() {
     } else {
       loadNotices();
     }
+    /*
+     * หน้าต่างรายละเอียด (เปิดจากปฏิทิน) ถือออบเจกต์เดิม → ชี้ไปที่แถวใหม่
+     * ไม่งั้นสถานะ/ปุ่มอนุมัติในหน้าต่างจะค้าง (ผู้ใช้สั่ง 4 ธ.ค. 2569)
+     */
+    const fresh1 = bookings.value.find((x) => String(x.id) === String(r.id));
+    if (fresh1 && detail.value && String(detail.value.id) === String(r.id)) detail.value = fresh1;
   } catch (e) {
     UI.toast(e.message, 'error');
   } finally {
@@ -461,6 +467,15 @@ async function decideDirect(r, action) {
       await Promise.all([loadBookings(), loadNotices()]);
     } else {
       loadNotices();
+    }
+    /*
+     * หน้าต่างรายละเอียดถือออบเจกต์เดิม แต่ applyRow แทนที่ด้วยออบเจกต์ใหม่
+     * → ต้องชี้ detail/finalTarget ไปที่แถวใหม่ ไม่งั้นสถานะในหน้าต่างค้าง (ผู้ใช้สั่ง 4 ธ.ค. 2569)
+     */
+    const fresh = bookings.value.find((x) => String(x.id) === String(r.id));
+    if (fresh) {
+      if (detail.value && String(detail.value.id) === String(r.id)) detail.value = fresh;
+      if (finalTarget.value && String(finalTarget.value.id) === String(r.id)) finalTarget.value = fresh;
     }
   } catch (e) {
     UI.toast(e.message, 'error');
@@ -1142,7 +1157,11 @@ function canCancelRow(r) {
   </template>
 
   <!-- ---------- รายละเอียดการจอง ---------- -->
-  <AppModal v-if="detail" title="▭ รายละเอียดการจอง" size="lg" @close="detail = null">
+  <!--
+    ปุ่มอนุมัติ/ไม่อนุมัติอยู่ในหน้าต่างนี้ด้วย (ผู้ใช้สั่ง 4 ธ.ค. 2569)
+    เพราะมุมมองปฏิทินเปิดรายละเอียดจากชิปในปฏิทิน ไม่มีปุ่มในตารางให้กด
+  -->
+  <AppModal v-if="detail" title="▭ รายละเอียดการจอง" size="lg" footer @close="detail = null">
     <div class="form-grid">
       <div class="form-group">
         <label>ยานพาหนะ</label>
@@ -1185,6 +1204,19 @@ function canCancelRow(r) {
         <ApprovalSteps :record="detail" :level-names="LEVEL_NAMES" />
       </div>
     </div>
+    <template #footer>
+      <button class="btn btn-outline" @click="detail = null">ปิด</button>
+      <button
+        v-for="(b, bi) in buttonsFor(detail)"
+        :key="bi"
+        class="btn"
+        :class="b.danger ? 'btn-danger' : 'btn-primary'"
+        :data-kind="b.kind"
+        @click="onButton(detail, b.kind)"
+      >
+        {{ b.label }}
+      </button>
+    </template>
   </AppModal>
 
   <!-- ---------- ความคืบหน้าการอนุมัติ (คลิกที่ป้าย) ---------- -->
