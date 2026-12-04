@@ -50,6 +50,9 @@ const workgroup = ref('');
 const assignee = ref('');
 const note = ref('');
 
+/** "เรื่อง" ที่เคยพิมพ์ไว้ → แนะนำในช่องเรื่อง (ผู้ใช้สั่ง 4 ธ.ค. 2569) */
+const subjectOptions = ref([]);
+
 /** เลขที่หนังสือสถานศึกษาที่กำหนดไว้ในระบบ (readonly) */
 const schoolPrefix = ref('');
 const schoolPrefixLocked = computed(() => !!schoolPrefix.value);
@@ -135,6 +138,14 @@ onMounted(async () => {
      * เทียบกับระบบเดิม: value: savedPrefix || nextNo
      */
     if (schoolPrefix.value) noMain.value = schoolPrefix.value;
+  }
+
+  // "เรื่อง" ที่เคยพิมพ์ไว้ → แนะนำในช่องเรื่อง (ผู้ใช้สั่ง 4 ธ.ค. 2569)
+  try {
+    const s = await api.get('/doc-subjects?kind=documents&scope=' + (isSchoolUser.value ? 'school' : 'office'));
+    subjectOptions.value = s.subjects || [];
+  } catch {
+    /* โหลดไม่ได้ = ไม่มีรายการแนะนำ */
   }
 
   addFileRow();
@@ -254,7 +265,17 @@ async function save() {
 
       <div class="form-group full">
         <label>เรื่อง<span class="req"> *</span></label>
-        <input v-model="title" placeholder="เช่น ขอความอนุเคราะห์ข้อมูลบุคลากร" />
+        <input
+          id="of-title"
+          v-model="title"
+          list="of-subject-list"
+          autocomplete="off"
+          placeholder="เช่น ขอความอนุเคราะห์ข้อมูลบุคลากร"
+        />
+        <!-- เรื่องที่เคยพิมพ์ไว้ → พิมพ์บางส่วนแล้วเลือกได้ (ผู้ใช้สั่ง 4 ธ.ค. 2569) -->
+        <datalist id="of-subject-list">
+          <option v-for="s in subjectOptions" :key="s" :value="s"></option>
+        </datalist>
       </div>
 
       <!-- ---------- กลุ่มปฏิบัติ + ผู้ปฏิบัติ (เฉพาะฝั่ง สพป.) ---------- -->

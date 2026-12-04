@@ -207,7 +207,24 @@ const VUE_PAGES = {
     actions: [
       {
         name: 'ปุ่มลงเวลาเข้างานมีอยู่',
-        run: `return __clickText('.clock-btn', 'ลงเวลาเข้างาน');`,
+        /*
+         * ตั้งแต่ 08:31 เป็นต้นไป การกด "ลงเวลาเข้างาน" จะเปิดหน้าต่าง "หมายเหตุ" ก่อน
+         * (ผู้ใช้สั่ง 4 ธ.ค. 2569) → ต้องกรอก/ข้ามแล้วกด "เข้างาน" ในหน้าต่างให้จบ
+         */
+        run: `
+          const clicked = __clickText('.clock-btn', 'ลงเวลาเข้างาน');
+          if (!clicked) return false;
+          const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+          for (let i = 0; i < 40 && !document.querySelector('#clock-in-note-ok'); i++) await wait(100);
+          const ok = document.querySelector('#clock-in-note-ok');
+          if (ok) {
+            const ta = document.querySelector('#clock-in-note');
+            if (ta) __setVal(ta, 'ทดสอบหมายเหตุ (verify:pages)');
+            ok.click();
+            await wait(1500);
+          }
+          return true;
+        `,
       },
     ],
     /* หลังกด: สถานะต้องเปลี่ยนจาก "ยังไม่ได้ลงเวลา" เป็น "เข้างานแล้ว" */
@@ -232,6 +249,21 @@ const VUE_PAGES = {
           const idxSite = ths.indexOf('สถานที่ทำงาน');
           if (idxSite < 0) throw new Error('ไม่พบคอลัมน์ "สถานที่ทำงาน" ในตาราง (มี: ' + ths.join(', ') + ')');
           if (idxGroup >= 0 && idxSite !== idxGroup + 1) throw new Error('คอลัมน์ "สถานที่ทำงาน" ไม่ได้อยู่ต่อจาก "กลุ่มงาน" (มี: ' + ths.join(', ') + ')');
+          return true;
+        })()`,
+      },
+      {
+        /* ผู้ใช้สั่ง 4 ธ.ค. 2569: คอลัมน์ "หมายเหตุ" ต่อจาก "เวลาเข้า" */
+        name: 'ตารางบันทึกเวลามีคอลัมน์ "หมายเหตุ" ต่อจาก "เวลาเข้า"',
+        check: `(() => {
+          const tables = [...document.querySelectorAll('.tbl')];
+          const table = tables.find(t => [...t.querySelectorAll('thead th')].some(th => (th.innerText || '').trim() === 'เวลาเข้า'));
+          if (!table) throw new Error('ไม่พบตารางที่มีคอลัมน์ "เวลาเข้า"');
+          const ths = [...table.querySelectorAll('thead th')].map(th => (th.innerText || '').trim());
+          const idxIn = ths.indexOf('เวลาเข้า');
+          const idxNote = ths.indexOf('หมายเหตุ');
+          if (idxNote < 0) throw new Error('ไม่พบคอลัมน์ "หมายเหตุ" (มี: ' + ths.join(', ') + ')');
+          if (idxNote !== idxIn + 1) throw new Error('คอลัมน์ "หมายเหตุ" ไม่ได้อยู่ต่อจาก "เวลาเข้า" (มี: ' + ths.join(', ') + ')');
           return true;
         })()`,
       },
@@ -2197,10 +2229,15 @@ if (ws) {
     const actions = spec.actions || [];
     for (const act of actions) {
       errors = [];
-      // ต้องห่อด้วย IIFE เพราะ return ไม่ถูกต้องในระดับ top-level ของ evaluate
+      /*
+       * ห่อด้วย async IIFE + awaitPromise เพราะบาง action ต้องรอ DOM หลังคลิก
+       * (เช่น หน้าลงเวลาทำงาน: กด "ลงเวลาเข้างาน" แล้วมีหน้าต่างหมายเหตุขึ้นมา
+       *  ต้องกดยืนยันในหน้าต่างต่อ — ผู้ใช้สั่ง 4 ธ.ค. 2569)
+       */
       const r = await send('Runtime.evaluate', {
-        expression: `${SET_VAL}\n(() => { ${act.run} })()`,
+        expression: `${SET_VAL}\n(async () => { ${act.run} })()`,
         returnByValue: true,
+        awaitPromise: true,
       });
       check(r.result.value === true, `#/${key}: ${act.name}` + (r.exceptionDetails ? ' → ' + (r.exceptionDetails.exception?.description || '').split('\n')[0].slice(0, 90) : ''));
       await sleep(2500);

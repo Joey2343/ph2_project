@@ -1513,6 +1513,10 @@ ph2_project/
     · คลาส `.note-td` ตัดขึ้นบรรทัดใหม่ได้ (theme.css ตั้ง td เป็น nowrap — ห้ามแก้ theme.css)
   - เทสต์: `backend/scripts/test-clock-note.js` (9 ข้อ · อยู่ใน `npm run verify`)
     และ `frontend/scripts/check-form-wiring.mjs` หัวข้อ ㊿
+  - ⚠️ **`verify:pages` ต้องกดยืนยันในหน้าต่างหมายเหตุด้วย** — action ของหน้า `#/clock`
+    ใช้ `async` IIFE (harness ใส่ `awaitPromise: true` ให้แล้ว) คลิกปุ่มเข้างาน →
+    ถ้ามี `#clock-in-note-ok` ให้กรอก note แล้วกดยืนยัน ไม่งั้นการลงเวลาจะไม่เกิด
+    แล้วเทสต์ 4 ข้อของหน้า clock จะแดง (เจอจริง 4 ธ.ค. 2569)
 - **รายการหนังสือส่ง ไม่มีคอลัมน์ "สถานะ"** (ผู้ใช้สั่ง 4 ธ.ค. 2569)
   - ใช้กับ **หนังสือส่งไปสถานศึกษา · หนังสือส่งภายในเขต (สพป.) และหนังสือส่งของสถานศึกษา**
   - หนังสือที่ถูกส่งกลับเพื่อแก้ไขยังเห็นสถานะได้ที่: หน้าต่างดูรายละเอียด + แถบเตือนใต้ตาราง
@@ -1613,6 +1617,7 @@ ph2_project/
     | ▲ ส่งหนังสือไปสถานศึกษา (`DocumentsView.openSendForm`) | `#send-title` | `#send-subject-list` |
     | ✉ ส่งไปรษณีย์ภายในเขต (`DocumentsView.openPostalForm`) | `#postal-title` | `#postal-subject-list` |
     | ▼ ลงทะเบียนรับหนังสือ (`DocumentsIncomingFormModal.vue`) | `#if-title` | `#if-subject-list` |
+    | ▭ ลงทะเบียนเลขหนังสือส่ง (`DocumentsOutgoingFormModal.vue`) | `#of-title` | `#of-subject-list` |
   - ⚠️ ต้องมี `autocomplete="off"` ที่ input ไม่งั้นเบราว์เซอร์จะเดาจากประวัติของตัวเองทับรายการของระบบ
   - เทสต์กันไว้ที่ `backend/scripts/test-doc-subjects.js` (อยู่ใน `npm run verify`)
     และ `frontend/scripts/check-form-wiring.mjs` หัวข้อ ㊳

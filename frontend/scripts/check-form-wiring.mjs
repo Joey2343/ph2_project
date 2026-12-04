@@ -1117,6 +1117,13 @@ check(/list="if-subject-list"/.test(incomingFormSubjectSrc) &&
   'ลงทะเบียนรับหนังสือ: ช่องเรื่องผูก datalist');
 check(/api\.get\('\/doc-subjects\?kind=documents&scope=all'\)/.test(incomingFormSubjectSrc),
   'ลงทะเบียนรับหนังสือ: โหลดเรื่องที่เคยลงทะเบียนจาก /doc-subjects?scope=all');
+const outgoingFormSubjectSrc = readFileSync(join(ROOT, 'src', 'components', 'documents', 'DocumentsOutgoingFormModal.vue'), 'utf8');
+check(/list="of-subject-list"/.test(outgoingFormSubjectSrc) &&
+      /<datalist id="of-subject-list">/.test(outgoingFormSubjectSrc) &&
+      /v-for="s in subjectOptions"/.test(outgoingFormSubjectSrc),
+  'ลงทะเบียนเลขหนังสือส่ง: ช่องเรื่องผูก datalist');
+check(/api\.get\('\/doc-subjects\?kind=documents&scope=' \+ \(isSchoolUser\.value \? 'school' : 'office'\)\)/.test(outgoingFormSubjectSrc),
+  'ลงทะเบียนเลขหนังสือส่ง: โหลดเรื่องตามขอบเขต (office/school)');
 check(/scope === 'all'/.test(adminRouteUploadSrc) &&
       /scope === 'school' \? 'school' : req\.query\.scope === 'all' \? 'all' : 'office'/.test(adminRouteUploadSrc),
   'เซิร์ฟเวอร์: รองรับ scope=all (เรื่องของหนังสือทั้งหมด)');
