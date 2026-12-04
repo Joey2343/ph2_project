@@ -1599,10 +1599,12 @@ ph2_project/
     (ปุ่ม "▭ ลงทะเบียนหนังสือรับ" ที่ไม่มีแถวต้นทางจะสร้างแถวใหม่ — ไม่ผูกกับหนังสือรับฉบับใด)
   - เทสต์กันไว้ที่ `backend/scripts/test-incoming-reg-no.js` (อยู่ใน `npm run verify`)
     และ `frontend/scripts/check-form-wiring.mjs` หัวข้อ ㊴
-- **ช่อง "เรื่อง" แนะนำเรื่องที่เคยพิมพ์** (ผู้ใช้สั่ง 3 ธ.ค. 2569)
-  - ใช้ `GET /doc-subjects?kind=memo|documents&scope=office|school` → `{ subjects: [...] }`
+- **ช่อง "เรื่อง" แนะนำเรื่องที่เคยพิมพ์** (ผู้ใช้สั่ง 3 ธ.ค. 2569 · เพิ่มฟอร์มลงทะเบียนรับหนังสือ 4 ธ.ค. 2569)
+  - ใช้ `GET /doc-subjects?kind=memo|documents&scope=office|school|all` → `{ subjects: [...] }`
     · `kind=memo` = เรื่องจากตาราง `memos` · `kind=documents` = เรื่องจาก `documents`
-      (`scope=school` = หนังสือของโรงเรียนนั้นผ่าน `schoolDocScope()` · `scope=office` = ฝั่งสำนักงานเขต)
+      (`scope=school` = หนังสือของโรงเรียนนั้นผ่าน `schoolDocScope()` · `scope=office` = ฝั่งสำนักงานเขต
+      · `scope=all` = หนังสือทั้งหมด — ใช้ในฟอร์มลงทะเบียนรับหนังสือ เพราะหนังสือที่นำมาลงทะเบียน
+        ส่วนใหญ่เป็นของโรงเรียน ซึ่ง `scope=office` ตัดออก)
     · คืนไม่เกิน 30 รายการ · ตัดชื่อซ้ำ (`GROUP BY title`) · เรียงใหม่ → เก่า (`ORDER BY MAX(id) DESC`)
   - หน้าเว็บใช้ `<datalist>` (พิมพ์บางส่วนแล้วเลือกได้ · พิมพ์เรื่องใหม่เองก็ได้)
     | หน้าต่าง | ฟิลด์ | datalist |
@@ -1610,6 +1612,7 @@ ph2_project/
     | ✎ เขียนบันทึกข้อความ (`MemoForm.vue`) | `#mf-title` | `#mf-subject-list` |
     | ▲ ส่งหนังสือไปสถานศึกษา (`DocumentsView.openSendForm`) | `#send-title` | `#send-subject-list` |
     | ✉ ส่งไปรษณีย์ภายในเขต (`DocumentsView.openPostalForm`) | `#postal-title` | `#postal-subject-list` |
+    | ▼ ลงทะเบียนรับหนังสือ (`DocumentsIncomingFormModal.vue`) | `#if-title` | `#if-subject-list` |
   - ⚠️ ต้องมี `autocomplete="off"` ที่ input ไม่งั้นเบราว์เซอร์จะเดาจากประวัติของตัวเองทับรายการของระบบ
   - เทสต์กันไว้ที่ `backend/scripts/test-doc-subjects.js` (อยู่ใน `npm run verify`)
     และ `frontend/scripts/check-form-wiring.mjs` หัวข้อ ㊳

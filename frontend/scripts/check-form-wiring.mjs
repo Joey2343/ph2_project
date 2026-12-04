@@ -1109,6 +1109,18 @@ check(/list: 'postal-subject-list'/.test(docsViewSubjectSrc) && /id: 'postal-sub
 check((docsViewSubjectSrc.match(/api\.get\('\/doc-subjects\?kind=documents&scope=/g) || []).length === 2,
   'ทั้ง 2 ฟอร์มโหลดเรื่องที่เคยพิมพ์ตามขอบเขต (office/school)');
 
+/* ฟอร์มลงทะเบียนรับหนังสือ — เพิ่มตามผู้ใช้สั่ง 4 ธ.ค. 2569 */
+const incomingFormSubjectSrc = readFileSync(join(ROOT, 'src', 'components', 'documents', 'DocumentsIncomingFormModal.vue'), 'utf8');
+check(/list="if-subject-list"/.test(incomingFormSubjectSrc) &&
+      /<datalist id="if-subject-list">/.test(incomingFormSubjectSrc) &&
+      /v-for="s in subjectOptions"/.test(incomingFormSubjectSrc),
+  'ลงทะเบียนรับหนังสือ: ช่องเรื่องผูก datalist');
+check(/api\.get\('\/doc-subjects\?kind=documents&scope=all'\)/.test(incomingFormSubjectSrc),
+  'ลงทะเบียนรับหนังสือ: โหลดเรื่องที่เคยลงทะเบียนจาก /doc-subjects?scope=all');
+check(/scope === 'all'/.test(adminRouteUploadSrc) &&
+      /scope === 'school' \? 'school' : req\.query\.scope === 'all' \? 'all' : 'office'/.test(adminRouteUploadSrc),
+  'เซิร์ฟเวอร์: รองรับ scope=all (เรื่องของหนังสือทั้งหมด)');
+
 /* ── ㊶ ใบส่งต่อภายใน (ส่งไปรณีย์ภายในเขต) ต้องไม่แสดงในหนังสือรับของคนอื่น (ผู้ใช้สั่ง 3 ธ.ค. 2569) ── */
 console.log('\n㊶ ใบส่งต่อภายในไม่แสดงในหนังสือรับ');
 

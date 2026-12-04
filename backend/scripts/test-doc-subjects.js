@@ -126,7 +126,13 @@ const subjectsOf = async (p, cookie) => {
       JSON.stringify(schSubs.list.slice(0, 5)));
 
     console.log('');
-    console.log('④ ไม่ล็อกอิน → 401');
+    console.log('④ scope=all → เรื่องของหนังสือทั้งหมด (ใช้ในฟอร์มลงทะเบียนรับหนังสือ)');
+    const allSubs = await subjectsOf('/api/doc-subjects?kind=documents&scope=all', cOffice);
+    check(allSubs.status === 200 && allSubs.list.includes(docOfficeTitle) && allSubs.list.includes(docSchoolTitle),
+      'มีทั้งเรื่องของสำนักงานเขตและของโรงเรียน', JSON.stringify(allSubs.list.slice(0, 5)));
+
+    console.log('');
+    console.log('⑤ ไม่ล็อกอิน → 401');
     const anon = await jget('/api/doc-subjects?kind=memo', null);
     check(anon.status === 401, `GET /doc-subjects (ไม่ล็อกอิน) → 401 (ได้ ${anon.status})`);
   } catch (e) {

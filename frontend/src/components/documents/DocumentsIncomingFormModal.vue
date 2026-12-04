@@ -50,6 +50,9 @@ const title = ref('');
 const workgroup = ref('');
 const note = ref('');
 
+/** "เรื่อง" ที่เคยลงทะเบียนไว้ → แนะนำในช่องเรื่อง (ผู้ใช้สั่ง 4 ธ.ค. 2569) */
+const subjectOptions = ref([]);
+
 /* ---------- ตัวเลือก ---------- */
 const workgroups = ref([]);
 const schools = ref([]);
@@ -337,6 +340,18 @@ onMounted(async () => {
   workgroups.value = await fetchWorkplaceGroups();
   schools.value = await fetchSchools();
 
+  /*
+   * "เรื่อง" ที่เคยพิมพ์ไว้ → แนะนำในช่องเรื่อง (ผู้ใช้สั่ง 4 ธ.ค. 2569)
+   *   ใช้ scope=all เพราะหนังสือที่นำมาลงทะเบียนรับส่วนใหญ่เป็นของโรงเรียน
+   *   (scope=office จะตัดหนังสือที่โรงเรียนสร้างออก)
+   */
+  try {
+    const s = await api.get('/doc-subjects?kind=documents&scope=all');
+    subjectOptions.value = s.subjects || [];
+  } catch {
+    /* โหลดไม่ได้ = ไม่มีรายการแนะนำ */
+  }
+
   addFileRow();
 });
 
@@ -526,7 +541,17 @@ async function save() {
 
       <div class="form-group full">
         <label>เรื่อง<span class="req"> *</span></label>
-        <input v-model="title" placeholder="เช่น ขอความอนุเคราะห์ข้อมูลบุคลากร" />
+        <input
+          id="if-title"
+          v-model="title"
+          list="if-subject-list"
+          autocomplete="off"
+          placeholder="เช่น ขอความอนุเคราะห์ข้อมูลบุคลากร"
+        />
+        <!-- เรื่องที่เคยพิมพ์ไว้ → พิมพ์บางส่วนแล้วเลือกได้ (ผู้ใช้สั่ง 4 ธ.ค. 2569) -->
+        <datalist id="if-subject-list">
+          <option v-for="s in subjectOptions" :key="s" :value="s"></option>
+        </datalist>
       </div>
 
       <div class="form-group full">

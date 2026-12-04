@@ -610,16 +610,22 @@ function docYearClause(year) {
  *   kind=memo            → เรื่องจากตาราง memos (ทุกคนเห็นบันทึกของทุกคนอยู่แล้ว)
  *   kind=documents&scope=school  → เรื่องจากหนังสือของโรงเรียนนั้น
  *   kind=documents&scope=office  → เรื่องจากหนังสือฝั่งสำนักงานเขต
+ *   kind=documents&scope=all     → เรื่องจากหนังสือทั้งหมด (ใช้ในฟอร์มลงทะเบียนรับหนังสือ
+ *                                  เพราะหนังสือที่ต้องลงทะเบียนส่วนใหญ่เป็นของโรงเรียน)
  */
 router.get('/doc-subjects', auth.requireAuth, async (req, res) => {
   const kind = req.query.kind === 'memo' ? 'memo' : 'documents';
-  const scope = req.query.scope === 'school' ? 'school' : 'office';
+  const scope = req.query.scope === 'school' ? 'school' : req.query.scope === 'all' ? 'all' : 'office';
   const LIMIT = 30;
   let rows = [];
   if (kind === 'memo') {
     rows = await db.prepare(`SELECT title FROM memos
       WHERE TRIM(COALESCE(title, '')) <> ''
       GROUP BY title ORDER BY MAX(id) DESC LIMIT ${LIMIT}`).all();
+  } else if (scope === 'all') {
+    rows = await db.prepare(`SELECT d.title FROM documents d
+      WHERE TRIM(COALESCE(d.title, '')) <> ''
+      GROUP BY d.title ORDER BY MAX(d.id) DESC LIMIT ${LIMIT}`).all();
   } else if (scope === 'school' && req.user.user_group === 'school') {
     const sc = await schoolDocScope(req.user);
     rows = await db.prepare(`SELECT d.title FROM documents d
