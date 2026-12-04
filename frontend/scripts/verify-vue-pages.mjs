@@ -544,7 +544,7 @@ const VUE_PAGES = {
         name: 'กรอกจำนวนคณะแล้วมีช่องเลือก/พิมพ์ชื่อตามจำนวน (มีเลขลำดับ 1. 2.)',
         check: `(async () => {
           const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-          const num = [...document.querySelectorAll('[data-app-modal] input[type=number]')].find((i) => i.max === '50');
+          const num = document.getElementById('tf-companions-count');
           if (!num) throw new Error('ไม่พบช่องจำนวนคณะ');
           const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
           setter.call(num, '2');
@@ -606,7 +606,7 @@ const VUE_PAGES = {
         name: 'คณะเกิน 15 คน: ช่องที่ 16 ขึ้นคอลัมน์ใหม่',
         check: `(async () => {
           const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-          const num = [...document.querySelectorAll('[data-app-modal] input[type=number]')].find((i) => i.max === '50');
+          const num = document.getElementById('tf-companions-count');
           if (!num) throw new Error('ไม่พบช่องจำนวนคณะ');
           const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
           setter.call(num, '16');
@@ -794,7 +794,7 @@ const VUE_PAGES = {
         name: 'ช่องคณะของสถานศึกษาเป็นช่องพิมพ์ข้อความ',
         check: `(async () => {
           const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-          const num = [...document.querySelectorAll('[data-app-modal] input[type=number]')].find((i) => i.max === '50');
+          const num = document.getElementById('tf-companions-count');
           if (!num) throw new Error('ไม่พบช่องจำนวนคณะ');
           const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
           setter.call(num, '1');

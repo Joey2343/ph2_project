@@ -62,20 +62,39 @@ const deptText = computed(() => {
 });
 
 /* ---------- ฟอร์ม ---------- */
+/**
+ * แปลงค่าที่พิมพ์ในช่องตัวเลข/จำนวนเงินเป็นตัวเลข
+ *
+ * ผู้ใช้สั่ง 4 ธ.ค. 2569: "ช่องพิมพ์ข้อความ, ช่องพิมพ์ตัวเลข, ช่องใส่จำนวนเงิน ให้ใส่เครื่องหมาย ',' ได้"
+ *   → ช่องตัวเลข/เงินเปลี่ยนเป็น `type="text"` (รับ , ได้) แล้วแปลงด้วยฟังก์ชันนี้ตอนใช้ค่าจริง
+ *   "1,200.50" → 1200.5 · "๑,๒๐๐" ไม่รองรับ (เลขไทย) · "" / "0" → 0
+ */
+function numVal(v) {
+  const s = String(v == null ? '' : v).replace(/,/g, '').replace(/[^\d.-]/g, '').trim();
+  const n = Number(s);
+  return Number.isFinite(n) ? n : 0;
+}
+
+/** แสดงค่าในช่องตัวเลข: 0 หรือว่าง → ช่องว่าง (พิมพ์ต่อได้เลย ไม่ติด "0" นำหน้า) */
+function numText(v) {
+  const n = numVal(v);
+  return n ? String(n) : '';
+}
+
 const f = ref({
   writing_at: defaultWritingAt(),
   form_date: todayISO,
-  companions: 0,
+  companions: '',
   travel_subject: '',
   destination: '',
   order_doc: '',
   order_date: '',
   expense_type: 'none',
-  expense_budget_amount: 0,
+  expense_budget_amount: '',
   expense_fund_source: '',
   expense_project: '',
-  expense_project_amount: 0,
-  expense_items: { baht: 0, hotel: 0, transport: 0, other: 0 },
+  expense_project_amount: '',
+  expense_items: { baht: '', hotel: '', transport: '', other: '' },
   vehicle_type: 'gov',
   plate_number: '',
   other_vehicle: '',
@@ -140,21 +159,21 @@ function fillFromRecord(rec) {
   f.value = {
     writing_at: fd.writing_at || defaultWritingAt(),
     form_date: fd.form_date || todayISO,
-    companions: Number(fd.companions) || names.length || 0,
+    companions: Number(fd.companions) || names.length || '',
     travel_subject: fd.travel_subject || rec.title || '',
     destination: rec.destination || '',
     order_doc: fd.order_doc || '',
     order_date: fd.order_date || '',
     expense_type: fd.expense_type || 'none',
-    expense_budget_amount: Number(fd.expense_budget_amount) || 0,
+    expense_budget_amount: numText(fd.expense_budget_amount),
     expense_fund_source: fd.expense_fund_source || '',
     expense_project: fd.expense_project || '',
-    expense_project_amount: Number(fd.expense_project_amount) || 0,
+    expense_project_amount: numText(fd.expense_project_amount),
     expense_items: {
-      baht: Number(items.baht) || 0,
-      hotel: Number(items.hotel) || 0,
-      transport: Number(items.transport) || 0,
-      other: Number(items.other) || 0,
+      baht: numText(items.baht),
+      hotel: numText(items.hotel),
+      transport: numText(items.transport),
+      other: numText(items.other),
     },
     vehicle_type: fd.vehicle_type || 'gov',
     plate_number: fd.plate_number || '',
@@ -165,8 +184,8 @@ function fillFromRecord(rec) {
     chosen_supervisor_id: rec.chosen_supervisor_id ? String(rec.chosen_supervisor_id) : '',
   };
 
-  companionNames.value = names.slice(0, Math.min(50, Math.max(names.length, f.value.companions)));
-  f.value.companions = companionNames.value.length;
+  companionNames.value = names.slice(0, Math.min(50, Math.max(names.length, Number(fd.companions) || 0)));
+  f.value.companions = companionNames.value.length ? String(companionNames.value.length) : '';
 
   /*
    * วันที่ไปราชการ — ใช้ form_data.dates ถ้ามี (ข้อมูลใหม่)
@@ -196,15 +215,15 @@ function fillFromRecord(rec) {
 }
 
 /** จำนวนช่องเลือกชื่อ = จำนวนคณะที่กรอก (สูงสุด 50 กันข้อมูลผิดปกติ) */
-watch(
-  () => f.value.companions,
-  (n) => {
-    const count = Math.min(50, Math.max(0, parseInt(n, 10) || 0));
-    const arr = companionNames.value.slice(0, count);
-    while (arr.length < count) arr.push('');
-    companionNames.value = arr;
-  },
-);
+  watch(
+    () => f.value.companions,
+    (n) => {
+      const count = Math.min(50, Math.max(0, Math.floor(numVal(n))));
+      const arr = companionNames.value.slice(0, count);
+      while (arr.length < count) arr.push('');
+      companionNames.value = arr;
+    },
+  );
 
 /**
  * ตัวเลือกของช่องที่ index — ตัดรายชื่อที่ถูกเลือกในช่องอื่นออก
@@ -263,17 +282,17 @@ function reset() {
   f.value = {
     writing_at: defaultWritingAt(),
     form_date: todayISO,
-    companions: 0,
+    companions: '',
     travel_subject: '',
     destination: '',
     order_doc: '',
     order_date: '',
     expense_type: 'none',
-    expense_budget_amount: 0,
+    expense_budget_amount: '',
     expense_fund_source: '',
     expense_project: '',
-    expense_project_amount: 0,
-    expense_items: { baht: 0, hotel: 0, transport: 0, other: 0 },
+    expense_project_amount: '',
+    expense_items: { baht: '', hotel: '', transport: '', other: '' },
     vehicle_type: 'gov',
     plate_number: '',
     other_vehicle: '',
@@ -411,7 +430,8 @@ const expenseChecked = ref({ baht: false, hotel: false, transport: false, other:
 
 function toggleExpense(key, on) {
   expenseChecked.value[key] = !!on;
-  if (!on) f.value.expense_items[key] = 0;
+  if (!on) f.value.expense_items[key] = '';
+  else if (!numVal(f.value.expense_items[key])) f.value.expense_items[key] = '';
 }
 
 function onFile(e) {
@@ -428,7 +448,7 @@ function submit() {
   const form_data = {
     writing_at: v.writing_at.trim(),
     form_date: v.form_date || '',
-    companions: parseInt(v.companions, 10) || 0,
+    companions: Math.floor(numVal(v.companions)) || 0,
     // วันที่ไปราชการทั้งหมดที่ติ๊กในปฏิทิน (อาจไม่ต่อเนื่องกัน)
     dates: selectedDates.value.slice().sort(),
     // รายชื่อผู้ร่วมเดินทาง (ช่องเลือกชื่อตามจำนวนคณะ)
@@ -444,18 +464,18 @@ function submit() {
     order_doc: v.order_doc.trim(),
     order_date: v.order_date || '',
     expense_type: v.expense_type,
-    expense_budget_amount: parseFloat(v.expense_budget_amount) || 0,
+    expense_budget_amount: numVal(v.expense_budget_amount),
     expense_fund_source: v.expense_fund_source.trim(),
     expense_project: v.expense_project.trim(),
-    expense_project_amount: parseFloat(v.expense_project_amount) || 0,
+    expense_project_amount: numVal(v.expense_project_amount),
     // รายการที่ไม่ได้ติ๊กช่อง = ไม่ได้ขอเบิก
     // ⚠️ ต้องเช็ค "ติ๊กไว้" ไม่ใช่ "ค่ามากกว่า 0"
     //   ถ้าใช้แค่ค่า: ติ๊กช่องแล้วลืมพิมพ์จำนวน → ยอด 0 ถูกส่งไปเหมือนไม่ได้ติ๊ก
     expense_items: {
-      baht: expenseChecked.value.baht ? parseFloat(v.expense_items.baht) || 0 : 0,
-      hotel: expenseChecked.value.hotel ? parseFloat(v.expense_items.hotel) || 0 : 0,
-      transport: expenseChecked.value.transport ? parseFloat(v.expense_items.transport) || 0 : 0,
-      other: expenseChecked.value.other ? parseFloat(v.expense_items.other) || 0 : 0,
+      baht: expenseChecked.value.baht ? numVal(v.expense_items.baht) : 0,
+      hotel: expenseChecked.value.hotel ? numVal(v.expense_items.hotel) : 0,
+      transport: expenseChecked.value.transport ? numVal(v.expense_items.transport) : 0,
+      other: expenseChecked.value.other ? numVal(v.expense_items.other) : 0,
     },
     vehicle_type: v.vehicle_type,
     plate_number: v.plate_number.trim(),
@@ -562,7 +582,14 @@ const checkboxStyle = { width: '16px', height: '16px', flexShrink: '0', vertical
 
       <div style="margin-bottom: 10px">
         <span>พร้อมด้วยคณะ จำนวน </span>
-        <input v-model.number="f.companions" type="number" min="0" max="50" style="width: 60px; font-size: 14px; text-align: center" />
+        <!-- ผู้ใช้สั่ง 4 ธ.ค. 2569: พิมพ์เครื่องหมาย "," ได้ (type=text + แปลงค่าตอนบันทึก) -->
+        <input
+          id="tf-companions-count"
+          v-model="f.companions"
+          type="text"
+          inputmode="numeric"
+          style="width: 60px; font-size: 14px; text-align: center"
+        />
         <span> คน</span>
       </div>
 
@@ -706,7 +733,13 @@ const checkboxStyle = { width: '16px', height: '16px', flexShrink: '0', vertical
           ขอเบิกค่าใช้จ่ายตามสิทธิจากเงินงบประมาณ ค่าใช้จ่ายบริหารจัดการเขตพื้นที่การศึกษา ของ สพป.แพร่ เขต 2
           ตามระเบียบกระทรวงการคลังว่าด้วยค่าใช้จ่ายในการเดินทางไปราชการ จำนวน
         </label>
-        <input v-model.number="f.expense_budget_amount" type="number" step="0.01" min="0" :style="numStyle" />
+        <input
+          id="tf-expense-budget"
+          v-model="f.expense_budget_amount"
+          type="text"
+          inputmode="decimal"
+          :style="numStyle"
+        />
         <span> บาท</span>
       </div>
 
@@ -717,7 +750,13 @@ const checkboxStyle = { width: '16px', height: '16px', flexShrink: '0', vertical
         <span> โครงการ </span>
         <input v-model="f.expense_project" type="text" style="width: 200px; font-size: 14px; vertical-align: middle" placeholder="ชื่อโครงการ" />
         <span> ตามระเบียบกระทรวงการคลังว่าด้วยค่าใช้จ่ายในการเดินทางไปราชการ จำนวน </span>
-        <input v-model.number="f.expense_project_amount" type="number" step="0.01" min="0" :style="numStyle" />
+        <input
+          id="tf-expense-project"
+          v-model="f.expense_project_amount"
+          type="text"
+          inputmode="decimal"
+          :style="numStyle"
+        />
         <span> บาท</span>
       </div>
 
@@ -735,10 +774,9 @@ const checkboxStyle = { width: '16px', height: '16px', flexShrink: '0', vertical
         <label :for="'tf-exp-' + it.key + '-chk'" :style="labelStyle">{{ it.label }} </label>
         <input
           :id="'tf-exp-' + it.key"
-          v-model.number="f.expense_items[it.key]"
-          type="number"
-          step="0.01"
-          min="0"
+          v-model="f.expense_items[it.key]"
+          type="text"
+          inputmode="decimal"
           :disabled="!expenseChecked[it.key]"
           :style="numStyle"
         />

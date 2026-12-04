@@ -1401,7 +1401,7 @@ check(/:disabled="!expenseChecked\[it\.key\]"/.test(travel),
   'TravelForm: disabled ผูกกับสถานะการติ๊ก (expenseChecked)');
 check(/expenseChecked\.value\[key\]\s*=\s*!!on/.test(travel),
   'TravelForm: มี toggleExpense() จำสถานะการติ๊ก');
-check(/function toggleExpense\(key, on\)[\s\S]{0,200}?if \(!on\)[\s\S]{0,80}?expense_items\[key\]\s*=\s*0/.test(travel),
+check(/function toggleExpense\(key, on\)[\s\S]{0,220}?if \(!on\)[\s\S]{0,80}?expense_items\[key\]\s*=\s*(0|'')/.test(travel),
   'TravelForm: เอาติ๊กออกแล้วล้างค่าในช่อง (ไม่ใช่ค้างยอดเก่าไว้แล้วส่งต่อไป)');
 check(/expenseChecked\.value\.baht\s*\?/.test(travel),
   'TravelForm: ตอนส่งข้อมูลเช็ค "ติ๊กไว้" ไม่ใช่ "ค่ามากกว่า 0"',
@@ -1510,6 +1510,24 @@ check(/ยืนยันการยกเลิกการจองห้อ�
   'กดยกเลิกแล้วมีหน้าต่างยืนยันการยกเลิกก่อนลบ');
 check(/router\.delete\('\/room-bookings\/:id'[\s\S]{0,900}?getUserSystemLevels\(req\.user, 'room'\)\)\.length > 0/.test(opsSrc),
   'เซิร์ฟเวอร์: ผู้อนุมัติจองห้องประชุมลบรายการได้ (ขั้นใดขั้นหนึ่ง)');
+
+/* ── [54] ฟอร์มไปราชการ: ช่องตัวเลข/จำนวนเงินพิมพ์ "," ได้ (ผู้ใช้สั่ง 4 ธ.ค. 2569) ── */
+console.log('\n[54] ยื่นคำขอไปราชการ: พิมพ์เครื่องหมาย , ในช่องตัวเลข/จำนวนเงินได้');
+
+check(/function numVal\(v\) \{[\s\S]{0,220}?replace\(\/,\/g, ''\)/.test(travel),
+  'TravelForm: numVal() ตัดเครื่องหมาย , ก่อนแปลงเป็นตัวเลข');
+check(/v-model="f\.expense_budget_amount"[\s\S]{0,140}?type="text"/.test(travel) &&
+      /v-model="f\.expense_project_amount"[\s\S]{0,140}?type="text"/.test(travel) &&
+      /v-model="f\.expense_items\[it\.key\]"[\s\S]{0,140}?type="text"/.test(travel),
+  'ช่องจำนวนเงินเป็น type="text" (พิมพ์ , ได้)');
+check(/v-model="f\.companions"[\s\S]{0,140}?type="text"/.test(travel),
+  'ช่องจำนวนคณะ (พร้อมด้วยคณะ จำนวน N คน) พิมพ์ , ได้');
+check(!/v-model\.number="f\.expense_/.test(travel) && !/v-model\.number="f\.companions"/.test(travel),
+  'ไม่ใช้ v-model.number กับช่องที่ต้องรับ , (ค่าจะกลายเป็นสตริงว่าง)');
+check(/expense_budget_amount: numVal\(v\.expense_budget_amount\)/.test(travel) &&
+      /expense_project_amount: numVal\(v\.expense_project_amount\)/.test(travel) &&
+      /companions: Math\.floor\(numVal\(v\.companions\)\)/.test(travel),
+  'ตอนบันทึกแปลงค่าโดยตัด , ออกก่อนส่ง (ได้ตัวเลขจริง)');
 
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
