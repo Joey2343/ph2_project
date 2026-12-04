@@ -29,6 +29,8 @@ function check(ok, name, detail = '') {
   const madeBookings = [];
   let oldApprovers = null;
   let hadApprovers = false;
+  let madeRoom = 0;
+  let roomId = 0;
 
   const mkUser = async (tag) => {
     const hash = await auth.hashPassword('Test1234**');
@@ -46,11 +48,10 @@ function check(ok, name, detail = '') {
   };
 
   const mkBooking = async (userId, tag) => {
-    const room = await db.prepare('SELECT id FROM rooms ORDER BY id LIMIT 1').get();
     const info = await db.prepare(`INSERT INTO room_bookings
       (room_id, user_id, date, date_to, start_time, end_time, topic, attendees, status, approval_level, approval_data, created_at, booking_no)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
-      Number(room.id), userId, '2026-12-05', '', '09:00', '10:00',
+      roomId, userId, '2026-12-05', '', '09:00', '10:00',
       `ทดสอบลบจองห้อง ${tag} ${stamp}`, 5, 'pending', 0, '[]', '2026-12-04 08:00:00', 'ทดสอบ/' + tag + '/' + stamp
     );
     const id = Number(info.insertId);
@@ -64,6 +65,17 @@ function check(ok, name, detail = '') {
   };
 
   try {
+    // ฐาน CI ใหม่ยังไม่มีห้องประชุม (seed ตัวอย่างสร้างเฉพาะ `npm run seed`) → สร้างเองชั่วคราว
+    const room = await db.prepare('SELECT id FROM rooms ORDER BY id LIMIT 1').get();
+    if (room) {
+      roomId = Number(room.id);
+    } else {
+      const ins = await db.prepare(`INSERT INTO rooms (name, capacity, location, status, equipment, notes)
+        VALUES (?,?,?,?,?,?)`).run('ทดสอบห้องประชุม (ลบจอง)', 10, '', 'available', '', '');
+      roomId = Number(ins.insertId);
+      madeRoom = roomId;
+    }
+
     // ตั้งผู้อนุมัติชั่วคราว (เก็บค่าเดิมไว้คืน)
     const row = await db.prepare("SELECT value FROM settings WHERE `key` = 'approvers_booking'").get();
     hadApprovers = !!row;
@@ -118,6 +130,9 @@ function check(ok, name, detail = '') {
       }
       for (const id of madeBookings) {
         try { await db.prepare('DELETE FROM room_bookings WHERE id = ?').run(id); } catch (e) { /* ignore */ }
+      }
+      if (madeRoom) {
+        try { await db.prepare('DELETE FROM rooms WHERE id = ?').run(madeRoom); } catch (e) { /* ignore */ }
       }
       for (const id of madeUsers) {
         try { await db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id); } catch (e) { /* ignore */ }
