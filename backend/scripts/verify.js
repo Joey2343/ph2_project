@@ -357,6 +357,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบทะเบียนหนังสือรับ: ทุกคนเห็น แต่แก้/ลบได้เฉพาะเจ้าหน้าที่สารบัญเขต]');
+  results.push(run('test-incoming-registry-readonly', [path.join(__dirname, 'test-incoming-registry-readonly.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบโรงเรียนส่งหนังสือถึงกลุ่มงานใน สพป. (ไม่ผ่านสารบัญเขต · ไม่ลงทะเบียนรับ)]');
   results.push(run('test-school-send-group', [path.join(__dirname, 'test-school-send-group.js')], {
     env: { TEST_BASE_URL },

@@ -450,6 +450,9 @@ async function prepareDocRows(rows, req) {
    *   (แม้ผู้สร้างจะเป็นคนอื่น/บัญชีเก่าที่ถูกลบ) แต่ฝั่งหน้าเว็บเช็คแค่ created_by
    *   → ไม่มีปุ่มลบให้หนังสือที่ลงทะเบียนโดยเจ้าหน้าที่คนก่อน
    *   (ผู้ใช้แจ้ง: หนังสือส่ง 54020001 เลขที่ ศธ 04110.0001/2 · 54020002 เลขที่ 04110.0002/2 ลบไม่ได้)
+   *
+   * ผู้ใช้สั่ง 4 ธ.ค. 2569: แถวใน "ทะเบียนหนังสือรับ" แก้/ลบได้เฉพาะเจ้าหน้าที่สารบัญเขต (+ admin)
+   *   — เจ้าหน้าที่ สพป. คนอื่นเห็นได้อย่างเดียว
    */
   const officeClerk = req.user ? await isOfficeDocStaff(req.user) : false;
   const mySchoolCode = req.user ? schoolCodeOf(req.user) : '';
@@ -460,6 +463,9 @@ async function prepareDocRows(rows, req) {
     delete row.secret_code_hash;
     // สังกัด/กลุ่มงาน (ของ สพป. = กลุ่มงาน · ของสถานศึกษา = ชื่อโรงเรียน)
     row.sangkad = docSangkad(row);
+    const isIncomingRegistryRow =
+      row.doc_type === 'incoming'
+      || (row.doc_type === 'outgoing' && String(row.sender_type || '') === 'school' && Number(row.is_registered) === 1);
     if (!Number(row.is_secret)) {
       row.locked = false;
     } else {
@@ -475,7 +481,8 @@ async function prepareDocRows(rows, req) {
       }
     }
     row.can_edit = !row.locked && (
-      isAdmin || officeClerk || Number(row.created_by) === uid
+      isAdmin || officeClerk
+      || (!isIncomingRegistryRow && Number(row.created_by) === uid)
       || (schoolClerk && mySchoolCode && docSchoolCode(row) === mySchoolCode)
     );
     return row;
@@ -1010,8 +1017,15 @@ router.put('/documents/:id', auth.requireAuth, uploadDocDynamic.array('files', 7
   // สารบัญเขตสามารถลงทะเบียน/แก้ไขหนังสือที่สถานศึกษาหรือบุคคลอื่นส่งมาได้
   // สารบัญสถานศึกษาแก้ไขหนังสือของโรงเรียนตัวเองได้ (แม้ผู้สร้างเป็นบัญชีอื่น — ผู้ใช้สั่ง 11 พ.ย. 2569)
   const isOfficeClerk = !!await db.prepare("SELECT id FROM document_staff WHERE staff_type = 'office' AND user_id = ?").get(req.user.id);
+  /*
+   * ผู้ใช้สั่ง 4 ธ.ค. 2569: แถวใน "ทะเบียนหนังสือรับ" (หนังสือรับ / หนังสือโรงเรียนที่ลงทะเบียนแล้ว)
+   *   แก้ไขได้เฉพาะ admin + เจ้าหน้าที่สารบัญเขต (+ สารบัญสถานศึกษาของโรงเรียนนั้น)
+   *   เจ้าหน้าที่ สพป. คนอื่นดูได้อย่างเดียว
+   */
+  const isIncomingRegistry = row.doc_type === 'incoming'
+    || (row.doc_type === 'outgoing' && String(row.sender_type || '') === 'school' && Number(row.is_registered) === 1);
   let isSchoolClerkHere = false;
-  if (req.user.role !== 'admin' && row.created_by !== req.user.id && !isOfficeClerk) {
+  if (req.user.role !== 'admin') {
     const creator = await db
       .prepare('SELECT user_group, school_code, workplace, current_school FROM users WHERE id = ?')
       .get(row.created_by);
@@ -1024,7 +1038,12 @@ router.put('/documents/:id', auth.requireAuth, uploadDocDynamic.array('files', 7
       creator_workplace: creator ? creator.workplace : '',
     });
     isSchoolClerkHere = rowSchool ? await isSchoolDocClerk(req.user, rowSchool) : false;
-    if (!isSchoolClerkHere) return res.status(403).json({ error: 'ไม่มีสิทธิ์แก้ไขหนังสือนี้' });
+    if (isIncomingRegistry && !isOfficeClerk && !isSchoolClerkHere) {
+      return res.status(403).json({ error: 'เฉพาะเจ้าหน้าที่สารบัญเขตเท่านั้นที่แก้ไขหนังสือในทะเบียนหนังสือรับได้' });
+    }
+    if (row.created_by !== req.user.id && !isOfficeClerk && !isSchoolClerkHere) {
+      return res.status(403).json({ error: 'ไม่มีสิทธิ์แก้ไขหนังสือนี้' });
+    }
   }
   const b = req.body || {};
   let file = row.file;
@@ -1188,8 +1207,20 @@ router.delete('/documents/:id', auth.requireAuth, async (req, res) => {
     creator_workplace: creator ? creator.workplace : '',
   });
   const isSchoolClerkOfDoc = rowSchool ? await isSchoolDocClerk(req.user, rowSchool) : false;
-  if (!await isOfficeDocStaff(req.user) && row.created_by !== req.user.id && !isSchoolClerkOfDoc) {
-    return res.status(403).json({ error: 'ไม่มีสิทธิ์ลบหนังสือนี้' });
+  /*
+   * ผู้ใช้สั่ง 4 ธ.ค. 2569: แถวใน "ทะเบียนหนังสือรับ" ลบได้เฉพาะ admin + เจ้าหน้าที่สารบัญเขต
+   *   (+ สารบัญสถานศึกษาของโรงเรียนนั้น) — เจ้าหน้าที่ สพป. คนอื่นลบไม่ได้
+   */
+  const isIncomingRegistry = row.doc_type === 'incoming'
+    || (row.doc_type === 'outgoing' && String(row.sender_type || '') === 'school' && Number(row.is_registered) === 1);
+  if (req.user.role !== 'admin') {
+    const isOfficeClerk = await isOfficeDocStaff(req.user);
+    if (isIncomingRegistry && !isOfficeClerk && !isSchoolClerkOfDoc) {
+      return res.status(403).json({ error: 'เฉพาะเจ้าหน้าที่สารบัญเขตเท่านั้นที่ลบหนังสือในทะเบียนหนังสือรับได้' });
+    }
+    if (!isOfficeClerk && row.created_by !== req.user.id && !isSchoolClerkOfDoc) {
+      return res.status(403).json({ error: 'ไม่มีสิทธิ์ลบหนังสือนี้' });
+    }
   }
   if (row.file) deleteUploadedFile(row.file);
   if (row.honor_saved_file) deleteUploadedFile(row.honor_saved_file); // ลบไฟล์เกียรติบัตรที่บันทึกไว้ด้วย
@@ -2484,14 +2515,12 @@ router.get('/my-incoming-registered', auth.requireAuth, async (req, res) => {
     }
   }
   else {
-    // เฉพาะสารบัญเขต (หรือ admin) จะเห็นหนังสือที่สถานศึกษาส่งมา (sender_type = 'school')
-    //
-    // "เป็นของสำนักงานเขต" ตัดสินจากฝั่งของผู้สร้างหนังสือ (users.user_group)
-    // ไม่ใช่รหัสโรงเรียน เพราะรหัสสำนักงานเขตถูกถอดออกจากตาราง schools ไปแล้ว
-    // และผู้ใช้ฝั่งสำนักงานไม่มี school_code อยู่แล้ว
-    const isOfficeClerk = await isOfficeDocStaff(req.user);
-    if (isOfficeClerk) sql += " AND (COALESCE(u.user_group, 'office') != 'school' OR d.sender_type = 'school')";
-    else sql += " AND COALESCE(u.user_group, 'office') != 'school'";
+    /*
+     * ผู้ใช้สั่ง 4 ธ.ค. 2569: เจ้าหน้าที่ สพป. **ทุกคน** เห็นแท็บ "ทะเบียนหนังสือรับ"
+     *   → แสดงรายการที่ลงทะเบียนรับแล้วทั้งของสำนักงานและของโรงเรียน (เหมือนที่สารบัญเขตเห็น)
+     *   · สิทธิ์แก้ไข/ลบ ยังเป็นของ admin + เจ้าหน้าที่สารบัญเขตเท่านั้น (ดู prepareDocRows/PUT/DELETE)
+     */
+    sql += " AND (COALESCE(u.user_group, 'office') != 'school' OR d.sender_type = 'school')";
   }
   const yc2 = docYearClause(req.query.year); if (yc2) { sql += yc2.clause; params.push(yc2.arg); }
   // ตัวกรองกลุ่มปฏิบัติ (เช่น กลุ่มส่งเสริมการศึกษาทางไกล เทคโนโลยีสารสนเทศฯ)

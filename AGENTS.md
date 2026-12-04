@@ -1560,6 +1560,19 @@ ph2_project/
   - หน้าเว็บ: `#doc-outgoing-source` (`OUTGOING_SOURCES` · `outgoingSource` ค่าเริ่มต้น `school`)
     · `activeSource` ใช้ร่วมกับแท็บหนังสือรับ (ส่ง `source=` + ใช้ในไฟล์ Excel)
   - เทสต์: `backend/scripts/test-outgoing-source-tabs.js` (อยู่ใน `npm run verify`)
+- **แท็บ "▭ ทะเบียนหนังสือรับ" — เจ้าหน้าที่ สพป. ทุกคนเห็น (อ่านอย่างเดียว)** (ผู้ใช้สั่ง 4 ธ.ค. 2569)
+  - เดิมแท็บนี้เห็นเฉพาะ admin + เจ้าหน้าที่สารบัญเขต → ตอนนี้ `tabs` ใน `DocumentsPage.vue`
+    push `TYPES[2]` ให้ทุกบัญชีที่ไม่ใช่สถานศึกษา (`if (!isSchoolUser.value) out.push(TYPES[2])`)
+  - **ปุ่ม "▭ ลงทะเบียนหนังสือรับ"** ยังแสดงเฉพาะ admin/สารบัญเขต (`show: isAdmin || isOfficeDocStaff`)
+  - **แก้ไข/ลบ** เฉพาะ admin/สารบัญเขต (+ สารบัญสถานศึกษาของโรงเรียนนั้น)
+    · `prepareDocRows()`: `isIncomingRegistryRow` (`doc_type='incoming'` หรือ หนังสือโรงเรียนที่ `is_registered=1`)
+      → `can_edit = isAdmin || officeClerk || schoolClerk…` (ไม่ให้สิทธิ์จาก `created_by` ของแถวทะเบียน)
+    · `PUT /documents/:id` / `DELETE /documents/:id`: ถ้าเป็นแถวทะเบียนรับและไม่ใช่ admin/สารบัญเขต → **403**
+      ("เฉพาะเจ้าหน้าที่สารบัญเขตเท่านั้นที่แก้ไข/ลบหนังสือในทะเบียนหนังสือรับได้")
+    · ปุ่ม "✕ นำออกจากทะเบียน" แสดงเฉพาะ admin/สารบัญเขต
+  - เซิร์ฟเวอร์ `GET /my-incoming-registered` ฝั่งสำนักงาน: แสดงรายการเดียวกับที่สารบัญเขตเห็นทุกคน
+  - เทสต์: `backend/scripts/test-incoming-registry-readonly.js` (10 ข้อ · อยู่ใน `npm run verify`)
+    และ `frontend/scripts/check-form-wiring.mjs` หัวข้อ [53]
 - **"หนังสือรับ" ของเจ้าหน้าที่ สพป. แยก 2 แท็บ** (ผู้ใช้สั่ง 3 ธ.ค. 2569)
   - **🏫 หนังสือรับจากสถานศึกษา** — หนังสือที่ส่งมาจากบัญชีฝั่งสถานศึกษา
     (`sender_type IN ('school','school_to_school')` หรือผู้สร้าง `user_group='school'`)

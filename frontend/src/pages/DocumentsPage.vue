@@ -69,7 +69,12 @@ const isCertStaff = ref(false);
 /** แท็บที่ผู้ใช้เห็น — ฝั่งสถานศึกษาตัดแท็บที่ไม่เกี่ยวออก */
 const tabs = computed(() => {
   const out = [TYPES[0], TYPES[1]];
-  if (isOfficeDocStaff.value || isAdmin.value) out.push(TYPES[2]);
+  /*
+   * ผู้ใช้สั่ง 4 ธ.ค. 2569: เจ้าหน้าที่ สพป. **ทุกคน** เห็นแท็บ "ทะเบียนหนังสือรับ"
+   *   (แต่ไม่มีปุ่มลงทะเบียน/แก้ไข/ลบ — เฉพาะเจ้าหน้าที่สารบัญเขต)
+   *   ฝั่งสถานศึกษาไม่แสดงแท็บนี้
+   */
+  if (!isSchoolUser.value) out.push(TYPES[2]);
   out.push(TYPES[3]);
   if (!isSchoolUser.value) out.push(TYPES[4], TYPES[5], TYPES[6]);
   return out;
@@ -430,11 +435,16 @@ onMounted(async () => {
  * เพราะโรงเรียนมี "เจ้าหน้าที่สารบัญสถานศึกษา" ที่แก้/ลบหนังสือของโรงเรียนได้
  * แม้ผู้สร้างจะเป็นบัญชีอื่น (fallback เงื่อนไขเดิมเมื่อค่าไม่มา)
  */
-const canEditRows = (r) => !r.locked && (
-  r.can_edit !== undefined
-    ? !!r.can_edit
-    : (isAdmin.value || isOfficeDocStaff.value || r.created_by === Auth.user?.id)
-);
+const canEditRows = (r) => {
+  /*
+   * ผู้ใช้สั่ง 4 ธ.ค. 2569: ทุกคนใน สพป. เห็นแท็บ "ทะเบียนหนังสือรับ" ได้
+   *   แต่แก้ไข/ลบไม่ได้ — เฉพาะ admin กับเจ้าหน้าที่สารบัญเขต (+ สารบัญสถานศึกษา)
+   *   ถ้าเซิร์ฟเวอร์ส่ง can_edit มาแล้ว ใช้ค่านั้น (ตรงกับสิทธิ์จริง)
+   */
+  if (r.can_edit !== undefined) return !r.locked && !!r.can_edit;
+  if (currentType.value === 'incoming_reg' && !isAdmin.value && !isOfficeDocStaff.value && !isSchoolUser.value) return false;
+  return !r.locked && (isAdmin.value || isOfficeDocStaff.value || r.created_by === Auth.user?.id);
+};
 const canCert = (r) => isAdmin.value || isCertStaff.value;
 /**
  * ส่งกลับหนังสือให้โรงเรียนแก้ไข ได้เฉพาะ admin หรือเจ้าหน้าที่สารบัญเขต
@@ -1334,9 +1344,9 @@ function showAllYears() {
                   ✎
                 </button>
 
-                <!-- ทะเบียนหนังสือรับ: นำออกจากทะเบียน (หนังสือไม่ถูกลบ) -->
+                <!-- ทะเบียนหนังสือรับ: นำออกจากทะเบียน (หนังสือไม่ถูกลบ) — เฉพาะเจ้าหน้าที่สารบัญเขต -->
                 <button
-                  v-if="currentType === 'incoming_reg'"
+                  v-if="currentType === 'incoming_reg' && (isAdmin || isOfficeDocStaff)"
                   class="btn btn-xs btn-outline danger-btn"
                   title="นำออกจากทะเบียน"
                   @click="unregister(r)"

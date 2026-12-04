@@ -1300,6 +1300,27 @@ check(/d\.sender_type = 'office' AND COALESCE\(d\.is_dispatch, 0\) = 1/.test(adm
   'เซิร์ฟเวอร์: แท็บหนังสือรับภายในเขต = เฉพาะที่ส่งผ่าน "✉ ส่งไปรณีย์ภายในเขต" (is_dispatch=1)');
 check(!/\(d\.sender_type = 'school' AND COALESCE\(d\.is_registered, 0\) = 1\)/.test(adminRouteUploadSrc),
   'เซิร์ฟเวอร์: ไม่เอาหนังสือในทะเบียนหนังสือรับมาแสดงในแท็บภายในเขต');
+
+/* ── [53] ทะเบียนหนังสือรับ: ทุกคนใน สพป. เห็น แต่แก้/ลบเฉพาะสารบัญเขต (ผู้ใช้สั่ง 4 ธ.ค. 2569) ── */
+console.log('\n[53] ทะเบียนหนังสือรับ: เปิดให้ทุกคนเห็นแบบอ่านอย่างเดียว');
+
+const docsPageRegSrc = readFileSync(join(ROOT, 'src', 'pages', 'DocumentsPage.vue'), 'utf8');
+check(/if \(!isSchoolUser\.value\) out\.push\(TYPES\[2\]\)/.test(docsPageRegSrc),
+  'DocumentsPage: เจ้าหน้าที่ สพป. ทุกคนเห็นแท็บ "ทะเบียนหนังสือรับ"');
+check(/\{ label: '▭ ลงทะเบียนหนังสือรับ', bg: '#0f766e', show: isAdmin\.value \|\| isOfficeDocStaff\.value/.test(docsPageRegSrc),
+  'ปุ่ม "ลงทะเบียนหนังสือรับ" แสดงเฉพาะ admin/เจ้าหน้าที่สารบัญเขต');
+check(/currentType\.value === 'incoming_reg' && !isAdmin\.value && !isOfficeDocStaff\.value && !isSchoolUser\.value\) return false;/.test(docsPageRegSrc),
+  'DocumentsPage: แถวในทะเบียนหนังสือรับแก้/ลบไม่ได้สำหรับเจ้าหน้าที่ทั่วไป');
+check(/v-if="currentType === 'incoming_reg' && \(isAdmin \|\| isOfficeDocStaff\)"/.test(docsPageRegSrc),
+  'ปุ่ม "นำออกจากทะเบียน" แสดงเฉพาะ admin/เจ้าหน้าที่สารบัญเขต');
+check(/const isIncomingRegistryRow =[\s\S]{0,900}?!isIncomingRegistryRow && Number\(row\.created_by\) === uid/.test(adminRouteUploadSrc) &&
+      /row\.can_edit = !row\.locked && \(\s*isAdmin \|\| officeClerk/.test(adminRouteUploadSrc),
+  'เซิร์ฟเวอร์: can_edit ของแถวทะเบียนหนังสือรับ = admin/สารบัญเขตเท่านั้น');
+check(/เฉพาะเจ้าหน้าที่สารบัญเขตเท่านั้นที่แก้ไขหนังสือในทะเบียนหนังสือรับได้/.test(adminRouteUploadSrc) &&
+      /เฉพาะเจ้าหน้าที่สารบัญเขตเท่านั้นที่ลบหนังสือในทะเบียนหนังสือรับได้/.test(adminRouteUploadSrc),
+  'เซิร์ฟเวอร์: PUT/DELETE ของทะเบียนหนังสือรับ จำกัดสิทธิ์');
+check(/sql \+= " AND \(COALESCE\(u\.user_group, 'office'\) != 'school' OR d\.sender_type = 'school'\)"/.test(adminRouteUploadSrc),
+  'เซิร์ฟเวอร์: ทะเบียนหนังสือรับเห็นรายการเดียวกับที่สารบัญเขตเห็น');
 check(/OR \(d\.sender_type = 'office' AND COALESCE\(d\.is_dispatch, 0\) = 1 AND d\.created_by = \?\)/.test(adminRouteUploadSrc),
   'เซิร์ฟเวอร์: ผู้ส่งเห็นใบไปรณีย์ที่ตัวเองส่ง (สถานะอ่านแล้ว)');
 const exportExtraSrc = readFileSync(join(ROOT, 'src', 'components', 'documents', 'DocumentsExportModal.vue'), 'utf8');
