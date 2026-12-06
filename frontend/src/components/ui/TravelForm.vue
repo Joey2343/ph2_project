@@ -15,6 +15,7 @@ import { UI } from '../../ui/ui.js';
 import { Auth } from '../../stores/auth.js';
 import api from '../../api/client.js';
 import { schoolDisplayName } from '../../lib/school-name.js';
+import { approvePositionOptions } from '../../lib/approve-position.js';
 import AppModal from './AppModal.vue';
 import ThaiDateField from './ThaiDateField.vue';
 
@@ -43,6 +44,61 @@ const titleName = computed(() => user.value.title || '');
 
 /** หน้าต่างของสถานศึกษา (แยกจากของ สพป. อย่างชัดเจน) */
 const isSchoolScope = computed(() => props.scope === 'school');
+
+/* ---------- admin แก้ไขผลการพิจารณา (ผู้ใช้สั่ง 6 ธ.ค. 2569) ---------- */
+/*
+ * admin แก้ไขรายการที่อนุมัติแล้วได้ รวมถึง "ติ๊ก อนุญาต/อนุมัติ" ในเอกสาร
+ *   ผลการพิจารณาเก็บใน travel_requests.approval_data[] แต่ละขั้นมี note = JSON
+ *   { choices: [...], reasonMap: {...} } และ position ของผู้ลงนาม
+ *   → ฟอร์มแก้ไข (admin) แสดงตัวเลือกของแต่ละขั้นให้ติ๊ก/แก้ตำแหน่ง แล้วส่งกลับเป็น approval_data
+ */
+const isAdminUser = computed(() => Auth.isAdmin());
+const ADMIN_OPTS_OFFICE = [
+  { key: 'ควรอนุญาต', reason: false },
+  { key: 'ไม่ควรอนุญาต', reason: true },
+  { key: 'ควรอนุมัติ', reason: false },
+  { key: 'ไม่ควรอนุมัติ', reason: true },
+  { key: 'อนุญาต', reason: false },
+  { key: 'ไม่อนุญาต', reason: true },
+  { key: 'อนุมัติ', reason: false },
+  { key: 'ไม่อนุมัติ', reason: true },
+];
+const ADMIN_OPTS_SCHOOL = [
+  { key: 'ควรอนุญาต', reason: false },
+  { key: 'ไม่ควรอนุญาต', reason: true },
+  { key: 'อนุญาต', reason: false },
+  { key: 'ไม่อนุญาต', reason: true },
+];
+const adminOpts = computed(() => (isSchoolScope.value ? ADMIN_OPTS_SCHOOL : ADMIN_OPTS_OFFICE));
+/** ผลการพิจารณาที่มีอยู่ — [{ level, name, position, choices: [], reasons: {} }] */
+const adminAppr = ref([]);
+
+function loadAdminApprovals(rec) {
+  adminAppr.value = [];
+  if (!rec || !isAdminUser.value) return;
+  const list = Array.isArray(rec.approvals) ? rec.approvals : [];
+  adminAppr.value = list.map((a) => {
+    let n = {};
+    try { n = typeof a.note === 'string' ? JSON.parse(a.note || '{}') : (a.note || {}); } catch (e) { n = {}; }
+    if (!n || typeof n !== 'object') n = {};
+    return {
+      level: Number(a.level) || 0,
+      name: a.name || '',
+      position: a.position || '',
+      choices: Array.isArray(n.choices) ? n.choices.map(String) : [],
+      reasons: n.reasonMap && typeof n.reasonMap === 'object' ? { ...n.reasonMap } : {},
+    };
+  });
+}
+
+function toggleAdminChoice(row, key, on) {
+  const set = new Set(row.choices);
+  if (on) set.add(key); else set.delete(key);
+  row.choices = [...set];
+}
+
+/** ตำแหน่งที่ลงนาม — ใช้ตัวเลือกกลางเดียวกันกับหน้าอนุมัติ */
+const adminPosOptions = computed(() => approvePositionOptions(Auth.user?.position));
 
 /**
  * "เขียนที่" เริ่มต้น
@@ -186,6 +242,8 @@ onMounted(async () => {
   }
   // โหมดแก้ไข: เติมค่าจาก record เดิม (ต้องรอ staff โหลดก่อน เพื่อจับคู่ชื่อ→id ได้)
   if (props.record) fillFromRecord(props.record);
+  // admin: เตรียมผลการพิจารณาที่มีอยู่ให้แก้ไขได้ (ผู้ใช้สั่ง 6 ธ.ค. 2569)
+  if (props.record) loadAdminApprovals(props.record);
 });
 
 /**
@@ -493,8 +551,7 @@ function submit() {
   if (!selectedDates.value.length) return UI.toast('กรุณาติ๊กเลือกวันที่ไปราชการในปฏิทิน', 'error');
 
   const form_data = {
-    writing_at: v.writing_at.trim(),
-    form_date: v.form_date || '',
+    writing_at: v.writing_at.trim(),    form_date: v.form_date || '',
     companions: Math.floor(numVal(v.companions)) || 0,
     // วันที่ไปราชการทั้งหมดที่ติ๊กในปฏิทิน (อาจไม่ต่อเนื่องกัน)
     dates: selectedDates.value.slice().sort(),
@@ -529,6 +586,25 @@ function submit() {
     other_vehicle: v.other_vehicle.trim(),
   };
 
+  /*
+   * admin แก้ไขผลการพิจารณา (ผู้ใช้สั่ง 6 ธ.ค. 2569)
+   *   ส่งมาเป็น array [{ level, position, note }] — backend รวมเข้ากับ approval_data เดิม
+   *   (เฉพาะ admin เท่านั้นที่ backend ยอมให้แก้)
+   */
+  const approvalPatch = (isAdminUser.value && adminAppr.value.length)
+    ? adminAppr.value.map((a) => {
+      const reasonMap = {};
+      for (const o of adminOpts.value) {
+        if (o.reason && String(a.reasons[o.key] || '').trim()) reasonMap[o.key] = String(a.reasons[o.key]).trim();
+      }
+      return {
+        level: a.level,
+        position: a.position || '',
+        note: JSON.stringify({ choices: a.choices, reasonMap }),
+      };
+    })
+    : undefined;
+
   emit('submit', {
     travel_subject: v.travel_subject.trim(),
     /*
@@ -548,6 +624,8 @@ function submit() {
     attachment: attachment.value,
     // ผู้บังคับบัญชาขั้นต้นที่เลือกเอง (เฉพาะฝั่ง สพป.) — ผู้ใช้สั่ง 30 พ.ย. 2569
     chosen_supervisor_id: isSchoolScope.value ? '' : (Number(v.chosen_supervisor_id) || 0),
+    // admin: ผลการพิจารณาที่แก้ไข (ไม่ส่ง = ไม่แตะ)
+    ...(approvalPatch ? { approval_data: approvalPatch } : {}),
   });
 }
 
@@ -886,6 +964,52 @@ const checkboxStyle = { width: '16px', height: '16px', flexShrink: '0', vertical
           </div>
         </div>
       </template>
+
+      <!-- ---------- admin: แก้ไขผลการพิจารณา (ผู้ใช้สั่ง 6 ธ.ค. 2569) ---------- -->
+      <template v-if="isEdit && isAdminUser && adminAppr.length">
+        <div style="font-weight: bold; text-decoration: underline; margin-top: 14px; margin-bottom: 5px">
+          ผลการพิจารณา (แก้ไขโดยผู้ดูแลระบบ)
+        </div>
+        <div class="hint" style="margin-bottom: 8px; color: #b45309">
+          ใช้แก้กรณีติ๊กผลการพิจารณาผิด หรือแก้ตำแหน่งผู้ลงนาม — บันทึกแล้วเอกสารจะแสดงตามที่แก้
+        </div>
+        <div
+          v-for="(a, ai) in adminAppr"
+          :key="'ap' + a.level"
+          class="tf-admin-appr"
+        >
+          <div style="font-weight: 600; margin-bottom: 6px">
+            ขั้นที่ {{ ai + 1 }} — {{ a.name || '-' }}
+          </div>
+          <div class="tf-admin-opts">
+            <label v-for="o in adminOpts" :key="o.key" class="tf-admin-opt">
+              <input
+                type="checkbox"
+                :id="'tf-ap-' + a.level + '-' + o.key"
+                :checked="a.choices.includes(o.key)"
+                @change="toggleAdminChoice(a, o.key, $event.target.checked)"
+              />
+              <span>{{ o.key }}</span>
+            </label>
+          </div>
+          <div v-for="o in adminOpts.filter((x) => x.reason && a.choices.includes(x.key))" :key="'rs' + o.key" style="margin-top: 6px">
+            <label style="font-size: 13px; color: #334155">เหตุผล ({{ o.key }})</label>
+            <input
+              :id="'tf-ap-reason-' + a.level + '-' + o.key"
+              v-model="a.reasons[o.key]"
+              type="text"
+              style="width: 100%; box-sizing: border-box; font-size: 14px"
+            />
+          </div>
+          <div style="margin-top: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+            <label style="font-size: 13px; color: #334155">ตำแหน่งที่ลงนาม</label>
+            <select :id="'tf-ap-pos-' + a.level" v-model="a.position" style="min-width: 320px; font-size: 14px">
+              <option value="">— ใช้ตำแหน่งเดิมของผู้พิจารณา —</option>
+              <option v-for="p in adminPosOptions" :key="p" :value="p">{{ p }}</option>
+            </select>
+          </div>
+        </div>
+      </template>
     </div>
 
     <template #footer>
@@ -899,6 +1023,38 @@ const checkboxStyle = { width: '16px', height: '16px', flexShrink: '0', vertical
 
 <style scoped>
 /* ใช้คลาสจาก theme.css ของเดิมทั้งหมด */
+
+/*
+ * ส่วน "ผลการพิจารณา (แก้ไขโดยผู้ดูแลระบบ)" — ผู้ใช้สั่ง 6 ธ.ค. 2569
+ *   ตัวเลือกเป็น grid ที่ตัดบรรทัดได้ ไม่ทับกันบนจอแคบ (เหมือน MemoDecide)
+ */
+.tf-admin-appr {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  background: #f8fafc;
+}
+.tf-admin-opts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 4px 10px;
+}
+.tf-admin-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 14px;
+  white-space: normal;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.tf-admin-opt input {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
 
 /*
  * ช่องเลือกชื่อคณะ — แบ่งคอลัมน์ละ 15 ช่อง

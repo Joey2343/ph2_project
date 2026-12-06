@@ -1622,6 +1622,22 @@ ph2_project/
     (ปุ่ม "▭ ลงทะเบียนหนังสือรับ" ที่ไม่มีแถวต้นทางจะสร้างแถวใหม่ — ไม่ผูกกับหนังสือรับฉบับใด)
   - เทสต์กันไว้ที่ `backend/scripts/test-incoming-reg-no.js` (อยู่ใน `npm run verify`)
     และ `frontend/scripts/check-form-wiring.mjs` หัวข้อ ㊴
+- **admin แก้ไขคำขอไปราชการได้ทุกสถานะ + แก้ผลการพิจารณา** (ผู้ใช้สั่ง 6 ธ.ค. 2569)
+  - ปุ่ม **✎ แก้ไข** ในรายการ `#/travel` และ `#/travel-school` แสดงให้ admin **ทุกแถว**
+    (`canEditTravel()` → `if (Auth.isAdmin()) return true;`)
+  - ฟอร์มแก้ไขของ admin มีส่วน **"ผลการพิจารณา (แก้ไขโดยผู้ดูแลระบบ)"**
+    (`#tf-ap-<level>-<ตัวเลือก>`) ต่อขั้น:
+    · ติ๊ก/ยกเลิก ตัวเลือกได้ทั้งชุด (สพป.: ควรอนุญาต · ไม่ควรอนุญาต · ควรอนุมัติ · ไม่ควรอนุมัติ ·
+      อนุญาต · ไม่อนุญาต · อนุมัติ · ไม่อนุมัติ · สถานศึกษา: 4 ตัวเลือกแรก/อนุญาต)
+    · ช่องเหตุผลของตัวเลือกที่ขึ้นต้นด้วย "ไม่" (`#tf-ap-reason-<level>-<ตัวเลือก>`)
+    · เลือกตำแหน่งลงนาม (`#tf-ap-pos-<level>` · `approvePositionOptions`)
+  - ส่งกลับเป็น `approval_data` = `[{ level, note, position }]` · เซิร์ฟเวอร์
+    (`isAdmin && b.approval_data !== undefined`) รวมเข้ากับ `approval_data` เดิม **โดยคงผู้พิจารณา/เวลาเดิม**
+    เปลี่ยนเฉพาะ `note` (JSON `{choices, reasonMap}`) กับ `position`
+  - admin แก้ `chosen_supervisor_id` ได้แม้อนุมัติแล้ว (เดิมบล็อกทุกคน)
+  - เจ้าของ (ไม่ใช่ admin) ยังแก้ได้เฉพาะ pending/returned และยังไม่ได้อนุมัติขั้นต้น
+  - เทสต์: `backend/scripts/test-travel-admin-edit.js` (11 ข้อ · อยู่ใน `npm run verify`)
+    + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [55]
 - **ฟอร์ม "✈ ยื่นคำขอไปราชการ" พิมพ์เครื่องหมาย "," ได้** (ผู้ใช้สั่ง 4 ธ.ค. 2569)
   - ช่อง **จำนวนเงิน/ตัวเลข** เปลี่ยนจาก `type="number"` → **`type="text"` + `inputmode="decimal"`**
     (`#tf-expense-budget` · `#tf-expense-project` · `#tf-exp-<key>` · ช่อง "พร้อมด้วยคณะ จำนวน N คน")

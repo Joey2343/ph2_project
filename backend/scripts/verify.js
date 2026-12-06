@@ -357,6 +357,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบ admin แก้ไขคำขอไปราชการที่อนุมัติแล้ว + แก้ผลการพิจารณา]');
+  results.push(run('test-travel-admin-edit', [path.join(__dirname, 'test-travel-admin-edit.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบทะเบียนหนังสือรับ: ทุกคนเห็น แต่แก้/ลบได้เฉพาะเจ้าหน้าที่สารบัญเขต]');
   results.push(run('test-incoming-registry-readonly', [path.join(__dirname, 'test-incoming-registry-readonly.js')], {
     env: { TEST_BASE_URL },

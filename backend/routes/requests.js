@@ -1001,7 +1001,8 @@ router.put('/travel/:id', auth.requireAuth, uploadTravelDyn.single('attachment')
   let chosenSupervisorId = Number(row.chosen_supervisor_id) || null;
   if (b.chosen_supervisor_id !== undefined) {
     const wantId = Number(b.chosen_supervisor_id) || 0;
-    if (Number(row.approval_level) > 0) {
+    // ผู้ใช้สั่ง 6 ธ.ค. 2569: admin แก้ไขได้แม้อนุมัติแล้ว
+    if (Number(row.approval_level) > 0 && !isAdmin) {
       return res.status(403).json({ error: 'อนุมัติขั้นต้นแล้ว แก้ไขผู้บังคับบัญชาขั้นต้นไม่ได้' });
     }
     if (wantId) {
@@ -1030,6 +1031,30 @@ router.put('/travel/:id', auth.requireAuth, uploadTravelDyn.single('attachment')
     chosenSupervisorId,
     id,
   );
+
+  /*
+   * ผู้ใช้สั่ง 6 ธ.ค. 2569: admin แก้ไข "ผลการพิจารณา" (ติ๊ก อนุญาต/อนุมัติ) ได้
+   *   แม้รายการจะอนุมัติครบแล้ว — ส่งมาเป็น JSON array [{ level, note, position }]
+   *   · note = JSON { choices: [...], reasonMap: {...} } (รูปแบบเดียวกับตอนกดอนุมัติ)
+   *   · คงข้อมูลเดิมของแต่ละขั้นไว้ (ผู้พิจารณา/ชื่อ/ตำแหน่ง/เวลา) เปลี่ยนเฉพาะที่ส่งมา
+   */
+  if (isAdmin && b.approval_data !== undefined) {
+    let patchList = [];
+    try {
+      patchList = typeof b.approval_data === 'string' ? JSON.parse(b.approval_data || '[]') : b.approval_data;
+    } catch (_e) { patchList = []; }
+    if (Array.isArray(patchList) && patchList.length) {
+      const arr = approvals.parseApprovals(row.approval_data) || [];
+      for (const p of patchList) {
+        const lv = Number(p && p.level);
+        const entry = arr.find((x) => Number(x.level) === lv);
+        if (!entry) continue;
+        if (p.note !== undefined) entry.note = String(p.note || '').slice(0, 2000);
+        if (p.position !== undefined) entry.position = String(p.position || '').slice(0, 300);
+      }
+      await db.prepare('UPDATE travel_requests SET approval_data = ? WHERE id = ?').run(JSON.stringify(arr), id);
+    }
+  }
 
   // ลบไฟล์แนบเดิม "หลัง" บันทึกสำเร็จเท่านั้น (กันไฟล์หายถ้า UPDATE ล้มเหลว)
   if (oldFile && oldFile !== form_data.attachment) deleteUploadedFile(oldFile);

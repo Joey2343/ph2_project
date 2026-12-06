@@ -251,11 +251,12 @@ function openEdit(r) {
  * ผู้จองแก้ไขคำขอของตัวเองได้ (ผู้ใช้สั่ง 5 พ.ย. 2569)
  *   · เฉพาะตอนที่ยังไม่มีใครอนุมัติ (pending + approval_level = 0)
  *   · ผู้ใช้สั่ง 26 พ.ย. 2569: คำขอที่ถูก "ส่งกลับเพื่อแก้ไข" (returned) แก้ได้เช่นกัน
- *   · admin แก้ได้ตราบที่ยัง pending/returned
+ *   · ผู้ใช้สั่ง 6 ธ.ค. 2569: **admin แก้ไขได้ทุกสถานะ** (แม้อนุมัติครบแล้ว)
+ *     รวมถึงแก้ผลการพิจารณา (ติ๊ก อนุญาต/อนุมัติ) ในฟอร์มแก้ไข
  */
 function canEditTravel(r) {
+  if (Auth.isAdmin()) return true;
   const editable = r.status === 'pending' || r.status === 'returned';
-  if (Auth.isAdmin()) return editable;
   return r.user_id === Auth.user?.id && editable && !Number(r.approval_level || 0);
 }
 

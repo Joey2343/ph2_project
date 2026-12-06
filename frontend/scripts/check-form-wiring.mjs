@@ -1542,6 +1542,26 @@ check(/:value="f\.expense_budget_amount"[\s\S]{0,200}?@input="onMoneyInput\('exp
 check(/:value="f\.companions"[\s\S]{0,160}?@input="onIntInput\('companions', \$event\)"/.test(travel),
   'ช่องจำนวนคณะจัดรูป , อัตโนมัติ');
 
+/* ── [55] admin แก้ไขคำขอไปราชการได้ทุกสถานะ + แก้ผลการพิจารณา (ผู้ใช้สั่ง 6 ธ.ค. 2569) ── */
+console.log('\n[55] admin แก้ไขคำขอไปราชการที่อนุมัติแล้ว + แก้ผลการพิจารณา');
+
+const travelPageAdminSrc = readFileSync(join(ROOT, 'src', 'pages', 'TravelPage.vue'), 'utf8');
+check(/function canEditTravel\(r\) \{\s*\n\s*if \(Auth\.isAdmin\(\)\) return true;/.test(travelPageAdminSrc),
+  'TravelPage: admin เห็นปุ่มแก้ไขทุกสถานะ (แม้อนุมัติแล้ว)');
+check(/const isAdminUser = computed\(\(\) => Auth\.isAdmin\(\)\)/.test(travel),
+  'TravelForm: รู้ว่าผู้ใช้เป็น admin');
+check(/function loadAdminApprovals\(rec\)/.test(travel) &&
+      /adminAppr\.value = list\.map/.test(travel),
+  'TravelForm: โหลดผลการพิจารณาเดิมมาแก้ไข (choices/reasonMap/position)');
+check(/ผลการพิจารณา \(แก้ไขโดยผู้ดูแลระบบ\)/.test(travel) &&
+      /id="'tf-ap-' \+ a\.level \+ '-' \+ o\.key"/.test(travel),
+  'TravelForm: มีส่วนติ๊กผลการพิจารณาต่อขั้น (อนุญาต/อนุมัติ ฯลฯ)');
+check(/approval_data: approvalPatch/.test(travel) &&
+      /note: JSON\.stringify\(\{ choices: a\.choices, reasonMap \}\)/.test(travel),
+  'TravelForm: ส่ง approval_data กลับไปพร้อมการบันทึก');
+check(/isAdmin && b\.approval_data !== undefined/.test(readFileSync(join(ROOT, '..', 'backend', 'routes', 'requests.js'), 'utf8')),
+  'เซิร์ฟเวอร์: PUT /travel/:id รับ approval_data (เฉพาะ admin)');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);
