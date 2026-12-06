@@ -1576,15 +1576,16 @@ function showAllYears() {
   <DocumentsFilesModal v-if="filesDoc" :doc="filesDoc" @close="filesDoc = null" />
 
   <!-- ⚠️ ต้องเป็น modal ตัวสุดท้ายของหน้า — modal ใหม่ให้วางไว้ "ก่อน" ตัวนี้เสมอ -->
-  <DocumentsReturnModal :doc="returnDoc" @close="returnDoc = null" @returned="onReturned" />
-
-  <!-- ส่งต่อหนังสือ (หนังสือรับภายในเขต) — ผู้ใช้สั่ง 6 ธ.ค. 2569 -->
+  <!-- ส่งต่อหนังสือ (หนังสือรับภายในเขต) — ผู้ใช้สั่ง 6 ธ.ค. 2569
+       (ต้องอยู่ "ก่อน" DocumentsReturnModal เพราะ dialog ส่งกลับต้องเป็นตัวสุดท้าย) -->
   <DocumentsForwardModal
     v-if="forwardDoc"
     :doc="forwardDoc"
     @close="forwardDoc = null"
     @forwarded="onForwarded"
   />
+
+  <DocumentsReturnModal :doc="returnDoc" @close="returnDoc = null" @returned="onReturned" />
 
 </template>
 
