@@ -794,7 +794,7 @@ check(/status === 'returned' && record\.revision_note/.test(
 check(/router\.put\('\/travel\/:id\/return'/.test(tripsBackend), 'เซิร์ฟเวอร์: มี PUT /travel/:id/return');
 check(/travel_requests SET status = 'returned', revision_note = \?/.test(tripsBackend),
   'เซิร์ฟเวอร์: บันทึกสถานะ returned + เหตุผล');
-check(/resubmitted: wasReturned/.test(tripsBackend) &&
+check(/resubmitted: resubmit/.test(tripsBackend) &&
       /travel_requests SET status = 'pending', revision_note = NULL/.test(tripsBackend),
   'เซิร์ฟเวอร์: ผู้ยื่นแก้ไขแล้วกลับเข้าสายอนุมัติ (pending)');
 check(/revision_note/.test(dbSrc) && /returned_at/.test(dbSrc), 'ฐานข้อมูล: มีคอลัมน์ revision_note/returned_at');
@@ -1559,8 +1559,18 @@ check(/ผลการพิจารณา \(แก้ไขโดยผู้�
 check(/approval_data: approvalPatch/.test(travel) &&
       /note: JSON\.stringify\(\{ choices: a\.choices, reasonMap \}\)/.test(travel),
   'TravelForm: ส่ง approval_data กลับไปพร้อมการบันทึก');
+check(/const applicant = computed\(\(\) => \{[\s\S]{0,320}?r\.user_title \|\| ''/.test(travel) &&
+      /const titleName = computed\(\(\) => applicant\.value\.title/.test(travel) &&
+      /\{\{ applicant\.position \|\| '-' \}\}/.test(travel),
+  'TravelForm: โหมดแก้ไขแสดงชื่อ/ตำแหน่งของเจ้าของรายการ (ไม่ใช่ admin)');
+check(/const raw = a\.workplace \|\| a\.department \|\| a\.group/.test(travel),
+  'TravelForm: กลุ่ม/หน่วยในฟอร์มแก้ไขใช้ข้อมูลเจ้าของรายการ');
+check(/return schoolDisplayName\(a\.current_school \|\| a\.workplace \|\| ''\)/.test(travel),
+  'TravelForm: "เขียนที่" ของสถานศึกษาใช้โรงเรียนของเจ้าของรายการ');
 check(/isAdmin && b\.approval_data !== undefined/.test(readFileSync(join(ROOT, '..', 'backend', 'routes', 'requests.js'), 'utf8')),
   'เซิร์ฟเวอร์: PUT /travel/:id รับ approval_data (เฉพาะ admin)');
+check(/const resubmit = wasReturned && !isAdmin;/.test(readFileSync(join(ROOT, '..', 'backend', 'routes', 'requests.js'), 'utf8')),
+  'เซิร์ฟเวอร์: admin แก้ไขแล้วคงสถานะเดิม (resubmit เฉพาะเจ้าของ)');
 
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);

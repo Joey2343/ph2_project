@@ -362,6 +362,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบ admin แก้ไขคำขอไปราชการแล้วคงขั้นตอนเดิม]');
+  results.push(run('test-travel-admin-keep-step', [path.join(__dirname, 'test-travel-admin-keep-step.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบทะเบียนหนังสือรับ: ทุกคนเห็น แต่แก้/ลบได้เฉพาะเจ้าหน้าที่สารบัญเขต]');
   results.push(run('test-incoming-registry-readonly', [path.join(__dirname, 'test-incoming-registry-readonly.js')], {
     env: { TEST_BASE_URL },

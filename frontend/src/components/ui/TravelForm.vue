@@ -37,10 +37,36 @@ const buddhaYear = new Date().getFullYear() + 543;
 
 /* ---------- ค่าเริ่มต้นของผู้ยื่น ---------- */
 const user = computed(() => Auth.user || {});
-const fullName = computed(() =>
-  [user.value.first_name || '', user.value.last_name || ''].filter(Boolean).join(' '),
-);
-const titleName = computed(() => user.value.title || '');
+
+/**
+ * ข้อมูล "ผู้ยื่นคำขอ" ที่ใช้แสดงหัวฟอร์ม/เขียนที่
+ *
+ * ผู้ใช้สั่ง 6 ธ.ค. 2569: admin กดแก้ไขรายการของคนอื่น → ต้องยังเป็นชื่อ/ตำแหน่ง
+ *   ของ **เจ้าของรายการ** ไม่ใช่ของ admin ที่ล็อกอินอยู่
+ *   → โหมดแก้ไข (มี record) ใช้ข้อมูลผู้สร้างที่ API ส่งมา (user_title/full_name/position/workplace)
+ */
+const applicant = computed(() => {
+  const r = props.record;
+  if (!r) return user.value;
+  return {
+    title: r.user_title || '',
+    first_name: r.first_name || '',
+    last_name: r.last_name || '',
+    full_name: r.full_name || '',
+    position: r.position || '',
+    workplace: r.workplace || '',
+    current_school: r.current_school || r.workplace || '',
+    department: '',
+    group: '',
+  };
+});
+
+const fullName = computed(() => {
+  const a = applicant.value;
+  const parts = [a.first_name || '', a.last_name || ''].filter(Boolean).join(' ');
+  return parts || a.full_name || '';
+});
+const titleName = computed(() => applicant.value.title || '');
 
 /** หน้าต่างของสถานศึกษา (แยกจากของ สพป. อย่างชัดเจน) */
 const isSchoolScope = computed(() => props.scope === 'school');
@@ -108,12 +134,14 @@ const adminPosOptions = computed(() => approvePositionOptions(Auth.user?.positio
  */
 function defaultWritingAt() {
   if (!isSchoolScope.value) return 'สำนักงานเขตพื้นที่การศึกษาประถมศึกษาแพร่ เขต 2';
-  return schoolDisplayName(user.value.current_school || user.value.workplace || '');
+  const a = applicant.value;
+  return schoolDisplayName(a.current_school || a.workplace || '');
 }
 
 /** กลุ่ม/หน่วย — สถานศึกษาใช้ชื่อโรงเรียน (ตัดรหัสออก ใช้คำว่า "โรงเรียน") */
 const deptText = computed(() => {
-  const raw = user.value.workplace || user.value.department || user.value.group || '-';
+  const a = applicant.value;
+  const raw = a.workplace || a.department || a.group || '-';
   return isSchoolScope.value ? schoolDisplayName(raw) : raw;
 });
 
@@ -697,7 +725,7 @@ const checkboxStyle = { width: '16px', height: '16px', flexShrink: '0', vertical
         <span>ข้าพเจ้า </span>
         <span style="font-weight: bold">{{ titleName }}{{ fullName }}</span>
         <span> ตำแหน่ง </span>
-        <span style="font-weight: bold">{{ user.position || '-' }}</span>
+        <span style="font-weight: bold">{{ applicant.position || '-' }}</span>
       </div>
 
       <div :style="lineStyle">

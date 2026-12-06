@@ -958,6 +958,12 @@ router.put('/travel/:id', auth.requireAuth, uploadTravelDyn.single('attachment')
     }
   }
   const wasReturned = row.status === 'returned';
+  /*
+   * ผู้ใช้สั่ง 6 ธ.ค. 2569: admin แก้ไขแล้ว **ต้องคงสถานะ/ขั้นตอนเดิมไว้**
+   *   → การ "ส่งกลับเข้าสายอนุมัติใหม่" ให้ทำเฉพาะเมื่อเจ้าของเป็นผู้แก้เอง
+   *   (admin แก้รายการที่ถูกส่งกลับ → ยังเป็น returned + เก็บเหตุผลไว้ให้เจ้าของแก้ต่อ)
+   */
+  const resubmit = wasReturned && !isAdmin;
 
   const b = req.body || {};
   if (!b.travel_subject || !String(b.travel_subject).trim()) return res.status(400).json({ error: 'กรุณากรอกเรื่อง/งานที่ไปราชการ' });
@@ -1063,16 +1069,16 @@ router.put('/travel/:id', auth.requireAuth, uploadTravelDyn.single('attachment')
    * เดิมเป็นคำขอที่ถูก "ส่งกลับเพื่อแก้ไข" → บันทึกแล้วส่งเข้าสายอนุมัติใหม่ทันที
    * (ผู้ใช้สั่ง 26 พ.ย. 2569) · แจ้งผู้ตรวจสอบ/ผู้บังคับบัญชาขั้นต้นรายเดิมอีกครั้ง
    */
-  if (wasReturned) {
+  if (resubmit) {
     await db.prepare("UPDATE travel_requests SET status = 'pending', revision_note = NULL, returned_at = NULL, returned_by = NULL, decided_by = NULL, decided_at = NULL WHERE id = ?").run(id);
     await telegram.notifyTravelSubmitted(id);
   }
 
   res.json({
     ok: true,
-    message: wasReturned ? 'แก้ไขและส่งคำขอใหม่เรียบร้อย' : 'บันทึกการแก้ไขคำขอไปราชการเรียบร้อย',
-    resubmitted: wasReturned,
-    row: wasReturned ? { status: 'pending', revision_note: '', returned_at: null, returned_by: null, decided_by: null, decided_at: null } : undefined,
+    message: resubmit ? 'แก้ไขและส่งคำขอใหม่เรียบร้อย' : 'บันทึกการแก้ไขคำขอไปราชการเรียบร้อย',
+    resubmitted: resubmit,
+    row: resubmit ? { status: 'pending', revision_note: '', returned_at: null, returned_by: null, decided_by: null, decided_at: null } : undefined,
   });
 });
 
