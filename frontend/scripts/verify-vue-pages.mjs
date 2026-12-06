@@ -701,12 +701,17 @@ const VUE_PAGES = {
           setter.call(amt('baht'), '1500.50');
           amt('baht').dispatchEvent(new Event('input', { bubbles: true }));
           await wait(250);
-          if (String(amt('baht').value).indexOf('1500') !== 0) die('พิมพ์ตัวเลขไม่ได้ ได้ "' + amt('baht').value + '"');
+          /*
+           * ผู้ใช้สั่ง 6 ธ.ค. 2569: ช่องจำนวนเงินจัดรูปแบบอัตโนมัติ → "1,500.50"
+           *   เทียบด้วย "ตัวเลขที่ตัด , แล้ว" ไม่ใช่สตริงดิบ
+           */
+          const numOf = (v) => Number(String(v || '').replace(/,/g, '')) || 0;
+          if (numOf(amt('baht').value) !== 1500.5) die('พิมพ์ตัวเลขไม่ได้ ได้ "' + amt('baht').value + '"');
 
           chk('baht').click();
           await wait();
           if (!amt('baht').disabled) die('เอาติ๊กออกแล้วช่องยังเปิดอยู่');
-          if (Number(amt('baht').value) !== 0) die('เอาติ๊กออกแล้วค่าไม่ถูกล้าง ได้ ' + amt('baht').value);
+          if (numOf(amt('baht').value) !== 0) die('เอาติ๊กออกแล้วค่าไม่ถูกล้าง ได้ ' + amt('baht').value);
 
           for (const k of KEYS.slice(1)) { chk(k).click(); await wait(); }
           for (const k of KEYS.slice(1)) if (amt(k).disabled) die('ช่อง ' + k + ' เปิดไม่ได้');

@@ -75,10 +75,57 @@ function numVal(v) {
   return Number.isFinite(n) ? n : 0;
 }
 
-/** แสดงค่าในช่องตัวเลข: 0 หรือว่าง → ช่องว่าง (พิมพ์ต่อได้เลย ไม่ติด "0" นำหน้า) */
+/** แสดงค่าในช่องตัวเลข: 0 หรือว่าง → ช่องว่าง (พิมพ์ต่อได้เลย ไม่ติด "0" นำหน้า) · จัด , ให้ด้วย */
 function numText(v) {
   const n = numVal(v);
-  return n ? String(n) : '';
+  return n ? formatNumInput(String(n)) : '';
+}
+
+/**
+ * จัดรูปแบบตัวเลขขณะพิมพ์ (ผู้ใช้สั่ง 6 ธ.ค. 2569)
+ *   "1200" → "1,200" · "1234567.5" → "1,234,567.5" · "1234567.89" → "1,234,567.89"
+ *   · เก็บ "." ได้ 1 ตัว ทศนิยมไม่เกิน 2 หลัก
+ *   · ตัดอักขระอื่นออก (พิมพ์ , เองก็ได้ — จะถูกจัดให้ใหม่)
+ */
+function formatNumInput(v) {
+  const raw = String(v == null ? '' : v).replace(/,/g, '').replace(/[^\d.]/g, '');
+  if (!raw) return '';
+  const dot = raw.indexOf('.');
+  let intPart = dot === -1 ? raw : raw.slice(0, dot);
+  const decPart = dot === -1 ? '' : raw.slice(dot + 1).replace(/\./g, '').slice(0, 2);
+  intPart = intPart.replace(/^0+(?=\d)/, '');
+  const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return dot === -1 ? grouped : `${grouped}.${decPart}`;
+}
+
+/** จำนวนเต็ม (เช่น จำนวนคณะ) — คั่นหลักพัน ไม่รับทศนิยม */
+function formatIntInput(v) {
+  const raw = String(v == null ? '' : v).replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  return raw.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+/** พิมพ์ในช่องจำนวนเงิน → จัดรูปแบบทันที (คงตำแหน่งเคอร์เซอร์ไว้ใกล้เดิม) */
+function onMoneyInput(field, e, key) {
+  const el = e.target;
+  const fromEnd = el.value.length - (el.selectionStart || 0);
+  const formatted = formatNumInput(el.value);
+  if (key) f.value[field][key] = formatted;
+  else f.value[field] = formatted;
+  // เขียนค่าที่จัดรูปแล้วกลับลงช่อง และวางเคอร์เซอร์ให้ต่อเนื่อง
+  el.value = formatted;
+  const pos = Math.max(0, formatted.length - fromEnd);
+  try { el.setSelectionRange(pos, pos); } catch (err) { /* ช่องที่ไม่รองรับ */ }
+}
+
+/** พิมพ์ในช่องจำนวนเต็ม (จำนวนคณะ) → จัดรูปแบบทันที */
+function onIntInput(field, e) {
+  const el = e.target;
+  const fromEnd = el.value.length - (el.selectionStart || 0);
+  const formatted = formatIntInput(el.value);
+  f.value[field] = formatted;
+  el.value = formatted;
+  const pos = Math.max(0, formatted.length - fromEnd);
+  try { el.setSelectionRange(pos, pos); } catch (err) { /* ignore */ }
 }
 
 const f = ref({
@@ -185,7 +232,7 @@ function fillFromRecord(rec) {
   };
 
   companionNames.value = names.slice(0, Math.min(50, Math.max(names.length, Number(fd.companions) || 0)));
-  f.value.companions = companionNames.value.length ? String(companionNames.value.length) : '';
+  f.value.companions = companionNames.value.length ? formatIntInput(String(companionNames.value.length)) : '';
 
   /*
    * วันที่ไปราชการ — ใช้ form_data.dates ถ้ามี (ข้อมูลใหม่)
@@ -582,13 +629,14 @@ const checkboxStyle = { width: '16px', height: '16px', flexShrink: '0', vertical
 
       <div style="margin-bottom: 10px">
         <span>พร้อมด้วยคณะ จำนวน </span>
-        <!-- ผู้ใช้สั่ง 4 ธ.ค. 2569: พิมพ์เครื่องหมาย "," ได้ (type=text + แปลงค่าตอนบันทึก) -->
+        <!-- ผู้ใช้สั่ง 4 ธ.ค. 2569: พิมพ์เครื่องหมาย "," ได้ · 6 ธ.ค. 2569: จัดรูป x,xxx อัตโนมัติ -->
         <input
           id="tf-companions-count"
-          v-model="f.companions"
+          :value="f.companions"
           type="text"
           inputmode="numeric"
           style="width: 60px; font-size: 14px; text-align: center"
+          @input="onIntInput('companions', $event)"
         />
         <span> คน</span>
       </div>
@@ -735,10 +783,11 @@ const checkboxStyle = { width: '16px', height: '16px', flexShrink: '0', vertical
         </label>
         <input
           id="tf-expense-budget"
-          v-model="f.expense_budget_amount"
+          :value="f.expense_budget_amount"
           type="text"
           inputmode="decimal"
           :style="numStyle"
+          @input="onMoneyInput('expense_budget_amount', $event)"
         />
         <span> บาท</span>
       </div>
@@ -752,10 +801,11 @@ const checkboxStyle = { width: '16px', height: '16px', flexShrink: '0', vertical
         <span> ตามระเบียบกระทรวงการคลังว่าด้วยค่าใช้จ่ายในการเดินทางไปราชการ จำนวน </span>
         <input
           id="tf-expense-project"
-          v-model="f.expense_project_amount"
+          :value="f.expense_project_amount"
           type="text"
           inputmode="decimal"
           :style="numStyle"
+          @input="onMoneyInput('expense_project_amount', $event)"
         />
         <span> บาท</span>
       </div>
@@ -774,11 +824,12 @@ const checkboxStyle = { width: '16px', height: '16px', flexShrink: '0', vertical
         <label :for="'tf-exp-' + it.key + '-chk'" :style="labelStyle">{{ it.label }} </label>
         <input
           :id="'tf-exp-' + it.key"
-          v-model="f.expense_items[it.key]"
+          :value="f.expense_items[it.key]"
           type="text"
           inputmode="decimal"
           :disabled="!expenseChecked[it.key]"
           :style="numStyle"
+          @input="onMoneyInput('expense_items', $event, it.key)"
         />
         <span> บาท</span>
       </div>

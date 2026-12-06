@@ -1516,11 +1516,11 @@ console.log('\n[54] ยื่นคำขอไปราชการ: พิม�
 
 check(/function numVal\(v\) \{[\s\S]{0,220}?replace\(\/,\/g, ''\)/.test(travel),
   'TravelForm: numVal() ตัดเครื่องหมาย , ก่อนแปลงเป็นตัวเลข');
-check(/v-model="f\.expense_budget_amount"[\s\S]{0,140}?type="text"/.test(travel) &&
-      /v-model="f\.expense_project_amount"[\s\S]{0,140}?type="text"/.test(travel) &&
-      /v-model="f\.expense_items\[it\.key\]"[\s\S]{0,140}?type="text"/.test(travel),
+check(/:value="f\.expense_budget_amount"[\s\S]{0,160}?type="text"/.test(travel) &&
+      /:value="f\.expense_project_amount"[\s\S]{0,160}?type="text"/.test(travel) &&
+      /:value="f\.expense_items\[it\.key\]"[\s\S]{0,160}?type="text"/.test(travel),
   'ช่องจำนวนเงินเป็น type="text" (พิมพ์ , ได้)');
-check(/v-model="f\.companions"[\s\S]{0,140}?type="text"/.test(travel),
+check(/:value="f\.companions"[\s\S]{0,160}?type="text"/.test(travel),
   'ช่องจำนวนคณะ (พร้อมด้วยคณะ จำนวน N คน) พิมพ์ , ได้');
 check(!/v-model\.number="f\.expense_/.test(travel) && !/v-model\.number="f\.companions"/.test(travel),
   'ไม่ใช้ v-model.number กับช่องที่ต้องรับ , (ค่าจะกลายเป็นสตริงว่าง)');
@@ -1528,6 +1528,19 @@ check(/expense_budget_amount: numVal\(v\.expense_budget_amount\)/.test(travel) &
       /expense_project_amount: numVal\(v\.expense_project_amount\)/.test(travel) &&
       /companions: Math\.floor\(numVal\(v\.companions\)\)/.test(travel),
   'ตอนบันทึกแปลงค่าโดยตัด , ออกก่อนส่ง (ได้ตัวเลขจริง)');
+
+/* 6 ธ.ค. 2569: จัดรูปแบบ x,xxx,xxx.xx ขณะพิมพ์ */
+check(/function formatNumInput\(v\)/.test(travel) &&
+      /replace\(\/\\B\(\?=\(\\d\{3\}\)\+\(\?!\\d\)\)\/g, ','\)/.test(travel),
+  'TravelForm: formatNumInput() ใส่ , คั่นหลักพัน (ทศนิยมไม่เกิน 2 หลัก)');
+check(/function formatIntInput\(v\)/.test(travel),
+  'TravelForm: formatIntInput() สำหรับช่องจำนวนเต็ม (จำนวนคณะ)');
+check(/:value="f\.expense_budget_amount"[\s\S]{0,200}?@input="onMoneyInput\('expense_budget_amount', \$event\)"/.test(travel) &&
+      /:value="f\.expense_project_amount"[\s\S]{0,200}?@input="onMoneyInput\('expense_project_amount', \$event\)"/.test(travel) &&
+      /:value="f\.expense_items\[it\.key\]"[\s\S]{0,200}?@input="onMoneyInput\('expense_items', \$event, it\.key\)"/.test(travel),
+  'ช่องจำนวนเงินจัดรูปแบบอัตโนมัติขณะพิมพ์ (ทั้งฟอร์ม สพป. และสถานศึกษา)');
+check(/:value="f\.companions"[\s\S]{0,160}?@input="onIntInput\('companions', \$event\)"/.test(travel),
+  'ช่องจำนวนคณะจัดรูป , อัตโนมัติ');
 
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
