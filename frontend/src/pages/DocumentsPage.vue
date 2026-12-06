@@ -45,6 +45,7 @@ import DocumentsFormModal from '../components/documents/DocumentsFormModal.vue';
 import DocumentsIncomingFormModal from '../components/documents/DocumentsIncomingFormModal.vue';
 import DocumentsOutgoingFormModal from '../components/documents/DocumentsOutgoingFormModal.vue';
 import DocumentsReturnModal from '../components/documents/DocumentsReturnModal.vue';
+import DocumentsForwardModal from '../components/documents/DocumentsForwardModal.vue';
 import DocumentsFilesModal from '../components/documents/DocumentsFilesModal.vue';
 import ToOrgCell from '../components/documents/ToOrgCell.vue';
 
@@ -556,6 +557,19 @@ function markRowRead(row) {
       if (v === 1) onDetailRead(row.id);
     })
     .catch(() => {});
+}
+
+/* ---------- ส่งต่อหนังสือ (หนังสือรับภายในเขต) — ผู้ใช้สั่ง 6 ธ.ค. 2569 ---------- */
+const forwardDoc = ref(null);
+
+/** เปิดหน้าต่างส่งต่อ — ใช้ได้เฉพาะแถวในแท็บ "หนังสือรับภายในเขต" ของเจ้าหน้าที่ สพป. */
+function openForward(r) {
+  forwardDoc.value = r;
+}
+
+/** ส่งต่อสำเร็จ → โหลดรายการใหม่ (ใบส่งต่อมีผู้ส่งเป็นเรา จึงต้องเห็นในแท็บนี้ด้วย) */
+function onForwarded() {
+  load();
 }
 
 /* ---------- ส่งกลับเพื่อแก้ไข (หนังสือจากสถานศึกษา) ---------- */
@@ -1314,6 +1328,17 @@ function showAllYears() {
                 </button>
                 <button v-else class="btn btn-xs btn-outline" @click="openDetail(r)">👁️</button>
 
+                <!-- ส่งต่อหนังสือ (รายการ "หนังสือรับภายในเขต") — ผู้ใช้สั่ง 6 ธ.ค. 2569 -->
+                <button
+                  v-if="currentType === 'incoming' && !isSchoolUser && incomingSource === 'office'"
+                  id="doc-forward-btn"
+                  class="btn btn-xs btn-outline"
+                  title="ส่งต่อหนังสือ (ไปรณีย์ภายในเขต)"
+                  @click="openForward(r)"
+                >
+                  ↪ ส่งต่อ
+                </button>
+
                 <!-- หนังสือรับรอง: ทำเครื่องหมายว่าเสร็จ -->
                 <button
                   v-if="currentType === 'certificate' && r.cert_status !== 'เสร็จแล้ว' && canCert(r)"
@@ -1552,6 +1577,14 @@ function showAllYears() {
 
   <!-- ⚠️ ต้องเป็น modal ตัวสุดท้ายของหน้า — modal ใหม่ให้วางไว้ "ก่อน" ตัวนี้เสมอ -->
   <DocumentsReturnModal :doc="returnDoc" @close="returnDoc = null" @returned="onReturned" />
+
+  <!-- ส่งต่อหนังสือ (หนังสือรับภายในเขต) — ผู้ใช้สั่ง 6 ธ.ค. 2569 -->
+  <DocumentsForwardModal
+    v-if="forwardDoc"
+    :doc="forwardDoc"
+    @close="forwardDoc = null"
+    @forwarded="onForwarded"
+  />
 
 </template>
 

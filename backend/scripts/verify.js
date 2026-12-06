@@ -367,6 +367,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบ "ส่งต่อ" หนังสือรับภายในเขต ให้ผู้รับที่เลือก]');
+  results.push(run('test-doc-forward', [path.join(__dirname, 'test-doc-forward.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบทะเบียนหนังสือรับ: ทุกคนเห็น แต่แก้/ลบได้เฉพาะเจ้าหน้าที่สารบัญเขต]');
   results.push(run('test-incoming-registry-readonly', [path.join(__dirname, 'test-incoming-registry-readonly.js')], {
     env: { TEST_BASE_URL },

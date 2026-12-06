@@ -1581,6 +1581,27 @@ check(/money\(ei\[k\]\)/.test(travelDocSrc) &&
       /money\(v\.expense_project_amount\)/.test(travelDocSrc),
   'TravelDoc: ใช้ money() กับค่าใช้จ่ายทุกรายการ (รวมถึงยอดงบประมาณ/โครงการ)');
 
+/* ── [56] ส่งต่อหนังสือจาก "หนังสือรับภายในเขต" (ผู้ใช้สั่ง 6 ธ.ค. 2569) ── */
+console.log('\n[56] หนังสือรับภายในเขต: ปุ่ม "ส่งต่อ" + เลือกผู้รับ');
+
+const fwdModalSrc = readFileSync(join(ROOT, 'src', 'components', 'documents', 'DocumentsForwardModal.vue'), 'utf8');
+check(/id="doc-forward-btn"/.test(docsPageRegSrc) &&
+      /incomingSource === 'office'/.test(docsPageRegSrc) &&
+      /@click="openForward\(r\)"/.test(docsPageRegSrc),
+  'DocumentsPage: ปุ่ม "ส่งต่อ" ในรายการหนังสือรับภายในเขต');
+check(/<DocumentsForwardModal[\s\S]{0,200}?:doc="forwardDoc"/.test(docsPageRegSrc),
+  'DocumentsPage: เปิดหน้าต่างส่งต่อพร้อมข้อมูลหนังสือ');
+check(/api\.get\('\/office-staff'\)/.test(fwdModalSrc) &&
+      /'fwd-pick-' \+ u\.id/.test(fwdModalSrc) &&
+      /id="fwd-submit"/.test(fwdModalSrc),
+  'หน้าต่างส่งต่อ: เลือกผู้รับจากรายชื่อเจ้าหน้าที่ สพป.');
+check(/fd\.append\('is_dispatch', '1'\)/.test(fwdModalSrc) &&
+      /fd\.append\('sender_type', 'office'\)/.test(fwdModalSrc) &&
+      /fd\.append\('to_org', picked\.value\.join\(', '\)\)/.test(fwdModalSrc),
+  'หน้าต่างส่งต่อ: สร้างใบส่งต่อภายใน (is_dispatch) ถึงผู้รับที่เลือก');
+check(/loadAttachmentsAsFiles/.test(fwdModalSrc) && /fetch\('\/uploads\/' \+ UI\.encodePath/.test(fwdModalSrc),
+  'หน้าต่างส่งต่อ: ดึงไฟล์แนบของต้นฉบับไปแนบด้วย');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);
