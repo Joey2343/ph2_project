@@ -1322,8 +1322,9 @@ check(/เฉพาะเจ้าหน้าที่สารบัญเข�
   'เซิร์ฟเวอร์: PUT/DELETE ของทะเบียนหนังสือรับ จำกัดสิทธิ์');
 check(/sql \+= " AND \(COALESCE\(u\.user_group, 'office'\) != 'school' OR d\.sender_type = 'school'\)"/.test(adminRouteUploadSrc),
   'เซิร์ฟเวอร์: ทะเบียนหนังสือรับเห็นรายการเดียวกับที่สารบัญเขตเห็น');
-check(/OR \(d\.sender_type = 'office' AND COALESCE\(d\.is_dispatch, 0\) = 1 AND d\.created_by = \?\)/.test(adminRouteUploadSrc),
-  'เซิร์ฟเวอร์: ผู้ส่งเห็นใบไปรณีย์ที่ตัวเองส่ง (สถานะอ่านแล้ว)');
+check(/OR \(d\.sender_type = 'office' AND COALESCE\(d\.is_dispatch, 0\) = 1 AND d\.created_by = \?\)/.test(adminRouteUploadSrc) === false &&
+      /WHERE \(dr\.id IS NOT NULL\s*\n\s*\$\{officeShared\}\)/.test(adminRouteUploadSrc),
+  'เซิร์ฟเวอร์: ผู้ส่งไม่เห็นใบที่ตัวเองส่งต่อในกล่องรับ (เห็นเฉพาะผู้รับ)');
 const exportExtraSrc = readFileSync(join(ROOT, 'src', 'components', 'documents', 'DocumentsExportModal.vue'), 'utf8');
 check(/extraQuery: \{ type: Array, default: \(\) => \[\] \}/.test(exportExtraSrc) &&
       /for \(const x of \(props\.extraQuery \|\| \[\]\)\)/.test(exportExtraSrc),

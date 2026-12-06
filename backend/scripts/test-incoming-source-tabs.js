@@ -114,7 +114,7 @@ function check(ok, name, detail = '') {
       'เห็นครบทั้ง 3 ฉบับ', JSON.stringify({ n: allIds.length }));
 
     console.log('');
-    console.log('④ หนังสือภายในเขตที่ "ฉันเป็นคนส่ง" → อ่านแล้วอัตโนมัติ (ผู้ใช้สั่ง 4 ธ.ค. 2569)');
+    console.log('④ ใบที่ฉันส่งเอง → ไม่เข้าแท็บ "หนังสือรับภายในเขต" ของฉัน (เข้าของผู้รับเท่านั้น)');
     {
       const otherStaff = await mkUser('other', 'office', '');
       // ผู้ใช้ office ส่งหนังสือ (ไปรณีย์ภายในเขต) ถึง "คนอื่น" (ตัวเองไม่ใช่ผู้รับ)
@@ -125,12 +125,11 @@ function check(ok, name, detail = '') {
       }, [otherStaff]);
 
       const mine = await jgetDoc('/api/my-incoming?source=office', cookie, sent);
-      check(!!mine, 'ผู้ส่งเห็นหนังสือที่ตัวเองส่งในรายการ', JSON.stringify(mine));
-      check(mine && Number(mine.is_read) === 1, 'สถานะของ "คนส่ง" = อ่านแล้ว', JSON.stringify(mine && mine.is_read));
+      check(!mine, 'ผู้ส่งไม่เห็นใบที่ตัวเองส่งในกล่องรับ', JSON.stringify(mine));
 
       const cOther = 'sid=' + (await auth.newSession(otherStaff));
       const theirs = await jgetDoc('/api/my-incoming?source=office', cOther, sent);
-      check(theirs && Number(theirs.is_read) === 0, 'ผู้รับ (ไม่ใช่คนส่ง) ยังเป็น "ใหม่"',
+      check(!!theirs && Number(theirs.is_read) === 0, 'ผู้รับเห็นและยังเป็น "ใหม่"',
         JSON.stringify(theirs && theirs.is_read));
     }
 

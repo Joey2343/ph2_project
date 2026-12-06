@@ -115,7 +115,8 @@ function check(ok, name, detail = '') {
     check(cIds.includes(newId), 'ผู้รับ C เห็นใบส่งต่อ', JSON.stringify(cIds.slice(0, 5)));
 
     const sIds = await idsOf('/api/my-incoming?source=office', cSender);
-    check(sIds.includes(newId), 'ผู้ส่งเห็นใบที่ตัวเองส่ง', JSON.stringify(sIds.slice(0, 5)));
+    check(!sIds.includes(newId), 'ผู้ส่ง "ไม่เห็น" ใบที่ตัวเองส่งต่อในกล่องรับ (ส่งถึงผู้รับเท่านั้น)',
+      JSON.stringify(sIds.slice(0, 5)));
 
     const bSchool = await idsOf('/api/my-incoming?source=school', cB);
     check(!bSchool.includes(newId), 'ไม่ปนไปแท็บ "จากสถานศึกษา"', JSON.stringify(bSchool.slice(0, 5)));

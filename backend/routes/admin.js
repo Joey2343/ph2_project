@@ -2257,7 +2257,6 @@ router.get('/my-incoming', auth.requireAuth, async (req, res) => {
              LEFT JOIN users u ON u.id = d.created_by
              LEFT JOIN document_recipients dr ON dr.document_id = d.id AND dr.user_id = ?
             WHERE (dr.id IS NOT NULL
-                   OR (d.sender_type = 'office' AND COALESCE(d.is_dispatch, 0) = 1 AND d.created_by = ?)
                    ${officeShared})`;
     /*
      * ⚠️ ผู้ใช้แจ้ง 3 ธ.ค. 2569 (หนังสือเลขรับ 15879 ส่งเข้ากลุ่มนิเทศฯ):
@@ -2265,10 +2264,11 @@ router.get('/my-incoming', auth.requireAuth, async (req, res) => {
      *   (สมาชิกกลุ่มที่ถูกส่งถึง) ไม่งั้นกลุ่มจะไม่เห็นหนังสือเลย
      *   → ตัดออกจากเส้นทาง "เห็นของทุกกลุ่มงาน" เท่านั้น (ดู officeShared ข้างบน)
      *
-     * ผู้ใช้สั่ง 4 ธ.ค. 2569: แท็บ "หนังสือรับภายในเขต" = เฉพาะหนังสือที่ส่งผ่าน
-     *   "✉ ส่งไปรณีย์ภายในเขต" → ผู้ส่งต้องเห็นใบที่ตัวเองส่งด้วย (สถานะอ่านแล้ว)
+     * ผู้ใช้สั่ง 6 ธ.ค. 2569: "ส่งต่อ" แล้วใบส่งต่อต้องไปอยู่ที่ผู้รับที่เลือกเท่านั้น
+     *   → **ไม่ให้ผู้ส่งเห็นใบที่ตัวเองส่งในแท็บนี้** (เดิมเพิ่ม OR created_by ไว้
+     *     ทำให้เจ้าของใบส่งต่อเห็นหนังสือที่ตัวเองเพิ่งส่งต่อในกล่องรับของตัวเองด้วย)
      */
-    params = [req.user.id, req.user.id, req.user.id];
+    params = [req.user.id, req.user.id];
     // ผู้ใช้กลุ่มสถานศึกษาที่ยังไม่รู้รหัสโรงเรียนที่ใช้งาน → เดิมกรองตาม as_school
     if (isSchool && activeCode) {
       sql += " AND (dr.as_school = ? OR (dr.as_school IS NULL AND NOT (d.to_org REGEXP '^[0-9]' AND d.to_org NOT LIKE ?)))";
