@@ -1639,6 +1639,11 @@ ph2_project/
     · `applicant` computed: โหมดแก้ไขใช้ `record.user_title` · `first_name/last_name` · `position` · `workplace`
       (API `/travel` SELECT ไว้แล้วด้วย `u.title AS user_title`)
     · ใช้กับ ชื่อ-สกุล · ตำแหน่ง · กลุ่ม/หน่วย · "เขียนที่" (โรงเรียนของเจ้าของ) · ค่าเริ่มต้น `writing_at`
+  - **เอกสาร (👁️ รายละเอียดคำขอไปราชการ) แสดงจำนวนเงินมี `,`** (ผู้ใช้สั่ง 6 ธ.ค. 2569)
+    · `money(v)` ใน `TravelDoc.vue` — `toLocaleString('en-US', { maximumFractionDigits: 2 })`
+      (`1234567.89` → `1,234,567.89` · `1200.5` → `1,200.5`)
+    · ใช้กับ ค่าเบี้ยเลี้ยง/ที่พัก/พาหนะ/อื่น ๆ และยอดงบประมาณ/โครงการ
+    · ข้อมูลเก่าที่เก็บเป็นตัวเลขอยู่แล้วแสดงถูกต้องทันที (ไม่ต้อง migrate)
   - เจ้าของ (ไม่ใช่ admin) ยังแก้ได้เฉพาะ pending/returned และยังไม่ได้อนุมัติขั้นต้น
   - เทสต์: `backend/scripts/test-travel-admin-edit.js` (11 ข้อ · อยู่ใน `npm run verify`)
     + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [55]

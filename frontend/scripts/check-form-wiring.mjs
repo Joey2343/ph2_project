@@ -1572,6 +1572,15 @@ check(/isAdmin && b\.approval_data !== undefined/.test(readFileSync(join(ROOT, '
 check(/const resubmit = wasReturned && !isAdmin;/.test(readFileSync(join(ROOT, '..', 'backend', 'routes', 'requests.js'), 'utf8')),
   'เซิร์ฟเวอร์: admin แก้ไขแล้วคงสถานะเดิม (resubmit เฉพาะเจ้าของ)');
 
+/* 6 ธ.ค. 2569: เอกสารไปราชการแสดงจำนวนเงินแบบมี , */
+const travelDocSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'TravelDoc.vue'), 'utf8');
+check(/function money\(v\)[\s\S]{0,220}?toLocaleString\('en-US', \{ minimumFractionDigits: 0, maximumFractionDigits: 2 \}\)/.test(travelDocSrc),
+  'TravelDoc: จัดรูปแบบจำนวนเงินด้วย , คั่นหลักพัน');
+check(/money\(ei\[k\]\)/.test(travelDocSrc) &&
+      /money\(v\.expense_budget_amount\)/.test(travelDocSrc) &&
+      /money\(v\.expense_project_amount\)/.test(travelDocSrc),
+  'TravelDoc: ใช้ money() กับค่าใช้จ่ายทุกรายการ (รวมถึงยอดงบประมาณ/โครงการ)');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);

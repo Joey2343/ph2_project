@@ -97,6 +97,17 @@ function thaiFull(d) {
   return `วันที่ ${parseInt(p[2], 10)} ${months[parseInt(p[1], 10) - 1]} พ.ศ.${parseInt(p[0], 10) + 543}`;
 }
 
+/* ---------- ตัวเลข/จำนวนเงิน ---------- */
+/**
+ * แสดงจำนวนเงินแบบมีเครื่องหมาย , คั่นหลักพัน (ผู้ใช้สั่ง 6 ธ.ค. 2569)
+ *   "1,200" · "1,234,567.5" · "1,234,567.89" (ทศนิยมไม่เกิน 2 หลัก)
+ *   — ให้ตรงกับที่พิมพ์ในฟอร์ม (เดิมแสดง 1200 เฉย ๆ)
+ */
+function money(v) {
+  const n = Number(String(v == null ? '' : v).replace(/,/g, '')) || 0;
+  return n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+}
+
 /* ---------- ค่าใช้จ่ายที่ขอเบิก ---------- */
 const expenseLines = computed(() => {
   const ei = fd.value.expense_items || {};
@@ -106,7 +117,7 @@ const expenseLines = computed(() => {
     ['transport', 'ค่าพาหนะ'],
     ['other', 'ค่าใช้จ่ายอื่น'],
   ];
-  return map.filter(([k]) => Number(ei[k]) > 0).map(([k, label]) => `${label} ${ei[k]} บาท`);
+  return map.filter(([k]) => Number(ei[k]) > 0).map(([k, label]) => `${label} ${money(ei[k])} บาท`);
 });
 
 const expenseTypeLine = computed(() => {
@@ -115,7 +126,7 @@ const expenseTypeLine = computed(() => {
     return (
       '☑ ขอเบิกค่าใช้จ่ายตามสิทธิจากเงินงบประมาณ ค่าใช้จ่ายบริหารจัดการเขตพื้นที่การศึกษา ของ สพป.แพร่ เขต 2 ' +
       'ตามระเบียบกระทรวงการคลังว่าด้วยค่าใช้จ่ายในการเดินทางไปราชการ จำนวน ' +
-      (v.expense_budget_amount || 0) +
+      money(v.expense_budget_amount) +
       ' บาท'
     );
   }
@@ -126,7 +137,7 @@ const expenseTypeLine = computed(() => {
       ' โครงการ ' +
       (v.expense_project || '-') +
       ' ตามระเบียบกระทรวงการคลังว่าด้วยค่าใช้จ่ายในการเดินทางไปราชการ จำนวน ' +
-      (v.expense_project_amount || 0) +
+      money(v.expense_project_amount) +
       ' บาท'
     );
   }
