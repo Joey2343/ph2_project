@@ -65,13 +65,29 @@ function addSection() {
   draft.value.push({ title: 'หัวข้อใหม่', content: '' });
 }
 
+/**
+ * เลื่อนหัวข้อขึ้น/ลง (ผู้ใช้สั่ง 8 ธ.ค. 2569)
+ *   ใช้ในโหมดแก้ไข — เรียงได้อิสระ แล้วบันทึกตามลำดับที่เห็น
+ */
+function moveSection(i, dir) {
+  const j = i + dir;
+  if (j < 0 || j >= draft.value.length) return;
+  const arr = draft.value.slice();
+  const [row] = arr.splice(i, 1);
+  arr.splice(j, 0, row);
+  draft.value = arr;
+}
+
 function removeSection(i) {
   draft.value.splice(i, 1);
 }
 
 async function save() {
   // กรองหัวข้อที่ไม่มีชื่อออก (เหมือนของเดิม)
-  const valid = draft.value.filter((s) => s.title && String(s.title).trim());
+  // แล้วกำหนด sort ใหม่ตามลำดับที่ผู้ใช้จัด (ผู้ใช้สั่ง 8 ธ.ค. 2569: เลื่อนหัวข้อขึ้น/ลงได้อิสระ)
+  const valid = draft.value
+    .filter((s) => s.title && String(s.title).trim())
+    .map((s, i) => ({ ...s, sort: i + 1 }));
   if (valid.length === 0) {
     return UI.toast('กรุณาใส่หัวข้ออย่างน้อย 1 หัวข้อ', 'error');
   }
@@ -138,7 +154,25 @@ onMounted(load);
             <textarea v-model="s.content" rows="5" placeholder="รายละเอียดเนื้อหา"></textarea>
           </div>
           <div class="form-actions" style="margin-top: 0; grid-column: 1 / -1; justify-content: space-between">
-            <span></span>
+            <!-- เลื่อนหัวข้อขึ้น/ลง (ผู้ใช้สั่ง 8 ธ.ค. 2569) -->
+            <div style="display: flex; gap: 6px">
+              <button
+                class="btn btn-outline btn-sm"
+                :disabled="i === 0"
+                title="เลื่อนหัวข้อนี้ขึ้น"
+                @click="moveSection(i, -1)"
+              >
+                ↑ ขึ้น
+              </button>
+              <button
+                class="btn btn-outline btn-sm"
+                :disabled="i === draft.length - 1"
+                title="เลื่อนหัวข้อนี้ลง"
+                @click="moveSection(i, 1)"
+              >
+                ↓ ลง
+              </button>
+            </div>
             <button class="btn btn-danger btn-sm" @click="removeSection(i)">🗑️ ลบหัวข้อนี้</button>
           </div>
         </div>

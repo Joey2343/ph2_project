@@ -1678,6 +1678,12 @@ ph2_project/
       เดิมจึงแสดง `["ก.pdf"` ทั้งก้อน (ผู้ใช้แจ้ง 8 ธ.ค. 2569) · เหลือเฉพาะชื่อที่มีตัวอักษร/ตัวเลข
   - เทสต์: `backend/scripts/test-doc-suggest.js` (12 ข้อ · อยู่ใน `npm run verify`)
     + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [58]
+- **หน้าข้อมูลพื้นฐาน สพป. — เลื่อนหัวข้อขึ้น/ลงได้อิสระ** (ผู้ใช้สั่ง 8 ธ.ค. 2569)
+  - โหมด "✎ แก้ไขข้อมูล" แต่ละหัวข้อมีปุ่ม **↑ ขึ้น / ↓ ลง** (`moveSection(i, ±1)`)
+    · ปุ่ม "↑" ปิดที่หัวข้อแรก · "↓" ปิดที่หัวข้อสุดท้าย
+  - ตอนบันทึก กำหนด `sort = ลำดับที่เห็น (1..n)` ก่อนส่ง `PUT /office`
+    (เซิร์ฟเวอร์บันทึก `office_sections.sort` อยู่แล้ว และ `GET /office` เรียงตาม `sort, id`)
+  - เทสต์กันไว้ที่ `frontend/scripts/check-form-wiring.mjs` หัวข้อ [59]
 - **ป้ายแจ้งเตือน (วงกลมแดง) แยกตามแท็บของเมนูหนังสือราชการ** (ผู้ใช้สั่ง 8 ธ.ค. 2569)
   - เซิร์ฟเวอร์: `GET /doc-badges` คืน `{ incoming, incoming_school, incoming_office, outgoing,
     incoming_reg, outgoing_reg, order, certificate, honor }`

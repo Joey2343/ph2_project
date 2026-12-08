@@ -1644,6 +1644,21 @@ check(/list="if-filename-list"/.test(incomingFormSubjectSrc) &&
       /v-for="n in fileNameHistory"/.test(incomingFormSubjectSrc),
   'ช่อง "ตั้งชื่อไฟล์": มี datalist แนะนำชื่อไฟล์ที่เคยตั้ง');
 
+/* ── [59] หน้าข้อมูลพื้นฐาน: เลื่อนหัวข้อขึ้น/ลงได้อิสระ (ผู้ใช้สั่ง 8 ธ.ค. 2569) ── */
+console.log('\n[59] ข้อมูลพื้นฐาน สพป.: เลื่อนหัวข้อขึ้น/ลงในโหมดแก้ไข');
+
+const officePageSrc = readFileSync(join(ROOT, 'src', 'pages', 'OfficePage.vue'), 'utf8');
+check(/function moveSection\(i, dir\)/.test(officePageSrc) &&
+      /const \[row\] = arr\.splice\(i, 1\);/.test(officePageSrc),
+  'OfficePage: มี moveSection() สลับตำแหน่งหัวข้อ');
+check(/@click="moveSection\(i, -1\)"/.test(officePageSrc) &&
+      /@click="moveSection\(i, 1\)"/.test(officePageSrc) &&
+      /:disabled="i === 0"/.test(officePageSrc) &&
+      /:disabled="i === draft\.length - 1"/.test(officePageSrc),
+  'มีปุ่ม ↑ ขึ้น / ↓ ลง และปิดปุ่มที่หัว/ท้ายรายการ');
+check(/\.map\(\(s, i\) => \(\{ \.\.\.s, sort: i \+ 1 \}\)\)/.test(officePageSrc),
+  'ตอนบันทึกกำหนด sort ตามลำดับที่จัดใหม่');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);
