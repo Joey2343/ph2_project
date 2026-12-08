@@ -290,6 +290,34 @@ const ENDPOINTS = {
   honor: '/my-honors',
 };
 
+/* ---------- ป้ายแจ้งเตือนรายแท็บ (ผู้ใช้สั่ง 8 ธ.ค. 2569) ----------
+ * เดิมมีตัวเลขแค่บนการ์ดเมนูหน้าแรก → ให้แต่ละแท็บมีวงกลมแดงของตัวเอง
+ *   · หนังสือรับ = ที่ยังไม่อ่าน (แยกแท็บย่อยด้วย)
+ *   · หนังสือส่ง = ฉบับที่ถูกส่งกลับมาให้แก้ไข
+ *   · ทะเบียนหนังสือรับ = หนังสือโรงเรียนที่ยังไม่ลงทะเบียน (สารบัญเขต)
+ *   · ทะเบียนหนังสือรับรอง = ยังไม่เสร็จ
+ */
+const badges = ref({});
+
+async function loadBadges() {
+  try {
+    badges.value = await api.get('/doc-badges');
+  } catch {
+    /* โหลดไม่ได้ = ไม่แสดงป้าย (ไม่กระทบการใช้งานหลัก) */
+  }
+}
+
+/** ตัวเลขบนแท็บ (0/ไม่มี = ไม่แสดง) */
+function tabBadge(t) {
+  const v = Number(badges.value && badges.value[t]) || 0;
+  return v;
+}
+
+/** เกิน 99 แสดง 99+ (แบบเดียวกับป้ายบนการ์ดเมนู) */
+function badgeText(n) {
+  return n > 99 ? '99+' : String(n);
+}
+
 async function load() {
   loading.value = true;
   loadError.value = '';
@@ -335,6 +363,8 @@ async function load() {
     loadError.value = e.message;
   } finally {
     loading.value = false;
+    // รีเฟรชป้ายแจ้งเตือนรายแท็บ (อ่าน/ลงทะเบียน/สลับแท็บแล้วตัวเลขต้องอัปเดต)
+    loadBadges();
   }
 }
 
@@ -428,6 +458,7 @@ onMounted(async () => {
 
   await Promise.all([loadYears(), loadWorkgroups()]);
   await load();
+  loadBadges();
 });
 
 /* ---------- ปุ่มด้านบน ---------- */
@@ -540,6 +571,8 @@ function onDetailRead(id) {
   // ไม่ต้องรีโหลดทั้งตาราง — แก้แค่แถวนี้ แล้วตัวนับ "รายการใหม่" จะคำนวณใหม่เอง
   const row = docs.value.find((d) => String(d.id) === String(id));
   if (row && row.is_read !== undefined) row.is_read = 1;
+  // ป้ายแจ้งเตือนบนแท็บต้องลดลงทันที (ผู้ใช้สั่ง 8 ธ.ค. 2569)
+  loadBadges();
 }
 
 /**
@@ -554,7 +587,11 @@ function markRowRead(row) {
     .put('/document-recipients/' + row.id + '/read')
     .then((res) => {
       const v = res && res.row ? Number(res.row.is_read) : 0;
-      if (v === 1) onDetailRead(row.id);
+      if (v === 1) {
+        onDetailRead(row.id);
+        // ป้ายแจ้งเตือนบนแท็บต้องลดลงทันที (ผู้ใช้สั่ง 8 ธ.ค. 2569)
+        loadBadges();
+      }
     })
     .catch(() => {});
 }
@@ -1098,6 +1135,12 @@ function showAllYears() {
       @click="setTab(t.value)"
     >
       {{ t.label }}
+      <!-- ป้ายแจ้งเตือนรายแท็บ (ผู้ใช้สั่ง 8 ธ.ค. 2569) -->
+      <span
+        v-if="tabBadge(t.value)"
+        class="tab-badge"
+        :title="'มี ' + tabBadge(t.value) + ' รายการใหม่ / รอดำเนินการในแท็บนี้'"
+      >{{ badgeText(tabBadge(t.value)) }}</span>
     </button>
   </div>
 
@@ -1126,6 +1169,12 @@ function showAllYears() {
       @click="setIncomingSource(s.key)"
     >
       {{ s.label }}
+      <!-- ป้ายแจ้งเตือนของแท็บย่อย (จากสถานศึกษา / ภายในเขต) -->
+      <span
+        v-if="tabBadge(s.key === 'school' ? 'incoming_school' : 'incoming_office')"
+        class="tab-badge"
+        :title="'มี ' + tabBadge(s.key === 'school' ? 'incoming_school' : 'incoming_office') + ' รายการที่ยังไม่อ่าน'"
+      >{{ badgeText(tabBadge(s.key === 'school' ? 'incoming_school' : 'incoming_office')) }}</span>
     </button>
   </div>
 
@@ -1642,5 +1691,25 @@ function showAllYears() {
   line-height: 1.15;
   color: #94a3b8;
   white-space: nowrap;
+}
+/*
+ * ป้ายแจ้งเตือนบนแท็บ — ลอกหน้าตาจาก .menu-count ของการ์ดเมนูหน้าแรก
+ * (แดง · ตัวอักษรขาว · ทรงแคปซูล) แต่เป็น inline ต่อจากชื่อแท็บ ไม่ลอยทับ
+ * ผู้ใช้สั่ง 8 ธ.ค. 2569
+ */
+.tab-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  margin-left: 6px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: middle;
 }
 </style>

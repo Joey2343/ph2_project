@@ -1603,6 +1603,26 @@ check(/fd\.append\('is_dispatch', '1'\)/.test(fwdModalSrc) &&
 check(/loadAttachmentsAsFiles/.test(fwdModalSrc) && /fetch\('\/uploads\/' \+ UI\.encodePath/.test(fwdModalSrc),
   'หน้าต่างส่งต่อ: ดึงไฟล์แนบของต้นฉบับไปแนบด้วย');
 
+/* ── [57] ป้ายแจ้งเตือนรายแท็บของเมนูหนังสือราชการ (ผู้ใช้สั่ง 8 ธ.ค. 2569) ── */
+console.log('\n[57] หนังสือราชการ: ตัวเลขแจ้งเตือนบนแต่ละแท็บ');
+
+check(/router\.get\('\/doc-badges'/.test(adminRouteUploadSrc) &&
+      /incoming_school/.test(adminRouteUploadSrc) &&
+      /incoming_office/.test(adminRouteUploadSrc),
+  'เซิร์ฟเวอร์: GET /doc-badges (แยกหนังสือรับ 2 แท็บย่อย)');
+check(/out\.outgoing = Number\(ret && ret\.c\) \|\| 0/.test(adminRouteUploadSrc) &&
+      /out\.incoming_reg =/.test(adminRouteUploadSrc) &&
+      /out\.certificate =/.test(adminRouteUploadSrc),
+  'เซิร์ฟเวอร์: นับหนังสือส่งที่ถูกส่งกลับ + ทะเบียนรับ + หนังสือรับรอง');
+check(/async function loadBadges\(\)/.test(docsPageRegSrc) &&
+      /function tabBadge\(t\)/.test(docsPageRegSrc),
+  'DocumentsPage: โหลดตัวเลขและฟังก์ชันป้ายต่อแท็บ');
+check(/v-if="tabBadge\(t\.value\)"/.test(docsPageRegSrc) &&
+      /v-if="tabBadge\(s\.key === 'school' \? 'incoming_school' : 'incoming_office'\)"/.test(docsPageRegSrc),
+  'แสดงป้ายบนแท็บหลักและแท็บย่อยของหนังสือรับ');
+check(/\.tab-badge \{[\s\S]{0,260}?background: var\(--danger\)/.test(docsPageRegSrc),
+  'สไตล์ .tab-badge (วงกลมแดง ตัวอักษรขาว)');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);

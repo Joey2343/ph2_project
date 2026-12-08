@@ -1667,6 +1667,20 @@ ph2_project/
     · ค่าที่โหลดมาแก้ไข (`fillFromRecord`) แสดงแบบมี `,` ด้วย (`numText()`)
   - เทสต์: `frontend/scripts/check-form-wiring.mjs` หัวข้อ [54]
     + ทดสอบจริงในเบราว์เซอร์: `1,234,567.89` → บันทึกเป็น `1234567.89`
+- **ป้ายแจ้งเตือน (วงกลมแดง) แยกตามแท็บของเมนูหนังสือราชการ** (ผู้ใช้สั่ง 8 ธ.ค. 2569)
+  - เซิร์ฟเวอร์: `GET /doc-badges` คืน `{ incoming, incoming_school, incoming_office, outgoing,
+    incoming_reg, outgoing_reg, order, certificate, honor }`
+    · `incoming_school` / `incoming_office` = แถวผู้รับ **ของฉันเอง** ที่ `is_read = 0`
+      (แยกด้วยชนิดผู้ส่ง/`is_dispatch` เหมือนแท็บย่อย) · `incoming` = ผลรวม
+    · `outgoing` = หนังสือที่ `created_by = ฉัน` และ `status = 'returned'` (ถูกส่งกลับมาแก้)
+    · `incoming_reg` = หนังสือจากโรงเรียนที่ `is_registered = 0` (**เฉพาะสารบัญเขต/admin** · คนอื่น = 0)
+    · `certificate` = ใบรับรองที่ `cert_status <> 'เสร็จแล้ว'` (admin/เจ้าหน้าที่หนังสือรับรอง)
+    · `outgoing_reg` / `order` / `honor` = 0 (ไม่มีรายการค้าง)
+  - หน้าเว็บ: `badges` + `loadBadges()` ใน `DocumentsPage.vue`
+    · เรียกตอนเปิดหน้า · ทุกครั้งที่ `load()` (สลับแท็บ/ตัวกรอง) · และทันทีที่ `onDetailRead()`/`markRowRead()`
+    · แสดง `.tab-badge` (แดง ตัวอักษรขาว · เกิน 99 = `99+`) ต่อจากชื่อแท็บ และบนแท็บย่อยของหนังสือรับ
+  - เทสต์: `backend/scripts/test-doc-badges.js` (10 ข้อ · อยู่ใน `npm run verify`)
+    + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [57]
 - **ปุ่ม "↪ ส่งต่อ" ในรายการ "หนังสือรับภายในเขต"** (ผู้ใช้สั่ง 6 ธ.ค. 2569)
   - แสดงเฉพาะแท็บ `incoming` + แท็บย่อย `office` ของเจ้าหน้าที่ สพป. (`#doc-forward-btn`)
   - เปิด `DocumentsForwardModal.vue`:

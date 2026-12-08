@@ -647,8 +647,67 @@ router.get('/doc-subjects', auth.requireAuth, async (req, res) => {
   res.json({ subjects: rows.map((r) => String(r.title || '').trim()).filter(Boolean) });
 });
 
-router.get('/document-years', auth.requireAuth, async (req, res) => {
-  const rows = await db.prepare("SELECT DISTINCT SUBSTRING(date, 1, 4) AS y FROM documents WHERE date IS NOT NULL AND date != ''").all();
+/**
+ * GET /doc-badges — จำนวน "แจ้งเตือน" แยกตามแท็บของเมนูหนังสือราชการ (ผู้ใช้สั่ง 8 ธ.ค. 2569)
+ *
+ * คืนตัวเลขต่อแท็บ ให้หน้าเว็บแสดงวงกลมแดงบนแท็บนั้น ๆ (แบบเดียวกับหน้า #/leave)
+ *   incoming        หนังสือรับที่ยังไม่อ่าน (ผลรวมของ 2 แท็บย่อย)
+ *   incoming_school หนังสือรับจากสถานศึกษา ที่ยังไม่อ่าน
+ *   incoming_office หนังสือรับภายในเขต ที่ยังไม่อ่าน
+ *   outgoing        หนังสือส่งของฉันที่ถูกส่งกลับมาให้แก้ไข
+ *   incoming_reg    หนังสือจากโรงเรียนที่ยังไม่ลงทะเบียนรับ (เฉพาะสารบัญเขต/admin)
+ *   outgoing_reg / order / honor   ไม่มีรายการค้าง (คืน 0)
+ *   certificate     หนังสือรับรองที่ยังไม่เสร็จ (admin/เจ้าหน้าที่หนังสือรับรอง)
+ */
+router.get('/doc-badges', auth.requireAuth, async (req, res) => {
+  const uid = Number(req.user.id);
+  const isSchool = req.user.user_group === 'school';
+  const isAdmin = req.user.role === 'admin';
+  const zero = {
+    incoming: 0, incoming_school: 0, incoming_office: 0,
+    outgoing: 0, incoming_reg: 0, outgoing_reg: 0, order: 0, certificate: 0, honor: 0,
+  };
+
+  let out = { ...zero };
+
+  // ① หนังสือรับที่ยังไม่อ่าน — นับเฉพาะแถวผู้รับของผู้ใช้เอง (ไม่นับของกลุ่ม/ของคนอื่น)
+  const unread = await db.prepare(`SELECT
+        SUM(CASE WHEN d.sender_type IN ('school','school_to_school') OR COALESCE(u.user_group,'office') = 'school' THEN 1 ELSE 0 END) AS school_c,
+        SUM(CASE WHEN d.sender_type = 'office' AND COALESCE(d.is_dispatch, 0) = 1 THEN 1 ELSE 0 END) AS office_c,
+        COUNT(*) AS total_c
+      FROM document_recipients dr
+      JOIN documents d ON d.id = dr.document_id
+      LEFT JOIN users u ON u.id = d.created_by
+     WHERE dr.user_id = ? AND COALESCE(dr.is_read, 0) = 0
+       AND d.doc_type NOT IN ('honor','order','certificate')`).get(uid);
+  const schoolC = Number(unread && unread.school_c) || 0;
+  const officeC = Number(unread && unread.office_c) || 0;
+  out.incoming_school = schoolC;
+  out.incoming_office = isSchool ? 0 : officeC;
+  out.incoming = isSchool ? (Number(unread && unread.total_c) || 0) : schoolC + officeC;
+
+  // ② หนังสือส่งที่ถูกส่งกลับมาให้แก้ไข (ของฉัน)
+  const ret = await db.prepare("SELECT COUNT(*) c FROM documents WHERE created_by = ? AND status = 'returned'").get(uid);
+  out.outgoing = Number(ret && ret.c) || 0;
+
+  // ③ ทะเบียนหนังสือรับ: หนังสือจากโรงเรียนที่ยังไม่ลงทะเบียน (เฉพาะสารบัญเขต/admin)
+  if (!isSchool && (isAdmin || await isOfficeDocStaff(req.user))) {
+    const reg = await db.prepare(`SELECT COUNT(*) c FROM documents
+       WHERE sender_type = 'school' AND doc_type = 'outgoing' AND COALESCE(is_registered, 0) = 0`).get();
+    out.incoming_reg = Number(reg && reg.c) || 0;
+  }
+
+  // ④ หนังสือรับรองที่ยังไม่เสร็จ (admin/เจ้าหน้าที่หนังสือรับรอง)
+  if (isAdmin || await isCertStaffUser(uid)) {
+    const cert = await db.prepare(`SELECT COUNT(*) c FROM documents
+       WHERE doc_type = 'certificate' AND COALESCE(cert_status, '') <> 'เสร็จแล้ว'`).get();
+    out.certificate = Number(cert && cert.c) || 0;
+  }
+
+  res.json(out);
+});
+
+router.get('/document-years', auth.requireAuth, async (req, res) => {  const rows = await db.prepare("SELECT DISTINCT SUBSTRING(date, 1, 4) AS y FROM documents WHERE date IS NOT NULL AND date != ''").all();
   const years = rows.map(r => Number(r.y) + 543);
   const cur = getCurrentYearBE();
   if (!years.includes(cur)) years.push(cur);

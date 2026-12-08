@@ -367,6 +367,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบป้ายแจ้งเตือนรายแท็บของเมนูหนังสือราชการ]');
+  results.push(run('test-doc-badges', [path.join(__dirname, 'test-doc-badges.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบ "ส่งต่อ" หนังสือรับภายในเขต ให้ผู้รับที่เลือก]');
   results.push(run('test-doc-forward', [path.join(__dirname, 'test-doc-forward.js')], {
     env: { TEST_BASE_URL },
