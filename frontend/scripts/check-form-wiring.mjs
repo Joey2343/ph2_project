@@ -1633,6 +1633,9 @@ check(/router\.get\('\/doc-suggest'/.test(adminRouteUploadSrc) &&
 check(/api\.get\('\/doc-suggest\?kind=from'\)/.test(incomingFormSubjectSrc) &&
       /api\.get\('\/doc-suggest\?kind=filename'\)/.test(incomingFormSubjectSrc),
   'ฟอร์มลงทะเบียนรับหนังสือ: โหลดคำที่เคยพิมพ์ทั้ง 2 ช่อง');
+check(/JSON\.parse\(raw\)/.test(adminRouteUploadSrc) &&
+      /!\/\[0-9A-Za-zก-๙\]\/\.test\(v\)/.test(adminRouteUploadSrc),
+  'เซิร์ฟเวอร์: ชื่อไฟล์แบบ JSON array → ตัด [ ] " ออก เหลือแต่ชื่อจริง');
 check(/const fromHistory = ref\(\[\]\)/.test(incomingFormSubjectSrc) &&
       /for \(const h of fromHistory\.value\)/.test(incomingFormSubjectSrc),
   'ช่อง "หนังสือจาก": แสดงคำที่เคยพิมพ์ต่อท้ายตัวเลือกสถานศึกษา');

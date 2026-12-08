@@ -69,6 +69,8 @@ function check(ok, name, detail = '') {
     await mkDoc(user, fromA, `ใบนำส่ง, หนังสือเชิญประชุม ${stamp}`);
     await mkDoc(user, fromB, 'ใบนำส่ง');
     await mkDoc(user, fromB, ''); // ซ้ำ + ไม่มีชื่อไฟล์ → ต้องไม่เพิ่ม
+    // ข้อมูลแบบ JSON array (รูปแบบที่หน้าเว็บบันทึกจริง) — ต้องไม่ติด " [ ]
+    await mkDoc(user, `${fromA} JSON`, JSON.stringify([`ใบนำส่ง JSON ${stamp}`, 'รายงานประชุม.pdf']));
 
     console.log('');
     console.log('① kind=from → หน่วยงานที่เคยกรอก (ใหม่ → เก่า · ไม่ซ้ำ)');
@@ -91,7 +93,15 @@ function check(ok, name, detail = '') {
     check(items2.filter((x) => x === 'ใบนำส่ง').length === 1, 'ไม่แสดงชื่อซ้ำ', String(items2.filter((x) => x === 'ใบนำส่ง').length));
 
     console.log('');
-    console.log('③ ไม่ล็อกอิน → 401');
+    console.log('③ ชื่อไฟล์แบบ JSON array → ไม่มีเครื่องหมาย [ ] " ติดมา');
+    check(items2.includes(`ใบนำส่ง JSON ${stamp}`), 'แยกชื่อจาก JSON array ได้',
+      JSON.stringify(items2.slice(0, 6)));
+    check(items2.includes('รายงานประชุม.pdf'), 'มีชื่อไฟล์ตัวที่ 2 ของ array');
+    check(items2.every((x) => !/[[\]"]/.test(x)), 'ไม่มีอักขระ [ ] " ในรายการแนะนำ',
+      JSON.stringify(items2.filter((x) => /[[\]"]/.test(x)).slice(0, 5)));
+
+    console.log('');
+    console.log('④ ไม่ล็อกอิน → 401');
     const anon = await fetch(BASE + '/api/doc-suggest?kind=from');
     check(anon.status === 401, `ตอบ 401 (ได้ ${anon.status})`);
   } catch (e) {

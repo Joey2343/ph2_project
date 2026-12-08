@@ -719,16 +719,38 @@ router.get('/doc-suggest', auth.requireAuth, async (req, res) => {
   const LIMIT = 50;
 
   if (kind === 'filename') {
-    // ดึงล่าสุดก่อน แล้วค่อยแยกชื่อ (คอลัมน์เก็บได้หลายชื่อคั่นด้วยจุลภาค)
+    /*
+     * ดึงล่าสุดก่อน แล้วค่อยแยกชื่อ
+     *
+     * ⚠️ ผู้ใช้แจ้ง 8 ธ.ค. 2569: รายการแนะนำติดเครื่องหมาย `"` `[` `]` มาแสดงด้วย
+     *   เพราะ `documents.file_names` เก็บเป็น JSON array (`["ก.pdf","ข.pdf"]`)
+     *   → ต้องแปลง JSON ก่อน แล้วตัดอักขระ `" [ ] ' \` ออก ให้เหลือแต่ชื่อไฟล์จริง
+     */
     const rows = await db.prepare(`SELECT file_names FROM documents
       WHERE TRIM(COALESCE(file_names, '')) <> ''
       ORDER BY id DESC LIMIT 300`).all();
+    const clean = (s) => String(s == null ? '' : s)
+      .replace(/[\[\]"'\\]/g, '')
+      .trim();
     const seen = new Set();
     const out = [];
     for (const r of rows) {
-      for (const part of String(r.file_names).split(',')) {
-        const v = part.trim();
-        if (!v || seen.has(v)) continue;
+      const raw = String(r.file_names || '').trim();
+      let parts = [];
+      if (raw.startsWith('[') || raw.startsWith('{')) {
+        try {
+          const arr = JSON.parse(raw);
+          parts = Array.isArray(arr) ? arr : [arr];
+        } catch (e) {
+          parts = raw.split(',');
+        }
+      } else {
+        parts = raw.split(',');
+      }
+      for (const part of parts) {
+        const v = clean(part);
+        // ต้องมีตัวอักษรหรือตัวเลขจริง (กันค่าเหลือแต่เครื่องหมาย)
+        if (!v || !/[0-9A-Za-zก-๙]/.test(v) || seen.has(v)) continue;
         seen.add(v);
         out.push(v);
         if (out.length >= LIMIT) break;

@@ -1674,7 +1674,9 @@ ph2_project/
     ต่อท้ายรายการ (`fromHistory` → `schoolOptions`) · พิมพ์แล้วกรองตามคำค้นเหมือนเดิม
   - ช่อง **"ตั้งชื่อไฟล์"** (ทั้งไฟล์เดิมและไฟล์ใหม่) ผูก `list="if-filename-list"`
     → `<datalist>` แนะนำชื่อไฟล์ที่เคยตั้ง (`fileNameHistory`)
-  - เทสต์: `backend/scripts/test-doc-suggest.js` (9 ข้อ · อยู่ใน `npm run verify`)
+    · **ตัดอักขระ `[ ] " ' \` ออก** — `file_names` เก็บเป็น JSON array (`["ก.pdf","ข.pdf"]`)
+      เดิมจึงแสดง `["ก.pdf"` ทั้งก้อน (ผู้ใช้แจ้ง 8 ธ.ค. 2569) · เหลือเฉพาะชื่อที่มีตัวอักษร/ตัวเลข
+  - เทสต์: `backend/scripts/test-doc-suggest.js` (12 ข้อ · อยู่ใน `npm run verify`)
     + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [58]
 - **ป้ายแจ้งเตือน (วงกลมแดง) แยกตามแท็บของเมนูหนังสือราชการ** (ผู้ใช้สั่ง 8 ธ.ค. 2569)
   - เซิร์ฟเวอร์: `GET /doc-badges` คืน `{ incoming, incoming_school, incoming_office, outgoing,
