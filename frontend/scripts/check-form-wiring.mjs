@@ -1660,6 +1660,9 @@ check(/\.map\(\(s, i\) => \(\{ \.\.\.s, sort: i \+ 1 \}\)\)/.test(officePageSrc)
   'ตอนบันทึกกำหนด sort ตามลำดับที่จัดใหม่');
 check(/id: s\.id \|\| null,/.test(officePageSrc) && /id: null, key: null, title: 'หัวข้อใหม่'/.test(officePageSrc),
   'ส่ง id ของหัวข้อเดิมไปด้วย (หัวข้อใหม่ไม่มี id)');
+check(/const sameOrder = savedTitles\.length === wantTitles\.length/.test(officePageSrc) &&
+      /ตรวจพบลำดับหัวข้อไม่ตรงกับที่จัดไว้/.test(officePageSrc),
+  'หลังบันทึก ตรวจว่าลำดับหัวข้อตรงกับที่จัดไว้ (เตือนถ้าไม่ตรง/มีชื่อซ้ำ)');
 
 const contentRouteSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'content.js'), 'utf8');
 check(/UPDATE office_sections SET title = \?, content = \?, sort = \? WHERE id = \?/.test(contentRouteSrc) &&
