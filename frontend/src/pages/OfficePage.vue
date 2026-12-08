@@ -48,6 +48,7 @@ function openEdit() {
    *    ผลคือหน้าข้อมูลพื้นฐานโตขึ้นเรื่อย ๆ จนมีหัวข้อซ้ำกันเป็นสองชุด
    */
   draft.value = sections.value.map((s) => ({
+    id: s.id || null,
     key: s.key || null,
     title: s.title || '',
     content: s.content || '',
@@ -62,7 +63,7 @@ function closeEdit() {
 }
 
 function addSection() {
-  draft.value.push({ title: 'หัวข้อใหม่', content: '' });
+  draft.value.push({ id: null, key: null, title: 'หัวข้อใหม่', content: '', sort: draft.value.length + 1 });
 }
 
 /**
@@ -94,7 +95,21 @@ async function save() {
   saving.value = true;
   try {
     const res = await api.put('/office', { sections: valid });
+    /*
+     * ตรวจสอบตำแหน่งหลังบันทึก (ผู้ใช้สั่ง 8 ธ.ค. 2569)
+     *   เทียบลำดับที่เซิร์ฟเวอร์คืนมากับลำดับที่ผู้ใช้จัดไว้
+     *   ถ้าไม่ตรง (เช่นมีแถวค้าง/ซ้ำที่ไม่ได้ถูกลบ) ให้แจ้งเตือนและโหลดใหม่ให้เห็นของจริง
+     */
+    const savedTitles = (res.sections || []).map((s) => String(s.title || '').trim());
+    const wantTitles = valid.map((s) => String(s.title || '').trim());
+    const sameOrder = savedTitles.length === wantTitles.length
+      && savedTitles.every((t, i) => t === wantTitles[i]);
+    const hasDup = new Set(savedTitles).size !== savedTitles.length;
+
     UI.toast(res.message);
+    if (!sameOrder || hasDup) {
+      UI.toast('ตรวจพบลำดับหัวข้อไม่ตรงกับที่จัดไว้ (อาจมีหัวข้อซ้ำค้างอยู่) — กรุณาตรวจสอบอีกครั้ง', 'warning');
+    }
     editing.value = false;
     draft.value = [];
     await load();

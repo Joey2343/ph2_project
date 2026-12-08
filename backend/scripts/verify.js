@@ -367,6 +367,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบหน้าข้อมูลพื้นฐาน: เรียงหัวข้อ/ลบหัวข้อ ไม่เกิดแถวซ้ำ]');
+  results.push(run('test-office-sections-order', [path.join(__dirname, 'test-office-sections-order.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบคำแนะนำคำที่เคยพิมพ์ในฟอร์มลงทะเบียนรับหนังสือ]');
   results.push(run('test-doc-suggest', [path.join(__dirname, 'test-doc-suggest.js')], {
     env: { TEST_BASE_URL },

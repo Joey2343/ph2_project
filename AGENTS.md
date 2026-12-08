@@ -1683,7 +1683,13 @@ ph2_project/
     · ปุ่ม "↑" ปิดที่หัวข้อแรก · "↓" ปิดที่หัวข้อสุดท้าย
   - ตอนบันทึก กำหนด `sort = ลำดับที่เห็น (1..n)` ก่อนส่ง `PUT /office`
     (เซิร์ฟเวอร์บันทึก `office_sections.sort` อยู่แล้ว และ `GET /office` เรียงตาม `sort, id`)
+  - **แก้บั๊กหัวข้อซ้ำ** (ข้อมูลจริงบน production มี 19 แถว ทั้งที่ควรมี 5):
+    `PUT /office` เดิม upsert ด้วย `key` อย่างเดียว — แถวที่ `key` เป็น NULL จะ INSERT ใหม่ทุกครั้ง
+    · ตอนนี้: มี `id` → UPDATE ตาม id · มี `key` → upsert ตาม key · ไม่มีทั้งคู่ → สร้าง key อัตโนมัติ (`sec_…`)
+    · **แถวที่ไม่อยู่ในรายการที่ส่งมา = ถูกลบ** (ปุ่ม "ลบหัวข้อนี้" มีผลจริง — เดิมลบแล้วกลับมา)
+    · หน้าเว็บส่ง `id` ของทุกหัวข้อเดิมไปด้วย (`openEdit` · `addSection` ใส่ `id: null`)
   - เทสต์กันไว้ที่ `frontend/scripts/check-form-wiring.mjs` หัวข้อ [59]
+    + `backend/scripts/test-office-sections-order.js` (10 ข้อ · คืนข้อมูลเดิมทุกครั้ง)
 - **ป้ายแจ้งเตือน (วงกลมแดง) แยกตามแท็บของเมนูหนังสือราชการ** (ผู้ใช้สั่ง 8 ธ.ค. 2569)
   - เซิร์ฟเวอร์: `GET /doc-badges` คืน `{ incoming, incoming_school, incoming_office, outgoing,
     incoming_reg, outgoing_reg, order, certificate, honor }`

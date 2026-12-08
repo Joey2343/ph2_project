@@ -30,15 +30,66 @@ router.put('/office', auth.requireAdmin, async (req, res) => {
   if (!Array.isArray(sections) || sections.length === 0) {
     return res.status(400).json({ error: 'ข้อมูลไม่ถูกต้อง' });
   }
+  /*
+   * กันหัวข้อซ้ำ (ผู้ใช้สั่ง 8 ธ.ค. 2569)
+   *   เคยมีบั๊ก: บันทึกซ้ำแล้วเกิดหัวข้อชื่อเดียวกันหลายแถว (คอลัมน์ key เป็น NULL)
+   *   → ถ้าส่งชื่อหัวข้อซ้ำมา ปฏิเสธก่อนบันทึก เพื่อไม่ให้เกิดหัวข้อซ้ำใหม่
+   */
+  {
+    const titles = sections.map((s) => String((s && s.title) || '').trim()).filter(Boolean);
+    const dup = [...new Set(titles.filter((t, i) => titles.indexOf(t) !== i))];
+    if (dup.length) {
+      return res.status(400).json({
+        error: 'มีหัวข้อซ้ำกัน: ' + dup.join(' / ') + ' — กรุณารวมหรือลบหัวข้อที่ซ้ำก่อนบันทึก',
+      });
+    }
+  }
+  /*
+   * ผู้ใช้สั่ง 8 ธ.ค. 2569: เรียงหัวข้อขึ้น/ลงได้ → บันทึกทั้งชุดตามลำดับที่ส่งมา
+   *
+   * ⚠️ เดิม upsert ด้วย `key` อย่างเดียว — แถวที่ `key` เป็น NULL (ข้อมูลที่เกิดจากบั๊กเก่า)
+   *   จะ INSERT ใหม่ทุกครั้งที่บันทึก → หัวข้อซ้ำเพิ่มขึ้นเรื่อย ๆ
+   * ตอนนี้:
+   *   · มี id → UPDATE ตาม id
+   *   · มี key → upsert ตาม key
+   *   · ไม่มีทั้งคู่ (หัวข้อใหม่) → สร้าง key อัตโนมัติ (ไม่ปล่อย NULL)
+   *   · แถวที่ไม่ได้อยู่ในรายการที่ส่งมา = ถูกลบ (ผู้ใช้กด "ลบหัวข้อนี้")
+   */
   await db.transaction(async (tx) => {
-    const upsert = tx.prepare(
-      'INSERT INTO office_sections (`key`, title, content, sort)' +
-        ' VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE' +
-        ' title = VALUES(title), content = VALUES(content), sort = VALUES(sort)'
-    );
+    const keepIds = [];
     for (const s of sections) {
-      if (!s.title) continue;
-      await upsert.run(s.key || null, String(s.title).trim(), String(s.content ?? ''), Number(s.sort) || 0);
+      const title = String(s.title || '').trim();
+      if (!title) continue;
+      const content = String(s.content ?? '');
+      const sort = Number(s.sort) || 0;
+
+      if (s.id) {
+        await tx.prepare('UPDATE office_sections SET title = ?, content = ?, sort = ? WHERE id = ?')
+          .run(title, content, sort, Number(s.id));
+        keepIds.push(Number(s.id));
+        continue;
+      }
+      if (s.key) {
+        const found = await tx.prepare('SELECT id FROM office_sections WHERE `key` = ?').get(String(s.key));
+        if (found) {
+          await tx.prepare('UPDATE office_sections SET title = ?, content = ?, sort = ? WHERE id = ?')
+            .run(title, content, sort, Number(found.id));
+          keepIds.push(Number(found.id));
+        } else {
+          const info = await tx.prepare('INSERT INTO office_sections (`key`, title, content, sort) VALUES (?,?,?,?)')
+            .run(String(s.key), title, content, sort);
+          keepIds.push(Number(info.insertId));
+        }
+        continue;
+      }
+      const newKey = 'sec_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+      const info = await tx.prepare('INSERT INTO office_sections (`key`, title, content, sort) VALUES (?,?,?,?)')
+        .run(newKey, title, content, sort);
+      keepIds.push(Number(info.insertId));
+    }
+    if (keepIds.length) {
+      const ph = keepIds.map(() => '?').join(',');
+      await tx.prepare(`DELETE FROM office_sections WHERE id NOT IN (${ph})`).run(...keepIds);
     }
   })();
   const fresh = await db.prepare('SELECT id, `key`, title, content, sort FROM office_sections ORDER BY sort, id').all();

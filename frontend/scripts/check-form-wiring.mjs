@@ -1658,6 +1658,15 @@ check(/@click="moveSection\(i, -1\)"/.test(officePageSrc) &&
   'มีปุ่ม ↑ ขึ้น / ↓ ลง และปิดปุ่มที่หัว/ท้ายรายการ');
 check(/\.map\(\(s, i\) => \(\{ \.\.\.s, sort: i \+ 1 \}\)\)/.test(officePageSrc),
   'ตอนบันทึกกำหนด sort ตามลำดับที่จัดใหม่');
+check(/id: s\.id \|\| null,/.test(officePageSrc) && /id: null, key: null, title: 'หัวข้อใหม่'/.test(officePageSrc),
+  'ส่ง id ของหัวข้อเดิมไปด้วย (หัวข้อใหม่ไม่มี id)');
+
+const contentRouteSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'content.js'), 'utf8');
+check(/UPDATE office_sections SET title = \?, content = \?, sort = \? WHERE id = \?/.test(contentRouteSrc) &&
+      /DELETE FROM office_sections WHERE id NOT IN/.test(contentRouteSrc),
+  'เซิร์ฟเวอร์: บันทึกตาม id + ลบหัวข้อที่ถูกนำออก');
+check(/const newKey = 'sec_'/.test(contentRouteSrc),
+  'เซิร์ฟเวอร์: หัวข้อใหม่ได้ key อัตโนมัติ (กันแถวซ้ำจาก key NULL)');
 
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
