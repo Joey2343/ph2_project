@@ -367,6 +367,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบคำแนะนำคำที่เคยพิมพ์ในฟอร์มลงทะเบียนรับหนังสือ]');
+  results.push(run('test-doc-suggest', [path.join(__dirname, 'test-doc-suggest.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบป้ายแจ้งเตือนรายแท็บของเมนูหนังสือราชการ]');
   results.push(run('test-doc-badges', [path.join(__dirname, 'test-doc-badges.js')], {
     env: { TEST_BASE_URL },

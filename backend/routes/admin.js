@@ -707,6 +707,43 @@ router.get('/doc-badges', auth.requireAuth, async (req, res) => {
   res.json(out);
 });
 
+/**
+ * GET /doc-suggest — คำที่เคยพิมพ์ในช่องของฟอร์มลงทะเบียนรับหนังสือ (ผู้ใช้สั่ง 8 ธ.ค. 2569)
+ *   kind=from     → "หนังสือจาก" ที่เคยกรอก (documents.from_org)
+ *   kind=filename → ชื่อไฟล์แนบที่เคยตั้ง (documents.file_names · แยกด้วยจุลภาค)
+ *
+ * คืน { items: [...] } ใหม่ → เก่า · ไม่ซ้ำ · ไม่เกิน 50 รายการ
+ */
+router.get('/doc-suggest', auth.requireAuth, async (req, res) => {
+  const kind = String(req.query.kind || 'from').trim();
+  const LIMIT = 50;
+
+  if (kind === 'filename') {
+    // ดึงล่าสุดก่อน แล้วค่อยแยกชื่อ (คอลัมน์เก็บได้หลายชื่อคั่นด้วยจุลภาค)
+    const rows = await db.prepare(`SELECT file_names FROM documents
+      WHERE TRIM(COALESCE(file_names, '')) <> ''
+      ORDER BY id DESC LIMIT 300`).all();
+    const seen = new Set();
+    const out = [];
+    for (const r of rows) {
+      for (const part of String(r.file_names).split(',')) {
+        const v = part.trim();
+        if (!v || seen.has(v)) continue;
+        seen.add(v);
+        out.push(v);
+        if (out.length >= LIMIT) break;
+      }
+      if (out.length >= LIMIT) break;
+    }
+    return res.json({ items: out });
+  }
+
+  const rows = await db.prepare(`SELECT from_org FROM documents
+    WHERE TRIM(COALESCE(from_org, '')) <> ''
+    GROUP BY from_org ORDER BY MAX(id) DESC LIMIT ${LIMIT}`).all();
+  res.json({ items: rows.map((r) => String(r.from_org).trim()).filter(Boolean) });
+});
+
 router.get('/document-years', auth.requireAuth, async (req, res) => {  const rows = await db.prepare("SELECT DISTINCT SUBSTRING(date, 1, 4) AS y FROM documents WHERE date IS NOT NULL AND date != ''").all();
   const years = rows.map(r => Number(r.y) + 543);
   const cur = getCurrentYearBE();

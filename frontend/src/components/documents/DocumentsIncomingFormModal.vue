@@ -71,14 +71,36 @@ const fromFilter = ref('');
 /** ยืนยันแล้ว = ล็อกช่อง ซ่อนปุ่ม "เลือก" แสดงปุ่ม "ยกเลิก" */
 const fromLocked = ref(false);
 
+/* ---------- คำที่เคยพิมพ์ (ผู้ใช้สั่ง 8 ธ.ค. 2569) ----------
+ * "หนังสือจาก" และ "ชื่อไฟล์แนบ" → แสดงคำที่เคยกรอกไว้ให้เลือก
+ *   · หนังสือจาก: ต่อท้ายรายชื่อสถานศึกษา (เฉพาะคำที่ไม่มีอยู่ในรายชื่อ)
+ *   · ชื่อไฟล์: datalist ใต้ช่องตั้งชื่อไฟล์
+ */
+const fromHistory = ref([]);
+const fileNameHistory = ref([]);
+
 const schoolOptions = computed(() => {
   const all = schools.value.map((s) => ({ code: s.code, name: s.name }));
   // เพิ่ม "หนังสือจากหน่วยงานอื่น" ให้กรอกเองได้
   all.push({ code: 'อื่นๆ', name: 'อื่นๆ (กรอกเอง)' });
 
   const f = fromFilter.value.toLowerCase().trim();
-  const list = all.filter((s) => !f || (s.code + ' - ' + s.name).toLowerCase().includes(f));
-  return list.map((s) => s.code + ' - ' + s.name);
+  const list = all.filter((s) => !f || (s.code + ' - ' + s.name).toLowerCase().includes(f))
+    .map((s) => s.code + ' - ' + s.name);
+
+  /*
+   * คำที่เคยพิมพ์ไว้ในช่องนี้ (ไม่ได้อยู่ในรายชื่อสถานศึกษา) → แสดงต่อท้าย
+   *   ผู้ใช้สั่ง 8 ธ.ค. 2569: "คีย์เวิร์ดของข้อความที่เคยพิมพ์ในช่องนี้ที่ไม่ได้อยู่ในตัวเลือกก็จะแสดงขึ้นมา"
+   */
+  const have = new Set(list);
+  for (const h of fromHistory.value) {
+    const v = String(h || '').trim();
+    if (!v || have.has(v)) continue;
+    if (f && !v.toLowerCase().includes(f)) continue;
+    have.add(v);
+    list.push(v);
+  }
+  return list;
 });
 
 function pickFrom(v) {
@@ -352,6 +374,20 @@ onMounted(async () => {
     /* โหลดไม่ได้ = ไม่มีรายการแนะนำ */
   }
 
+  // คำที่เคยพิมพ์ในช่อง "หนังสือจาก" และ "ชื่อไฟล์แนบ" (ผู้ใช้สั่ง 8 ธ.ค. 2569)
+  try {
+    const fh = await api.get('/doc-suggest?kind=from');
+    fromHistory.value = fh.items || [];
+  } catch {
+    fromHistory.value = [];
+  }
+  try {
+    const fn = await api.get('/doc-suggest?kind=filename');
+    fileNameHistory.value = fn.items || [];
+  } catch {
+    fileNameHistory.value = [];
+  }
+
   addFileRow();
 });
 
@@ -554,6 +590,11 @@ async function save() {
         </datalist>
       </div>
 
+      <!-- ชื่อไฟล์แนบที่เคยตั้งไว้ → แนะนำในช่อง "ตั้งชื่อไฟล์" (ผู้ใช้สั่ง 8 ธ.ค. 2569) -->
+      <datalist id="if-filename-list">
+        <option v-for="n in fileNameHistory" :key="n" :value="n"></option>
+      </datalist>
+
       <div class="form-group full">
         <label>กลุ่มปฏิบัติ</label>
         <select v-model="workgroup" style="width: 100%; padding: 8px; font-size: 14px">
@@ -584,6 +625,8 @@ async function save() {
             <input
               v-model="o.name"
               type="text"
+              list="if-filename-list"
+              autocomplete="off"
               placeholder="ตั้งชื่อไฟล์ (ไม่บังคับ)"
               style="flex: 1; min-width: 160px; font-size: 12px; padding: 4px 8px"
             />
@@ -604,6 +647,8 @@ async function save() {
             <input
               v-model="r.name"
               type="text"
+              list="if-filename-list"
+              autocomplete="off"
               placeholder="ตั้งชื่อไฟล์ (ไม่บังคับ)"
               style="flex: 1; min-width: 160px; font-size: 12px; padding: 4px 8px"
             />

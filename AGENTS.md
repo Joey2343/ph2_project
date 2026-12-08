@@ -1667,6 +1667,15 @@ ph2_project/
     · ค่าที่โหลดมาแก้ไข (`fillFromRecord`) แสดงแบบมี `,` ด้วย (`numText()`)
   - เทสต์: `frontend/scripts/check-form-wiring.mjs` หัวข้อ [54]
     + ทดสอบจริงในเบราว์เซอร์: `1,234,567.89` → บันทึกเป็น `1234567.89`
+- **ฟอร์ม "▼ ลงทะเบียนรับหนังสือ": แนะนำคำที่เคยพิมพ์** (ผู้ใช้สั่ง 8 ธ.ค. 2569)
+  - เซิร์ฟเวอร์: `GET /doc-suggest?kind=from|filename` → `{ items: [...] }` (ใหม่ → เก่า · ไม่ซ้ำ · ≤ 50)
+    · `kind=from` = `documents.from_org` · `kind=filename` = `documents.file_names` (แยกด้วยจุลภาค)
+  - ช่อง **"หนังสือจาก"** (dropdown เดิมของสถานศึกษา) — เพิ่มคำที่เคยพิมพ์และ **ไม่อยู่ในรายชื่อสถานศึกษา**
+    ต่อท้ายรายการ (`fromHistory` → `schoolOptions`) · พิมพ์แล้วกรองตามคำค้นเหมือนเดิม
+  - ช่อง **"ตั้งชื่อไฟล์"** (ทั้งไฟล์เดิมและไฟล์ใหม่) ผูก `list="if-filename-list"`
+    → `<datalist>` แนะนำชื่อไฟล์ที่เคยตั้ง (`fileNameHistory`)
+  - เทสต์: `backend/scripts/test-doc-suggest.js` (9 ข้อ · อยู่ใน `npm run verify`)
+    + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [58]
 - **ป้ายแจ้งเตือน (วงกลมแดง) แยกตามแท็บของเมนูหนังสือราชการ** (ผู้ใช้สั่ง 8 ธ.ค. 2569)
   - เซิร์ฟเวอร์: `GET /doc-badges` คืน `{ incoming, incoming_school, incoming_office, outgoing,
     incoming_reg, outgoing_reg, order, certificate, honor }`

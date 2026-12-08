@@ -1190,7 +1190,7 @@ check(/function markRowRead\(row\)/.test(docsPageColSrc) &&
   'DocumentsPage: markRowRead() เรียก PUT /document-recipients/:id/read');
 check(/function openIncomingRegister\(row\) \{[\s\S]{0,600}?markRowRead\(row\);/.test(docsPageColSrc),
   'DocumentsPage: กดปุ่ม "ลงทะเบียน" → ทำเครื่องหมายอ่านแล้วทันที');
-check(/if \(v === 1\) onDetailRead\(row\.id\);/.test(docsPageColSrc),
+check(/if \(v === 1\) \{?[\s\S]{0,80}?onDetailRead\(row\.id\);/.test(docsPageColSrc),
   'DocumentsPage: อัปเดตแถวทันทีหลังเซิร์ฟเวอร์ยืนยัน (ไม่ต้องรีเฟรช)');
 
 /* ── ㊼ คอลัมน์ "ถึง": ย่อเมื่อเกิน 3 รายการ + คลิกดูทั้งหมด (ผู้ใช้สั่ง 4 ธ.ค. 2569) ── */
@@ -1622,6 +1622,24 @@ check(/v-if="tabBadge\(t\.value\)"/.test(docsPageRegSrc) &&
   'แสดงป้ายบนแท็บหลักและแท็บย่อยของหนังสือรับ');
 check(/\.tab-badge \{[\s\S]{0,260}?background: var\(--danger\)/.test(docsPageRegSrc),
   'สไตล์ .tab-badge (วงกลมแดง ตัวอักษรขาว)');
+
+/* ── [58] ฟอร์มลงทะเบียนรับหนังสือ: แนะนำคำที่เคยพิมพ์ (ผู้ใช้สั่ง 8 ธ.ค. 2569) ── */
+console.log('\n[58] ลงทะเบียนรับหนังสือ: แนะนำ "หนังสือจาก" และ "ชื่อไฟล์" ที่เคยพิมพ์');
+
+check(/router\.get\('\/doc-suggest'/.test(adminRouteUploadSrc) &&
+      /kind === 'filename'/.test(adminRouteUploadSrc) &&
+      /SELECT from_org FROM documents/.test(adminRouteUploadSrc),
+  'เซิร์ฟเวอร์: GET /doc-suggest (จาก / ชื่อไฟล์)');
+check(/api\.get\('\/doc-suggest\?kind=from'\)/.test(incomingFormSubjectSrc) &&
+      /api\.get\('\/doc-suggest\?kind=filename'\)/.test(incomingFormSubjectSrc),
+  'ฟอร์มลงทะเบียนรับหนังสือ: โหลดคำที่เคยพิมพ์ทั้ง 2 ช่อง');
+check(/const fromHistory = ref\(\[\]\)/.test(incomingFormSubjectSrc) &&
+      /for \(const h of fromHistory\.value\)/.test(incomingFormSubjectSrc),
+  'ช่อง "หนังสือจาก": แสดงคำที่เคยพิมพ์ต่อท้ายตัวเลือกสถานศึกษา');
+check(/list="if-filename-list"/.test(incomingFormSubjectSrc) &&
+      /<datalist id="if-filename-list">/.test(incomingFormSubjectSrc) &&
+      /v-for="n in fileNameHistory"/.test(incomingFormSubjectSrc),
+  'ช่อง "ตั้งชื่อไฟล์": มี datalist แนะนำชื่อไฟล์ที่เคยตั้ง');
 
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
