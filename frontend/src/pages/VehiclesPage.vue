@@ -44,7 +44,7 @@ const curYear = new Date().getFullYear() + 543;
 // ผู้ใช้สั่ง 5 พ.ย. 2569: เปิดหน้า จองยานพาหนะ → แท็บ "ทั้งหมด" เสมอ
 //   → ไม่จำตัวกรองที่เคยเลือก (เดิมเก็บใน localStorage คีย์ vehicle_tab)
 const myFilter = ref('all'); // 'all' | 'mine'
-const yearFilter = ref(String(curYear));
+const yearFilter = ref('');
 // มุมมอง (ตาราง/ปฏิทิน) — ผู้ใช้ขอ: "เข้าหน้าให้อยู่มุมมองตารางเสมอ"
 //   → ไม่จำค่าไว้ใน localStorage อีก (เดิมจำแล้วเข้าหน้าครั้งถัดไปได้ปฏิทิน)
 const calView = ref(false);
@@ -1007,10 +1007,10 @@ function canCancelRow(r) {
         </button>
       </div>
       <select id="vb-year" v-model="yearFilter" style="width: fit-content">
+        <option value="">ทุกปี</option>
         <option :value="String(curYear + 1)">{{ curYear + 1 }}</option>
         <option :value="String(curYear)">{{ curYear }}</option>
         <option :value="String(curYear - 1)">{{ curYear - 1 }}</option>
-        <option value="">ทุกปี</option>
       </select>
       <button id="vb-view-toggle" class="btn btn-outline" @click="toggleCalView">
         {{ calView ? '▭ มุมมองตาราง' : '🗓️ มุมมองปฏิทิน' }}

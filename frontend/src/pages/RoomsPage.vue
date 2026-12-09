@@ -65,7 +65,7 @@ onMounted(async () => {
 
 /* ---------- แท็บ: การจอง ---------- */
 const curYear = new Date().getFullYear() + 543;
-const yearFilter = ref(String(curYear));
+const yearFilter = ref('');
 // มุมมอง (ตาราง/ปฏิทิน) — ผู้ใช้ขอ: "เข้าหน้าให้อยู่มุมมองตารางเสมอ"
 //   → ไม่จำค่าไว้ใน localStorage อีก (เดิมจำแล้วเข้าหน้าครั้งถัดไปได้ปฏิทิน)
 const calView = ref(false);
@@ -547,10 +547,10 @@ function openExportDialog() {
     <div class="toolbar">
       <button class="btn btn-primary" @click="openBookingForm">⌂ จองห้องประชุม</button>
       <select id="rb-year" v-model="yearFilter" style="width: fit-content">
+        <option value="">ทุกปี</option>
         <option :value="String(curYear + 1)">{{ curYear + 1 }}</option>
         <option :value="String(curYear)">{{ curYear }}</option>
         <option :value="String(curYear - 1)">{{ curYear - 1 }}</option>
-        <option value="">ทุกปี</option>
       </select>
       <!-- ตัวกรองห้องประชุม (ผู้ใช้สั่ง 30 พ.ย. 2569) -->
       <select id="rb-room-filter" v-model="roomFilter" style="width: fit-content" title="กรองตามห้องประชุม">

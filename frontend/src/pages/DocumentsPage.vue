@@ -191,8 +191,13 @@ async function loadYears() {
     years = [new Date().getFullYear() + 543];
   }
   yearOptions.value = years;
-  // ค่าเริ่มต้น = ปีปัจจุบัน (ตัวเลือกแรก) — ขึ้นปีใหม่ 1 ม.ค. เลขที่ทุกเมนูเริ่มรัน 1 ใหม่เอง
-  year.value = years.length ? String(years[0]) : '';
+  /*
+   * ค่าเริ่มต้น = "ทุกปี" (ผู้ใช้สั่ง 9 ธ.ค. 2569)
+   *   เดิมตั้งเป็นปีปัจจุบัน → เปิดทะเบียนมาไม่เห็นรายการของปีก่อน ๆ
+   *   และป้าย/ยอดนับบนการ์ดเมนูไม่ตรงกับรายการที่เห็น
+   *   (เปลี่ยนนโยบายเดิม "ตัวกรองปีเริ่มที่ปีปัจจุบันเสมอ" — ยกเลิกแล้ว)
+   */
+  year.value = '';
 }
 
 const yearOptions = ref([]);
@@ -1250,7 +1255,7 @@ function showAllYears() {
       <template v-if="year">
         <div style="font-size: 34px">▭</div>
         <div style="margin-top: 6px">ไม่มีรายการในปี พ.ศ. {{ year }} ของทะเบียนนี้</div>
-        <div class="hint" style="margin-top: 4px">อาจมีรายการอยู่ในปีก่อนหน้า — ตัวกรองปีเริ่มที่ปีปัจจุบันเสมอ</div>
+        <div class="hint" style="margin-top: 4px">อาจมีรายการอยู่ในปีอื่น — เลือกปี พ.ศ. ที่ต้องการจากตัวกรองด้านบน</div>
         <button class="btn btn-outline btn-sm" style="margin-top: 10px" @click="showAllYears">📋 ดูทุกปี</button>
       </template>
       <template v-else><span class="em">▭</span>ยังไม่มีข้อมูลในทะเบียนนี้</template>

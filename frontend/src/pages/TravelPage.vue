@@ -55,7 +55,7 @@ const canSubmit = computed(
 /* ---------- ตัวกรอง ---------- */
 const curYear = new Date().getFullYear() + 543;
 const status = ref('');
-const year = ref(String(curYear));
+const year = ref('');
 
 /* ---------- รายการ ---------- */
 const requests = ref([]);
@@ -505,9 +505,9 @@ function openExportDialog() {
       <option value="cancelled">ยกเลิก</option>
     </select>
     <select id="trv-year" v-model="year">
+      <option value="">ทุกปี</option>
       <option :value="String(curYear)">{{ curYear }}</option>
       <option :value="String(curYear - 1)">{{ curYear - 1 }}</option>
-      <option value="">ทุกปี</option>
     </select>
 
     <button

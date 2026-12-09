@@ -128,7 +128,7 @@ function currentFY() {
 }
 
 const fyOptions = computed(() => [currentFY() + 1, currentFY(), currentFY() - 1]);
-const fy = ref(String(currentFY()));
+const fy = ref('');
 const round = ref('year');
 const status = ref('');
 const myOnly = ref(!canSeeAll.value);
@@ -619,8 +619,8 @@ function statusPill(r) {
     </button>
 
     <select v-if="showFy" id="lv-year" v-model="fy">
-      <option v-for="y in fyOptions" :key="y" :value="String(y)">ปีงบประมาณ {{ y }}</option>
       <option value="">ทุกปีงบประมาณ</option>
+      <option v-for="y in fyOptions" :key="y" :value="String(y)">ปีงบประมาณ {{ y }}</option>
     </select>
 
     <select id="lv-round" v-model="round" :style="{ display: fy ? '' : 'none' }">

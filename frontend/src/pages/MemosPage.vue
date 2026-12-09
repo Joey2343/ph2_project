@@ -51,7 +51,7 @@ onMounted(async () => {
 const q = ref('');
 const status = ref('');
 const curYear = new Date().getFullYear() + 543;
-const year = ref(String(curYear));
+const year = ref('');
 const mineOnly = ref(false);
 
 const rows = ref([]);
@@ -272,9 +272,9 @@ async function remove(m) {
       <option value="myapprove">◷ รอการอนุมัติของฉัน</option>
     </select>
     <select id="mem-year" v-model="year" @change="loadLatest">
+      <option value="">ทุกปี</option>
       <option :value="String(curYear)">{{ curYear }}</option>
       <option :value="String(curYear - 1)">{{ curYear - 1 }}</option>
-      <option value="">ทุกปี</option>
     </select>
     <button id="mem-mine-btn" class="btn btn-sm" :class="mineOnly ? 'btn-primary' : 'btn-outline'" @click="toggleMine">
       {{ mineBtnLabel }}

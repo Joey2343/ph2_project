@@ -23,7 +23,7 @@ const incidents = ref([]);
 const canManage = ref(false);
 
 const curYear = new Date().getFullYear() + 543;
-const yearFilter = ref(String(curYear));
+const yearFilter = ref('');
 const statusFilter = ref('');
 
 /* ---------- แท็บ ---------- */
@@ -168,9 +168,9 @@ function afterSaved() {
   <template v-if="tab === 'list'">
     <div class="toolbar">
       <select id="inc-year" v-model="yearFilter" style="width: fit-content">
+        <option value="">ทุกปี</option>
         <option :value="String(curYear)">{{ curYear }}</option>
         <option :value="String(curYear - 1)">{{ curYear - 1 }}</option>
-        <option value="">ทุกปี</option>
       </select>
       <select id="inc-filter-status" v-model="statusFilter" style="width: fit-content">
         <option value="">ทุกสถานะ</option>

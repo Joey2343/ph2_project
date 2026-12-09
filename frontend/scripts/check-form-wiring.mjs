@@ -1671,6 +1671,36 @@ check(/UPDATE office_sections SET title = \?, content = \?, sort = \? WHERE id =
 check(/const newKey = 'sec_'/.test(contentRouteSrc),
   'เซิร์ฟเวอร์: หัวข้อใหม่ได้ key อัตโนมัติ (กันแถวซ้ำจาก key NULL)');
 
+/* ── [60] ตัวกรองปี พ.ศ. เริ่มต้นที่ "ทุกปี" ทุกหน้า (ผู้ใช้สั่ง 9 ธ.ค. 2569) ── */
+console.log('\n[60] ตัวกรองปี พ.ศ. ของทุกหน้า เริ่มต้นที่ "ทุกปี"');
+
+check(/year\.value = '';/.test(docsPageSrc) && !/year\.value = years\.length \? String\(years\[0\]\)/.test(docsPageSrc),
+  'หนังสือราชการ: เปิดทะเบียนมาแสดงทุกปี (ไม่ล็อกปีปัจจุบัน)');
+
+check(/const yearFilter = ref\(''\)/.test(roomsPageSrc) &&
+      /<select id="rb-year"[\s\S]{0,120}?<option value="">ทุกปี<\/option>/.test(roomsPageSrc),
+  'จองห้องประชุม: ตัวกรองปีเริ่มที่ "ทุกปี"');
+
+check(/const yearFilter = ref\(''\)/.test(vehiclesPageApprSrc) &&
+      /<select id="vb-year"[\s\S]{0,120}?<option value="">ทุกปี<\/option>/.test(vehiclesPageApprSrc),
+  'จองยานพาหนะ: ตัวกรองปีเริ่มที่ "ทุกปี"');
+
+check(/const year = ref\(''\)/.test(memosPageSrc) &&
+      /<select id="mem-year"[\s\S]{0,120}?<option value="">ทุกปี<\/option>/.test(memosPageSrc),
+  'บันทึกข้อความ: ตัวกรองปีเริ่มที่ "ทุกปี"');
+
+check(/const year = ref\(''\)/.test(travelPageSrc) &&
+      /<select id="trv-year"[\s\S]{0,120}?<option value="">ทุกปี<\/option>/.test(travelPageSrc),
+  'ไปราชการ: ตัวกรองปีเริ่มที่ "ทุกปี"');
+
+check(/const yearFilter = ref\(''\)/.test(incidentsPageSrc) &&
+      /<select id="inc-year"[\s\S]{0,120}?<option value="">ทุกปี<\/option>/.test(incidentsPageSrc),
+  'แจ้งเหตุ: ตัวกรองปีเริ่มที่ "ทุกปี"');
+
+check(/const fy = ref\(''\)/.test(leavePageSrc) &&
+      /<select v-if="showFy" id="lv-year"[\s\S]{0,120}?<option value="">ทุกปีงบประมาณ<\/option>/.test(leavePageSrc),
+  'ขออนุญาตลา: ตัวกรองปีงบประมาณเริ่มที่ "ทุกปี"');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);
