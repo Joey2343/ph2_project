@@ -1700,7 +1700,9 @@ ph2_project/
     · `incoming_school` / `incoming_office` = แถวผู้รับ **ของฉันเอง** ที่ `is_read = 0`
       (แยกด้วยชนิดผู้ส่ง/`is_dispatch` เหมือนแท็บย่อย) · `incoming` = ผลรวม
     · `outgoing` = หนังสือที่ `created_by = ฉัน` และ `status = 'returned'` (ถูกส่งกลับมาแก้)
-    · `incoming_reg` = หนังสือจากโรงเรียนที่ `is_registered = 0` (**เฉพาะสารบัญเขต/admin** · คนอื่น = 0)
+    · `incoming_reg` = หนังสือจากโรงเรียนที่ `is_registered = 0` **และอยู่ในกล่องรับของผู้ใช้เอง**
+      (`EXISTS document_recipients ของฉัน`) — **เฉพาะสารบัญเขต/admin** · คนอื่น = 0
+      (ผู้ใช้ถาม 9 ธ.ค. 2569: เดิมนับทุกฉบับในระบบ → ป้ายขึ้น 1 แต่ในกล่องไม่มีใบนั้นให้ลงทะเบียน)
     · `certificate` = ใบรับรองที่ `cert_status <> 'เสร็จแล้ว'` (admin/เจ้าหน้าที่หนังสือรับรอง)
     · `outgoing_reg` / `order` / `honor` = 0 (ไม่มีรายการค้าง)
   - หน้าเว็บ: `badges` + `loadBadges()` ใน `DocumentsPage.vue`

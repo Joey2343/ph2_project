@@ -862,6 +862,41 @@ async function migrate() {
   await backfillDispatchNumbers();
 
   /*
+   * หนังสือของโรงเรียนที่ "ไม่มีผู้รับเลย" → ให้เจ้าหน้าที่สารบัญเขตปัจจุบันเป็นผู้รับ
+   *
+   * ทำไม: ป้าย "ทะเบียนหนังสือรับ" เคยขึ้น 1 แต่ในกล่องรับไม่มีใบนั้น (ผู้ใช้ถาม 9 ธ.ค. 2569)
+   *   เพราะหนังสือถูกส่งมาตอนที่ยังไม่มีสารบัญเขต (หรือผู้รับถูกลบไปแล้ว) → ไม่มีแถวใน
+   *   document_recipients → ไม่มีใครเห็น/ลงทะเบียนได้
+   *   · เติมเฉพาะใบที่ "ไม่มีผู้รับเลย" (ไม่ทับ/ไม่เพิ่มให้ใบที่มีผู้รับแล้ว)
+   *   · ถ้ายังไม่มีสารบัญเขตเลย = ข้าม (ไม่รู้จะให้ใคร)
+   *   · รันซ้ำได้ (NOT EXISTS)
+   */
+  async function backfillOrphanSchoolRecipients() {
+    try {
+      const clerks = (await db.prepare("SELECT user_id FROM document_staff WHERE staff_type = 'office'").all())
+        .map((r) => Number(r.user_id)).filter(Boolean);
+      if (!clerks.length) return;
+      const orphans = await db.prepare(`SELECT d.id FROM documents d
+        WHERE d.sender_type = 'school'
+          AND NOT EXISTS (SELECT 1 FROM document_recipients r WHERE r.document_id = d.id)`).all();
+      let n = 0;
+      for (const o of orphans) {
+        for (const uid of clerks) {
+          await db.prepare(`INSERT INTO document_recipients (document_id, user_id)
+            SELECT ?, ? FROM DUAL
+            WHERE NOT EXISTS (SELECT 1 FROM document_recipients r WHERE r.document_id = ? AND r.user_id = ?)`)
+            .run(o.id, uid, o.id, uid);
+        }
+        n += 1;
+      }
+      if (n) console.log(`[migrate] เติมผู้รับให้หนังสือโรงเรียนที่ไม่มีผู้รับ ${n} ฉบับ`);
+    } catch (e) {
+      console.error('[migrate] เติมผู้รับหนังสือโรงเรียนไม่สำเร็จ:', e.message);
+    }
+  }
+  await backfillOrphanSchoolRecipients();
+
+  /*
    * memos.revision_note: VARCHAR(2000) → MEDIUMTEXT
    *
    * ผู้ใช้ขอให้ "สิ่งที่ให้แก้ไข" มีไฮไลท์สีได้ → เก็บเป็น HTML (<span style="...">)

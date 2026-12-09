@@ -74,12 +74,15 @@ function check(ok, name, detail = '') {
   try {
     const staff = await mkUser('staff', 'office', '');
     const school = await mkUser('school', 'school', SCHOOL_CODE);
+    const clerk = await mkUser('clerk', 'office', '');
+    clerkId = clerk;
+    await db.prepare("INSERT INTO document_staff (staff_type, user_id, school_code) VALUES ('office', ?, '')").run(clerk);
 
     // หนังสือจากโรงเรียน (ยังไม่อ่าน) + หนังสือภายในเขตที่ส่งถึงเรา (ยังไม่อ่าน)
     const fromSchool = await mkDoc({
       title: `ทดสอบป้าย จากโรงเรียน ${stamp}`, from_org: `${SCHOOL_CODE} โรงเรียนทดสอบ`,
       created_by: school, sender_type: 'school', school_code: SCHOOL_CODE,
-    }, [staff]);
+    }, [staff, clerk]);
     const dispatch = await mkDoc({
       title: `ทดสอบป้าย ภายในเขต ${stamp}`, created_by: school,
       sender_type: 'office', is_dispatch: 1,
@@ -119,10 +122,7 @@ function check(ok, name, detail = '') {
       JSON.stringify({ before, after: b2.body.incoming_school }));
 
     console.log('');
-    console.log('③ เจ้าหน้าที่สารบัญเขตเห็นป้าย "ทะเบียนหนังสือรับ" (หนังสือยังไม่ลงทะเบียน)');
-    const clerk = await mkUser('clerk', 'office', '');
-    clerkId = clerk;
-    await db.prepare("INSERT INTO document_staff (staff_type, user_id, school_code) VALUES ('office', ?, '')").run(clerk);
+    console.log('③ เจ้าหน้าที่สารบัญเขตเห็นป้าย "ทะเบียนหนังสือรับ" (หนังสือในกล่องของตนที่ยังไม่ลงทะเบียน)');
     const cClerk = 'sid=' + (await auth.newSession(clerk));
     const b3 = await badges(cClerk);
     check(Number(b3.body.incoming_reg) >= 1, 'incoming_reg ≥ 1', JSON.stringify(b3.body.incoming_reg));

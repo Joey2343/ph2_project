@@ -690,10 +690,13 @@ router.get('/doc-badges', auth.requireAuth, async (req, res) => {
   const ret = await db.prepare("SELECT COUNT(*) c FROM documents WHERE created_by = ? AND status = 'returned'").get(uid);
   out.outgoing = Number(ret && ret.c) || 0;
 
-  // ③ ทะเบียนหนังสือรับ: หนังสือจากโรงเรียนที่ยังไม่ลงทะเบียน (เฉพาะสารบัญเขต/admin)
+  // ③ ทะเบียนหนังสือรับ: หนังสือจากโรงเรียนที่ยังไม่ลงทะเบียน **และอยู่ในกล่องรับของฉัน**
+  //    (เฉพาะสารบัญเขต/admin) — ผู้ใช้สั่ง 9 ธ.ค. 2569: เดิมนับทุกฉบับในระบบ
+  //    ทำให้ขึ้นเตือนใบที่ตัวเองมองไม่เห็น/ลงทะเบียนไม่ได้
   if (!isSchool && (isAdmin || await isOfficeDocStaff(req.user))) {
-    const reg = await db.prepare(`SELECT COUNT(*) c FROM documents
-       WHERE sender_type = 'school' AND doc_type = 'outgoing' AND COALESCE(is_registered, 0) = 0`).get();
+    const reg = await db.prepare(`SELECT COUNT(*) c FROM documents d
+       WHERE d.sender_type = 'school' AND d.doc_type = 'outgoing' AND COALESCE(d.is_registered, 0) = 0
+         AND EXISTS (SELECT 1 FROM document_recipients r WHERE r.document_id = d.id AND r.user_id = ?)`).get(uid);
     out.incoming_reg = Number(reg && reg.c) || 0;
   }
 
