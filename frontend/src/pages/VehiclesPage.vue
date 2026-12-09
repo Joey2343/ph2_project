@@ -1007,6 +1007,7 @@ function canCancelRow(r) {
         </button>
       </div>
       <select id="vb-year" v-model="yearFilter" style="width: fit-content">
+        <option :value="String(curYear + 1)">{{ curYear + 1 }}</option>
         <option :value="String(curYear)">{{ curYear }}</option>
         <option :value="String(curYear - 1)">{{ curYear - 1 }}</option>
         <option value="">ทุกปี</option>

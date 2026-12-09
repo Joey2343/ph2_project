@@ -2374,6 +2374,7 @@ router.get('/my-incoming', auth.requireAuth, async (req, res) => {
                   (CASE WHEN COALESCE(dr.is_read, 0) = 1 THEN 1
                         WHEN d.sender_type = 'office' AND d.created_by = ? THEN 1
                         ELSE 0 END) AS is_read,
+                  (dr.id IS NOT NULL) AS has_recipient,
                   dr.read_at, dr.as_school
              FROM documents d
              LEFT JOIN users u ON u.id = d.created_by

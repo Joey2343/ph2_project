@@ -547,6 +547,7 @@ function openExportDialog() {
     <div class="toolbar">
       <button class="btn btn-primary" @click="openBookingForm">⌂ จองห้องประชุม</button>
       <select id="rb-year" v-model="yearFilter" style="width: fit-content">
+        <option :value="String(curYear + 1)">{{ curYear + 1 }}</option>
         <option :value="String(curYear)">{{ curYear }}</option>
         <option :value="String(curYear - 1)">{{ curYear - 1 }}</option>
         <option value="">ทุกปี</option>
