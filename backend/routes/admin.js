@@ -679,7 +679,12 @@ router.get('/doc-badges', auth.requireAuth, async (req, res) => {
       JOIN documents d ON d.id = dr.document_id
       LEFT JOIN users u ON u.id = d.created_by
      WHERE dr.user_id = ? AND COALESCE(dr.is_read, 0) = 0
-       AND d.doc_type NOT IN ('honor','order','certificate')`).get(uid);
+       AND d.doc_type NOT IN ('honor','order','certificate')
+       /*
+        * หนังสือที่ "ฉันเป็นคนส่ง" ถือว่าอ่านแล้ว (ตรงกับ CASE is_read ของ /my-incoming)
+        *   ไม่งั้นป้ายจะนับเพิ่มทั้งที่ในลิสต์แสดง "อ่านแล้ว" (ผู้ใช้แจ้ง 9 ธ.ค. 2569: ป้าย 2 แต่เห็น 1)
+        */
+       AND NOT (d.sender_type = 'office' AND d.created_by = ?)`).get(uid, uid);
   const schoolC = Number(unread && unread.school_c) || 0;
   const officeC = Number(unread && unread.office_c) || 0;
   out.incoming_school = schoolC;

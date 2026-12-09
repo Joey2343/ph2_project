@@ -878,10 +878,12 @@ router.get('/my-pending', auth.requireAuth, async (req, res) => {
    * (อันนั้นดูได้จากการ์ด "งานที่ค้างของฉัน" ด้านบนแล้ว)
    */
   // หนังสือที่ส่งมาให้ฉันแล้วยังไม่ได้เปิดอ่าน
+  //   · หนังสือที่ "ฉันเป็นคนส่ง" ถือว่าอ่านแล้ว (ตรงกับ CASE is_read ของ /my-incoming)
   const documentsUnread = (await db.prepare(`SELECT COUNT(*) c FROM document_recipients dr
     JOIN documents d ON d.id = dr.document_id
     WHERE dr.user_id = ? AND dr.is_read = 0
-      AND d.doc_type NOT IN ('honor','order','certificate')`).get(uid)).c;
+      AND d.doc_type NOT IN ('honor','order','certificate')
+      AND NOT (d.sender_type = 'office' AND d.created_by = ?)`).get(uid, uid)).c;
   // สมาชิกใหม่ที่รออนุมัติ (admin เท่านั้น)
   const pendingUsers = req.user.role === 'admin'
     ? (await db.prepare("SELECT COUNT(*) c FROM users WHERE status = 'pending'").get()).c
