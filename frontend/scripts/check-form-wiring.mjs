@@ -1295,9 +1295,9 @@ check(/src === 'school' \|\| src === 'office'/.test(adminRouteUploadSrc) &&
   'เซิร์ฟเวอร์: กรอง source=school / source=office ตามผู้ส่ง');
 check(/WHEN d\.sender_type = 'office' AND d\.created_by = \? THEN 1/.test(adminRouteUploadSrc),
   'เซิร์ฟเวอร์: หนังสือภายในเขตที่ฉันเป็นคนส่ง → อ่านแล้วอัตโนมัติ');
-check(/d\.sender_type = 'office' AND COALESCE\(d\.is_dispatch, 0\) = 1/.test(adminRouteUploadSrc) &&
+check(/d\.sender_type = 'office' AND \(COALESCE\(d\.is_dispatch, 0\) = 1 OR dr\.id IS NOT NULL\)/.test(adminRouteUploadSrc) &&
       /src === 'school'[\s\S]{0,200}?isSchoolLetter/.test(adminRouteUploadSrc),
-  'เซิร์ฟเวอร์: แท็บหนังสือรับภายในเขต = เฉพาะที่ส่งผ่าน "✉ ส่งไปรณีย์ภายในเขต" (is_dispatch=1)');
+  'เซิร์ฟเวอร์: แท็บหนังสือรับภายในเขต = ใบไปรณีย์ + หนังสือที่ส่งถึงฉันโดยตรง');
 check(!/\(d\.sender_type = 'school' AND COALESCE\(d\.is_registered, 0\) = 1\)/.test(adminRouteUploadSrc),
   'เซิร์ฟเวอร์: ไม่เอาหนังสือในทะเบียนหนังสือรับมาแสดงในแท็บภายในเขต');
 

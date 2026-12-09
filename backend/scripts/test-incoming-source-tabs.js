@@ -101,10 +101,10 @@ function check(ok, name, detail = '') {
     check(!schoolIds.includes(internal), 'ไม่มีหนังสือภายในเขต', JSON.stringify(schoolIds.slice(0, 5)));
 
     console.log('');
-    console.log('② source=office → เฉพาะหนังสือที่ส่งผ่าน "✉ ส่งไปรณีย์ภายในเขต"');
+    console.log('② source=office → หนังสือที่ส่งถึงฉัน (รวมใบไปรณีย์) แต่ไม่เอาใบที่ส่งถึงคนอื่น');
     const officeIds = await idsOf('/api/my-incoming?source=office', cookie);
     check(officeIds.includes(postal), 'มีหนังสือที่ส่งไปรณีย์ภายในเขต', JSON.stringify(officeIds.slice(0, 5)));
-    check(!officeIds.includes(internal), 'ไม่เอาหนังสือภายในเขตที่ไม่ได้ส่งไปรณีย์', JSON.stringify(officeIds.slice(0, 5)));
+    check(officeIds.includes(internal), 'หนังสือที่ส่งถึงฉันโดยตรงเห็นด้วย', JSON.stringify(officeIds.slice(0, 5)));
     check(!officeIds.includes(fromSchool), 'ไม่เอาหนังสือจากสถานศึกษา (เช่นในทะเบียนหนังสือรับ)', JSON.stringify(officeIds.slice(0, 5)));
 
     console.log('');

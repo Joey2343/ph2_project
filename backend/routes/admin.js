@@ -673,7 +673,7 @@ router.get('/doc-badges', auth.requireAuth, async (req, res) => {
   // ① หนังสือรับที่ยังไม่อ่าน — นับเฉพาะแถวผู้รับของผู้ใช้เอง (ไม่นับของกลุ่ม/ของคนอื่น)
   const unread = await db.prepare(`SELECT
         SUM(CASE WHEN d.sender_type IN ('school','school_to_school') OR COALESCE(u.user_group,'office') = 'school' THEN 1 ELSE 0 END) AS school_c,
-        SUM(CASE WHEN d.sender_type = 'office' AND COALESCE(d.is_dispatch, 0) = 1 THEN 1 ELSE 0 END) AS office_c,
+        SUM(CASE WHEN d.sender_type = 'office' THEN 1 ELSE 0 END) AS office_c,
         COUNT(*) AS total_c
       FROM document_recipients dr
       JOIN documents d ON d.id = dr.document_id
@@ -2423,7 +2423,14 @@ router.get('/my-incoming', auth.requireAuth, async (req, res) => {
       if (src === 'school') {
         sql += ` AND ${isSchoolLetter}`;
       } else {
-        sql += " AND d.sender_type = 'office' AND COALESCE(d.is_dispatch, 0) = 1";
+        /*
+         * หนังสือรับภายในเขต:
+         *   · ใบที่ส่งผ่าน "✉ ส่งไปรณีย์ภายในเขต" (`is_dispatch = 1`)
+         *   · **หนังสือที่ส่งถึงฉันโดยตรง** (`dr.id` มีแถวของผู้รับเป็นฉัน) แม้ไม่ได้ตั้งธง dispatch
+         *     (ผู้ใช้แจ้ง 9 ธ.ค. 2569: ป้ายหน้าแรกขึ้น 1 แต่ในแท็บไม่มีให้เห็นเลย
+         *      เพราะใบที่ส่งถึงฉันตรง ๆ ไม่มีธง dispatch → เดิมถูกกรองออกทั้งที่อยู่ในกล่องรับ)
+         */
+        sql += " AND d.sender_type = 'office' AND (COALESCE(d.is_dispatch, 0) = 1 OR dr.id IS NOT NULL)";
       }
     }
   }
