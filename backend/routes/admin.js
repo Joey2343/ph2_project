@@ -673,7 +673,7 @@ router.get('/doc-badges', auth.requireAuth, async (req, res) => {
   // ① หนังสือรับที่ยังไม่อ่าน — นับเฉพาะแถวผู้รับของผู้ใช้เอง (ไม่นับของกลุ่ม/ของคนอื่น)
   const unread = await db.prepare(`SELECT
         SUM(CASE WHEN d.sender_type IN ('school','school_to_school') OR COALESCE(u.user_group,'office') = 'school' THEN 1 ELSE 0 END) AS school_c,
-        SUM(CASE WHEN d.sender_type = 'office' THEN 1 ELSE 0 END) AS office_c,
+        SUM(CASE WHEN NOT (d.sender_type IN ('school','school_to_school') OR COALESCE(u.user_group,'office') = 'school') THEN 1 ELSE 0 END) AS office_c,
         COUNT(*) AS total_c
       FROM document_recipients dr
       JOIN documents d ON d.id = dr.document_id
@@ -684,7 +684,8 @@ router.get('/doc-badges', auth.requireAuth, async (req, res) => {
   const officeC = Number(unread && unread.office_c) || 0;
   out.incoming_school = schoolC;
   out.incoming_office = isSchool ? 0 : officeC;
-  out.incoming = isSchool ? (Number(unread && unread.total_c) || 0) : schoolC + officeC;
+  // incoming = จำนวนแถวผู้รับที่ยังไม่อ่านทั้งหมด (ตรงกับ documentsUnread ของหน้าแรกเสมอ)
+  out.incoming = Number(unread && unread.total_c) || 0;
 
   // ② หนังสือส่งที่ถูกส่งกลับมาให้แก้ไข (ของฉัน)
   const ret = await db.prepare("SELECT COUNT(*) c FROM documents WHERE created_by = ? AND status = 'returned'").get(uid);
@@ -2419,18 +2420,16 @@ router.get('/my-incoming', auth.requireAuth, async (req, res) => {
        *   (`is_dispatch = 1`) เท่านั้น
        *   · ไม่เอาหนังสือที่ลงทะเบียนใน "▭ ทะเบียนหนังสือรับ" (เช่นหนังสือจากโรงเรียนที่ลงทะเบียนรับแล้ว) มาแสดง
        *   · ผู้รับยังเห็นเฉพาะใบที่ส่งถึงตัวเอง/กลุ่มของตัวเอง (มาจาก dr.id ตามปกติ)
+       *
+       * ผู้ใช้แจ้ง 9 ธ.ค. 2569: ป้ายหน้าแรกขึ้น 1 แต่ในแท็บไม่มีใบนั้นให้เปิด
+       *   เพราะ **หนังสือที่ส่งถึงฉันโดยตรง** (มีแถวผู้รับเป็นฉัน) บางฉบับไม่มีธง dispatch
+       *   (ข้อมูลเก่าที่ `sender_type` ว่าง หรือส่งเฉพาะบุคคล) → เดิมถูกกรองออกทั้งที่อยู่ในกล่องรับฉัน
+       *   → รวมใบที่มี `dr.id` ของฉันด้วย (ยังไม่รวมใบที่ส่งถึงคนอื่นและไม่ได้ตั้งธง dispatch)
        */
       if (src === 'school') {
         sql += ` AND ${isSchoolLetter}`;
       } else {
-        /*
-         * หนังสือรับภายในเขต:
-         *   · ใบที่ส่งผ่าน "✉ ส่งไปรณีย์ภายในเขต" (`is_dispatch = 1`)
-         *   · **หนังสือที่ส่งถึงฉันโดยตรง** (`dr.id` มีแถวของผู้รับเป็นฉัน) แม้ไม่ได้ตั้งธง dispatch
-         *     (ผู้ใช้แจ้ง 9 ธ.ค. 2569: ป้ายหน้าแรกขึ้น 1 แต่ในแท็บไม่มีให้เห็นเลย
-         *      เพราะใบที่ส่งถึงฉันตรง ๆ ไม่มีธง dispatch → เดิมถูกกรองออกทั้งที่อยู่ในกล่องรับ)
-         */
-        sql += " AND d.sender_type = 'office' AND (COALESCE(d.is_dispatch, 0) = 1 OR dr.id IS NOT NULL)";
+        sql += ` AND NOT ${isSchoolLetter} AND (COALESCE(d.is_dispatch, 0) = 1 OR dr.id IS NOT NULL)`;
       }
     }
   }

@@ -84,7 +84,7 @@ function check(ok, name, detail = '') {
       created_by: school, sender_type: 'school', school_code: SCHOOL_CODE,
     }, [staff, clerk]);
     const dispatch = await mkDoc({
-      title: `ทดสอบป้าย ภายในเขต ${stamp}`, created_by: school,
+      title: `ทดสอบป้าย ภายในเขต ${stamp}`, created_by: staff,
       sender_type: 'office', is_dispatch: 1,
     }, [staff]);
     // หนังสือที่อ่านแล้ว → ต้องไม่ถูกนับ
