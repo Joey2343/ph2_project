@@ -163,16 +163,29 @@ function pickFile(e, key) {
   if (row) row.file = f;
 }
 
-/** ไฟล์เดิมที่แนบไว้แล้ว */
-const oldFiles = computed(() => {
+/** ไฟล์เดิมที่ผู้ใช้กดลบ (ยังไม่บันทึก) — path ที่จะส่งไปกับ `remove_files` */
+const removedOld = ref([]);
+
+function removeOldFileRow(o) {
+  if (!o || !o.path) return;
+  if (!removedOld.value.includes(o.path)) removedOld.value.push(o.path);
+  // ถ้าไฟล์ที่กำลังจะปั้มทับถูกลบไปแล้ว → ยกเลิกคำสั่งปั้มทับ (ไม่ให้เขียนทับไฟล์ที่ไม่มีในรายการ)
+  if (stampReplacePath.value && stampReplacePath.value === o.path) stampReplacePath.value = '';
+}
+
+/** ไฟล์เดิมทั้งหมด (ตามลำดับ index เดิมของ file_names) */
+const allOldFiles = computed(() => {
   if (!d.value.file) return [];
   try {
-    const arr = JSON.parse(d.value.file);
-    return Array.isArray(arr) ? arr : [d.value.file];
+    const parsed = JSON.parse(d.value.file);
+    return Array.isArray(parsed) ? parsed : [d.value.file];
   } catch {
     return [d.value.file];
   }
 });
+
+/** ไฟล์เดิมที่แนบไว้แล้ว (ตัดไฟล์ที่ผู้ใช้กดลบออก) */
+const oldFiles = computed(() => allOldFiles.value.filter((p) => !removedOld.value.includes(p)));
 
 /** ชื่อไฟล์ที่ตั้งไว้เดิม — JSON array เรียงตามลำดับ index ของ file */
 function parseFileNames(raw) {
@@ -185,19 +198,25 @@ function parseFileNames(raw) {
   }
 }
 
-/** ไฟล์เดิม + ชื่อที่ตั้งไว้ (คู่กันตาม index) — ใช้แสดงช่องตั้งชื่อและตอนบันทึก */
+/**
+ * ไฟล์เดิม + ชื่อที่ตั้งไว้ (คู่กันตาม index ของ `file` เดิม)
+ * ⚠️ ต้อง map ชื่อจาก "รายการเดิมทั้งหมด" ก่อน แล้วจึงตัดไฟล์ที่ถูกลบ
+ *    (ถ้าตัดก่อน ชื่อจะเลื่อนไปจับไฟล์ผิดตัว — เช่นลบไฟล์ที่ 2 แล้วชื่อไฟล์ที่ 3 ไปอยู่ไฟล์ที่ 2)
+ */
 const oldFileRows = computed(() => {
   const names = parseFileNames(d.value.file_names);
-  return oldFiles.value.map((path, i) => {
-    const raw = names[i] || '';
-    /*
-     * ชื่อเก่าที่เก็บเป็น "???????????? 1" (คอลัมน์ file_names เคยเป็น latin1)
-     *   → เริ่มช่องด้วยค่าว่าง ให้ผู้ใช้ตั้งชื่อใหม่ได้ทันที และไม่บันทึก "?" ซ้ำ
-     *   (ผู้ใช้แจ้ง 3 ธ.ค. 2569)
-     */
-    const broken = /\?/.test(raw) && !/[A-Za-zก-๙]/.test(raw);
-    return { key: 'old-' + i, path, name: broken ? '' : raw };
-  });
+  return allOldFiles.value
+    .map((path, i) => {
+      const raw = names[i] || '';
+      /*
+       * ชื่อเก่าที่เก็บเป็น "???????????? 1" (คอลัมน์ file_names เคยเป็น latin1)
+       *   → เริ่มช่องด้วยค่าว่าง ให้ผู้ใช้ตั้งชื่อใหม่ได้ทันที และไม่บันทึก "?" ซ้ำ
+       *   (ผู้ใช้แจ้ง 3 ธ.ค. 2569)
+       */
+      const broken = /\?/.test(raw) && !/[A-Za-zก-๙]/.test(raw);
+      return { key: 'old-' + i, path, name: broken ? '' : raw };
+    })
+    .filter((o) => !removedOld.value.includes(o.path));
 });
 
 /* ---------- ตัวปั้มตรา ---------- */
@@ -457,6 +476,13 @@ async function save() {
      */
     if (stampReplacePath.value) fd.append('stamp_replace', stampReplacePath.value);
 
+    /*
+     * ลบไฟล์เดิมที่ผู้ใช้กด ✕ ในหน้าต่างนี้ (ผู้ใช้สั่ง 9 ธ.ค. 2569)
+     *   ส่ง path ที่ต้องลบ → เซิร์ฟเวอร์ตัดออกจาก documents.file และลบไฟล์จริงหลังบันทึกสำเร็จ
+     *   `file_names` ที่ส่งไปข้างบนมีเฉพาะไฟล์ที่เหลือ → index ตรงกันเสมอ
+     */
+    if (removedOld.value.length) fd.append('remove_files', JSON.stringify(removedOld.value));
+
     const res = editId ? await api.putForm('/documents/' + editId, fd) : await api.postForm('/documents', fd);
     UI.toast('บันทึกเรียบร้อย');
 
@@ -630,6 +656,16 @@ async function save() {
               placeholder="ตั้งชื่อไฟล์ (ไม่บังคับ)"
               style="flex: 1; min-width: 160px; font-size: 12px; padding: 4px 8px"
             />
+            <!-- ลบไฟล์เดิมออกจากเอกสาร (มีผลเมื่อกด "▽ บันทึก") — ผู้ใช้สั่ง 9 ธ.ค. 2569 -->
+            <button
+              type="button"
+              class="btn btn-outline"
+              style="padding: 4px 8px; font-size: 14px; cursor: pointer; color: #ef4444; border-color: #ef4444"
+              title="ลบไฟล์นี้ออกจากเอกสาร (มีผลเมื่อกดบันทึก)"
+              @click="removeOldFileRow(o)"
+            >
+              ✕
+            </button>
           </div>
 
           <!-- ช่องไฟล์ใหม่ + ช่องตั้งชื่อ -->

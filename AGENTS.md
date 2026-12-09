@@ -168,7 +168,7 @@ fs.readdirSync('frontend/src',{recursive:true}).filter(f=>/\.(js|vue)\$/.test(f)
 | ชั้น | ไฟล์ | ทำอะไร |
 |---|---|---|
 | 1 | `backend/lib/telegram.js` | `TELEGRAM_DISABLED=1` → `sendTelegram()` คืน `false` ทันที ไม่ยิง `fetch` เลย |
-| 2 | `backend/scripts/verify.js` | เปิด **เซิร์ฟเวอร์ทดสอบของตัวเอง** (พอร์ตสุ่ม 3301–3500) ด้วย `TELEGRAM_DISABLED=1` แล้วชี้ `TEST_BASE_URL` มาที่นั่น (ไม่ใช้พอร์ต 3000 ของ dev) |
+| 2 | `backend/scripts/verify.js` | เปิด **เซิร์ฟเวอร์ทดสอบของตัวเอง** (พอร์ตสุ่ม 3311–3499 — ไม่ทับ 3308 ของ MariaDB) ด้วย `TELEGRAM_DISABLED=1` แล้วชี้ `TEST_BASE_URL` มาที่นั่น (ไม่ใช้พอร์ต 3000 ของ dev) |
 | 3 | `backend/scripts/test-telegram-guard.js` | เทสต์ว่ากลไกทั้ง 2 ชั้นยังอยู่ (อยู่ใน `npm run verify`) |
 
 > `test-telegram-delegate.js` แทน `fetch` ด้วยตัวจับการเรียกเอง (ไม่ส่งจริง)
@@ -1948,6 +1948,17 @@ ph2_project/
     - ⚠️ ต้องแยกตาม `as_school` เสมอ (สารบัญคนเดียวหลายโรงเรียน — ดูข้อถัดไป)
   - เทสต์กันไว้ที่ `test-school-incoming-by-target.js` · `test-school-clerk-read-all.js`
     · `test-school-multi-school-read.js` · `test-school-incoming-all-users.js` (อยู่ใน `npm run verify`)
+- **หน้าต่าง ▼ ลงทะเบียนรับหนังสือ: ลบไฟล์เดิมที่แนบไว้ได้** (ผู้ใช้สั่ง 9 ธ.ค. 2569)
+  - เปิดจากแท็บ **▭ ทะเบียนหนังสือรับ** (admin / เจ้าหน้าที่สารบัญเขต กด ✎) → แต่ละแถวของ "ไฟล์เดิม"
+    มีปุ่ม **✕** ลบไฟล์นั้นออกจากเอกสาร (มีผลเมื่อกด "▽ บันทึก")
+  - หน้าเว็บเก็บ path ที่กดลบใน `removedOld` แล้วส่ง `remove_files` (JSON array) ไปกับ `PUT /documents/:id`
+  - เซิร์ฟเวอร์ (`PUT /documents/:id`): ตัด path เหล่านั้นออกจาก `documents.file` (ลบได้แม้ไม่ได้แนบไฟล์ใหม่)
+    และ **ลบไฟล์จริงบนดิสก์หลัง UPDATE สำเร็จ** (`removedOldFiles` → `deleteUploadedFile()`)
+    · เหลือ 0 ไฟล์ → `file = ''` · ไฟล์เดียวเก็บเป็น path ธรรมดาเหมือนเดิม
+  - ⚠️ `file_names` ผูกชื่อกับไฟล์ด้วย **index** → `oldFileRows` ต้อง map ชื่อจากรายการเดิมทั้งหมดก่อน
+    แล้วจึง `.filter()` ไฟล์ที่ถูกลบ (ถ้าตัดก่อน ชื่อจะเลื่อนไปจับไฟล์ผิดตัว)
+  - เทสต์กันไว้ที่ `backend/scripts/test-doc-file-remove.js` (17 ข้อ · อยู่ใน `npm run verify`)
+    และ `frontend/scripts/check-form-wiring.mjs` หัวข้อ [61]
 - **ลงทะเบียนรับหนังสือ → บันทึก → เปิด "ส่งไปรษณีย์ภายในเขต" พร้อมไฟล์แนบทั้งหมด**
   (ผู้ใช้สั่ง 11 พ.ย. 2569)
   - ฟอร์ม `DocumentsIncomingFormModal` (แท็บหนังสือรับ "▼ ลงทะเบียน" และแท็บ

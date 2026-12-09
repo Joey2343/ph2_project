@@ -1184,12 +1184,31 @@ router.put('/documents/:id', auth.requireAuth, uploadDocDynamic.array('files', 7
    *   เก็บค่าไว้ในตัวแปร แล้วไปลบหลัง UPDATE (แบบเดียวกับยานพาหนะ/โรงเรียน)
    */
   let fileToDelete = null;
+  /*
+   * "ลบไฟล์เดิมที่แนบไว้แล้ว" (ผู้ใช้สั่ง 9 ธ.ค. 2569)
+   *   หน้าต่าง ▼ ลงทะเบียนรับหนังสือ ส่ง `remove_files` = JSON array ของ path ที่ผู้ใช้กด ✕
+   *   → ต้องตัดออกจากรายการไฟล์ของเอกสาร และลบไฟล์จริงบนดิสก์ "หลัง UPDATE สำเร็จ"
+   *   (รูปแบบเดียวกับ fileToDelete — ไม่ลบก่อนบันทึก กันไฟล์หายทั้งที่บันทึกไม่สำเร็จ)
+   */
+  const parseRemoveList = (v) => {
+    if (!v) return [];
+    try {
+      const a = JSON.parse(v);
+      if (Array.isArray(a)) return a.map((x) => String(x || '').trim()).filter(Boolean);
+    } catch (e) { /* ไม่ใช่ JSON → แยกด้วยจุลภาค */ }
+    return String(v).split(',').map((s) => s.trim()).filter(Boolean);
+  };
+  const removePaths = parseRemoveList(b.remove_files);
+  const removedOldFiles = [];
   if (req.files && req.files.length) {
     var fPrefixUp = getSchoolPrefix(req);
     var newFiles = req.files.map(f => fPrefixUp + 'documents/' + f.filename);
     // Flow ลงทะเบียน/ปั้มรับ (is_registered=1): เก็บไฟล์เดิมไว้ครบ แล้วเพิ่มไฟล์ใหม่ต่อท้าย — ไม่ลบ/ไม่ทับไฟล์เดิม
     if (Number(b.is_registered) === 1 && row.file) {
-      var oldFiles = parseFileList(row.file);
+      var allOldFiles = parseFileList(row.file);
+      // ไฟล์ที่ผู้ใช้กดลบในหน้าต่างลงทะเบียนรับหนังสือ → ตัดออกจากรายการ (ลบจริงหลัง UPDATE)
+      var oldFiles = allOldFiles.filter(function (f) { return !removePaths.includes(f); });
+      removedOldFiles.push.apply(removedOldFiles, allOldFiles.filter(function (f) { return removePaths.includes(f); }));
       /*
        * ปั้มรับ "ทับไฟล์เดิม" (ผู้ใช้สั่ง 11 พ.ย. 2569 · ปรับ 3 ธ.ค. 2569)
        *   หน้าเว็บส่ง `stamp_replace` = path ของไฟล์ต้นฉบับที่ถูกปั้ม
@@ -1228,8 +1247,8 @@ router.put('/documents/:id', auth.requireAuth, uploadDocDynamic.array('files', 7
        *    ถ้าลำดับเพี้ยน ชื่อจะไปตกกับไฟล์ผิดตัว
        */
       var mergedFiles = oldFiles.concat(restFiles.filter(function(f) { return !oldFiles.includes(f); }));
-      // ไฟล์เดียวเก็บเป็น path ธรรมดา (ให้ตรงกับรูปแบบเดิมของคอลัมน์ file)
-      file = mergedFiles.length === 1 ? mergedFiles[0] : JSON.stringify(mergedFiles);
+      // ไฟล์เดียวเก็บเป็น path ธรรมดา (ให้ตรงกับรูปแบบเดิมของคอลัมน์ file) · ไม่เหลือไฟล์ = ว่าง
+      file = mergedFiles.length === 0 ? '' : (mergedFiles.length === 1 ? mergedFiles[0] : JSON.stringify(mergedFiles));
     } else {
       file = newFiles.length === 1 ? newFiles[0] : JSON.stringify(newFiles);
       fileToDelete = row.file;
@@ -1237,6 +1256,15 @@ router.put('/documents/:id', auth.requireAuth, uploadDocDynamic.array('files', 7
   } else if (req.file) {
     file = getSchoolPrefix(req) + 'documents/' + req.file.filename;
     fileToDelete = row.file;
+  } else if (removePaths.length) {
+    /*
+     * ไม่ได้แนบไฟล์ใหม่ แต่สั่งลบไฟล์เดิม (หน้าต่าง ▼ ลงทะเบียนรับหนังสือ)
+     *   → ตัดเฉพาะไฟล์ที่ถูกสั่งลบ เก็บไฟล์ที่เหลือไว้ตามเดิม
+     */
+    var allOldNoNew = parseFileList(row.file);
+    var keepFiles = allOldNoNew.filter(function (f) { return !removePaths.includes(f); });
+    removedOldFiles.push.apply(removedOldFiles, allOldNoNew.filter(function (f) { return removePaths.includes(f); }));
+    file = keepFiles.length === 0 ? '' : (keepFiles.length === 1 ? keepFiles[0] : JSON.stringify(keepFiles));
   }
   // ไฟล์เกียรติบัตรที่ถูกแทนที่ก็ต้องลบของเดิม (ไม่ให้ค้างเป็นขยะบนดิสก์)
   const oldHonorFile = row.honor_saved_file || '';
@@ -1255,6 +1283,8 @@ router.put('/documents/:id', auth.requireAuth, uploadDocDynamic.array('files', 7
 
   // ลบไฟล์เดิมได้ก็ต่อเมื่อ UPDATE ข้างบนสำเร็จแล้ว (ถ้าถึงบรรทัดนี้ = สำเร็จ)
   if (fileToDelete) deleteUploadedFile(fileToDelete);
+  // ไฟล์เดิมที่ผู้ใช้กดลบในหน้าต่างลงทะเบียนรับหนังสือ → ลบออกจากดิสก์หลังบันทึกสำเร็จ
+  for (const p of removedOldFiles) deleteUploadedFile(p);
   /*
    * ไฟล์เกียรติบัตร: ลบของเดิมเฉพาะเมื่อ "ถูกแทนที่ด้วยไฟล์ใหม่"
    * ⚠️ ไม่ลบเมื่อค่าถูกส่งมาเป็น '' เพราะหนังสือลับจะถูกปิดข้อมูล (honor_saved_file = '')

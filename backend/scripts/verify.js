@@ -332,6 +332,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบลบไฟล์เดิมในหน้าต่างลงทะเบียนรับหนังสือ (remove_files)]');
+  results.push(run('test-doc-file-remove', [path.join(__dirname, 'test-doc-file-remove.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบใบส่งต่อภายในมีเลขหนังสือรับของต้นฉบับ — กลุ่มผู้รับเห็นเลขรับ]');
   results.push(run('test-dispatch-reg-no', [path.join(__dirname, 'test-dispatch-reg-no.js')], {
     env: { TEST_BASE_URL },
@@ -551,7 +556,13 @@ async function main() {
   if (!smokeUrl) {
     console.log('  – ข้าม: ต้องตั้ง SMOKE_DATABASE_URL (ฐานทดสอบที่ลงท้าย _test)');
   } else {
-    const port = 3301 + Math.floor(Math.random() * 200);
+    /*
+     * พอร์ตสุ่มของ smoke — ต้องไม่ชน MariaDB (3308) และพอร์ต dev ที่ใช้บ่อย
+     * ⚠️ เดิมสุ่ม 3301–3500 → มีโอกาสออก 3308 = พอร์ต MariaDB ของ docker-compose
+     *    ทำให้ smoke ล้มด้วย EADDRINUSE ทั้งที่โค้ดถูก (เจอจริง 9 ธ.ค. 2569)
+     *    ใช้ช่วงเดียวกับ TEST_PORT (3311–3499) ซึ่งไม่ทับ 3308
+     */
+    const port = 3311 + Math.floor(Math.random() * 189);
     results.push(
       run('smoke', [path.join(BACKEND, 'test', 'smoke.js')], {
         env: { PORT: String(port), SMOKE_DATABASE_URL: smokeUrl, DATABASE_URL: smokeUrl },

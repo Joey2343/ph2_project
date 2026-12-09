@@ -1701,6 +1701,31 @@ check(/const fy = ref\(''\)/.test(leavePageSrc) &&
       /<select v-if="showFy" id="lv-year"[\s\S]{0,120}?<option value="">ทุกปีงบประมาณ<\/option>/.test(leavePageSrc),
   'ขออนุญาตลา: ตัวกรองปีงบประมาณเริ่มที่ "ทุกปี"');
 
+/* ── [61] ลงทะเบียนรับหนังสือ: ลบไฟล์เดิมที่แนบไว้ได้ (ผู้ใช้สั่ง 9 ธ.ค. 2569) ── */
+console.log('\n[61] ▼ ลงทะเบียนรับหนังสือ: ลบไฟล์เดิมที่แนบไว้ได้');
+
+check(/const removedOld = ref\(\[\]\)/.test(inFormSrc) &&
+      /function removeOldFileRow\(o\)/.test(inFormSrc),
+  'ฟอร์ม: มีรายการ "ไฟล์ที่ผู้ใช้กดลบ" และฟังก์ชันลบไฟล์เดิม');
+check(/v-for="o in oldFileRows"[\s\S]{0,1200}?@click="removeOldFileRow\(o\)"/.test(inFormSrc),
+  'แถวไฟล์เดิมมีปุ่ม ✕ ลบไฟล์');
+check(/\.filter\(\(o\) => !removedOld\.value\.includes\(o\.path\)\)/.test(inFormSrc),
+  'ไฟล์ที่กดลบถูกตัดออกจากรายการที่แสดง');
+check(/if \(removedOld\.value\.length\) fd\.append\('remove_files', JSON\.stringify\(removedOld\.value\)\)/.test(inFormSrc),
+  'ตอนบันทึกส่ง remove_files ไปกับฟอร์ม');
+check(/const allOldFiles = computed/.test(inFormSrc) &&
+      /allOldFiles\.value[\s\S]{0,300}?\.filter\(\(o\) => !removedOld\.value\.includes\(o\.path\)\)/.test(inFormSrc),
+  'map ชื่อไฟล์จากรายการเดิมก่อน แล้วจึงตัดไฟล์ที่ถูกลบ (index ไม่เลื่อน)');
+
+check(/const removePaths = parseRemoveList\(b\.remove_files\)/.test(adminRouteSrc) &&
+      /oldFiles = allOldFiles\.filter\(function \(f\) \{ return !removePaths\.includes\(f\); \}\)/.test(adminRouteSrc),
+  'เซิร์ฟเวอร์: ตัดไฟล์ที่สั่งลบออกจากรายการไฟล์เดิม');
+check(/else if \(removePaths\.length\) \{/.test(adminRouteSrc) &&
+      /var keepFiles = allOldNoNew\.filter/.test(adminRouteSrc),
+  'เซิร์ฟเวอร์: ลบไฟล์เดิมได้แม้ไม่ได้แนบไฟล์ใหม่');
+check(/for \(const p of removedOldFiles\) deleteUploadedFile\(p\)/.test(adminRouteSrc),
+  'เซิร์ฟเวอร์: ลบไฟล์จริงบนดิสก์หลัง UPDATE สำเร็จ');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);
