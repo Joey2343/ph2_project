@@ -229,6 +229,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบขอยกเลิกการจองยานพาหนะ — เจ้าของขอยกเลิก เจ้าหน้าที่อนุมัติแล้วลบรายการ]');
+  results.push(run('test-vehicle-cancel-request', [path.join(__dirname, 'test-vehicle-cancel-request.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบผู้ขอแก้ไขคำขอไปราชการของตัวเอง — อนุมัติขั้นต้นแล้วแก้ไม่ได้]');
   results.push(run('test-travel-owner-edit', [path.join(__dirname, 'test-travel-owner-edit.js')], {
     env: { TEST_BASE_URL },

@@ -502,6 +502,57 @@ async function removeBooking(r) {
   }
 }
 
+/**
+ * ขอยกเลิก (เจ้าของรายการ) — ผู้ใช้สั่ง 11 ธ.ค. 2569
+ *   ไม่ลบรายการทันที แต่ส่งเรื่องให้เจ้าหน้าที่ผู้ดูแลการจองยานพาหนะยืนยันอีกครั้ง
+ *   (ผู้อนุมัติขั้นต้น/admin ยังลบเองได้ด้วยปุ่ม "✕ ยกเลิก")
+ */
+async function requestCancel(r) {
+  const yes = await UI.confirm(
+    'ต้องการส่งคำขอยกเลิกการจองยานพาหนะนี้ใช่หรือไม่?\n\nเจ้าหน้าที่จะได้รับเรื่องและยืนยันการยกเลิกอีกครั้ง',
+    { danger: true, okText: 'ส่งคำขอยกเลิก' },
+  );
+  if (!yes) return;
+  try {
+    const res = await api.put(`/vehicle-bookings/${r.id}/cancel-request`, {});
+    UI.toast(res.message || 'ส่งคำขอยกเลิกเรียบร้อย');
+    if (!applyRow(bookings.value, r.id, res, null)) {
+      await Promise.all([loadBookings(), loadNotices()]);
+    } else {
+      loadNotices();
+    }
+    const fresh = bookings.value.find((x) => String(x.id) === String(r.id));
+    if (fresh && detail.value && String(detail.value.id) === String(r.id)) detail.value = fresh;
+  } catch (e) {
+    UI.toast(e.message, 'error');
+  }
+}
+
+/**
+ * เจ้าหน้าที่อนุมัติยกเลิก — ลบรายการทันที (ไม่ผ่านขั้นอนุมัติปกติ)
+ *   backend แจ้ง Telegram ไปยังเจ้าของรายการ + พนักงานขับรถให้เอง
+ */
+async function confirmCancelRequest(r) {
+  const yes = await UI.confirm(
+    `ยืนยันการยกเลิกการจองยานพาหนะ "${r.vehicle_name || 'มอบเจ้าหน้าที่จัดให้'}" วันที่ ${UI.date(r.date)} ใช่หรือไม่?\n\nเมื่อยืนยันแล้วรายการนี้จะถูกลบออกจากระบบ และแจ้งเตือนผู้จองกับพนักงานขับรถ`,
+    { danger: true, okText: 'อนุมัติยกเลิก' },
+  );
+  if (!yes) return;
+  try {
+    const res = await api.put(`/vehicle-bookings/${r.id}/cancel-confirm`, {});
+    UI.toast(res.message || 'อนุมัติยกเลิกเรียบร้อย');
+    // ลบแถวออกทันที (ไม่ต้องโหลดตารางใหม่)
+    if (!removeRow(bookings.value, r.id)) {
+      await Promise.all([loadBookings(), loadNotices()]);
+    } else {
+      loadNotices();
+    }
+    if (detail.value && String(detail.value.id) === String(r.id)) detail.value = null;
+  } catch (e) {
+    UI.toast(e.message, 'error');
+  }
+}
+
 /* ---------- แก้ไขการจอง ---------- */
 const editOpen = ref(false);
 const editSaving = ref(false);
@@ -919,9 +970,31 @@ function canEditOwn(r) {
   return isMine(r) && r.status === 'pending' && !Number(r.approval_level || 0);
 }
 
-/** ยกเลิกได้: ผู้อนุมัติขั้นต้น/admin (ทุกรายการ) หรือเจ้าของที่ยังรออนุมัติ */
+/** ยกเลิกได้ทันที: ผู้อนุมัติขั้นต้น/admin (ทุกรายการ) — เจ้าของใช้ปุ่ม "ขอยกเลิก" แทน */
 function canCancelRow(r) {
-  return Auth.isAdmin() || canApproveLevel(1) || (isMine(r) && r.status === 'pending');
+  return Auth.isAdmin() || canApproveLevel(1);
+}
+
+/**
+ * เจ้าของรายการ "ขอยกเลิก" ได้ (ผู้ใช้สั่ง 11 ธ.ค. 2569)
+ *   · เฉพาะรายการที่รออนุมัติหรืออนุมัติแล้ว และยังไม่ได้ส่งคำขอค้างอยู่
+ *   · ถ้าเป็น admin/ผู้อนุมัติ จะใช้ปุ่ม "✕ ยกเลิก" (ลบได้ทันที) — ไม่ต้องขอยกเลิก
+ */
+function canRequestCancel(r) {
+  if (Auth.isAdmin() || canApproveLevel(1)) return false;
+  if (!isMine(r)) return false;
+  if (!['pending', 'approved'].includes(String(r.status || ''))) return false;
+  return String(r.cancel_status || '') !== 'cancel_requested';
+}
+
+/** เจ้าหน้าที่ผู้ดูแลการจองยานพาหนะเห็นปุ่ม "✓ อนุมัติยกเลิก" เมื่อมีคำขอค้าง */
+function canConfirmCancel(r) {
+  return canDecideVehicle.value && String(r.cancel_status || '') === 'cancel_requested';
+}
+
+/** มีคำขอยกเลิกค้างอยู่ (แสดงป้ายให้ทุกคนเห็น) */
+function isCancelRequested(r) {
+  return String(r.cancel_status || '') === 'cancel_requested';
 }
 </script>
 
@@ -1110,6 +1183,14 @@ function canCancelRow(r) {
                 <td>
                   <div>
                     <StatusBadge :status="r.status" />
+                    <!-- ป้าย "ขอยกเลิก" — เจ้าของส่งคำขอแล้ว รอเจ้าหน้าที่ยืนยัน (ผู้ใช้สั่ง 11 ธ.ค. 2569) -->
+                    <div
+                      v-if="isCancelRequested(r)"
+                      title="เจ้าของรายการขอยกเลิก — รอเจ้าหน้าที่อนุมัติยกเลิก"
+                      style="display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 999px; background: #fef3c7; color: #92400e; font-size: 11.5px; font-weight: 700"
+                    >
+                      ↻ ขอยกเลิก
+                    </div>
                     <div style="cursor: pointer" title="ดูความคืบหน้าการอนุมัติ" @click="progressFor = r">
                       <ApprovalPill :row="r" />
                     </div>
@@ -1117,6 +1198,15 @@ function canCancelRow(r) {
                 </td>
                 <td>
                   <div class="status-btns">
+                    <!-- เจ้าหน้าที่: ยืนยันยกเลิกตามคำขอ (ไม่ผ่านขั้นอนุมัติ) -->
+                    <button
+                      v-if="canConfirmCancel(r)"
+                      class="btn btn-xs btn-primary"
+                      title="อนุมัติยกเลิก — ลบรายการและแจ้งเตือนผู้จองกับพนักงานขับรถ"
+                      @click="confirmCancelRequest(r)"
+                    >
+                      ✓ อนุมัติยกเลิก
+                    </button>
                     <button
                       v-for="(b, bi) in buttonsFor(r)"
                       :key="bi"
@@ -1143,6 +1233,15 @@ function canCancelRow(r) {
                       @click="removeBooking(r)"
                     >
                       ✕ ยกเลิก
+                    </button>
+                    <!-- เจ้าของรายการ: ขอยกเลิก (ส่งเรื่องให้เจ้าหน้าที่) -->
+                    <button
+                      v-else-if="canRequestCancel(r)"
+                      class="btn btn-xs btn-outline danger-btn"
+                      title="ส่งคำขอยกเลิกไปยังเจ้าหน้าที่"
+                      @click="requestCancel(r)"
+                    >
+                      ✕ ขอยกเลิก
                     </button>
                   </div>
                 </td>

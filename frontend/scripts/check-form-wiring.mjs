@@ -1726,6 +1726,45 @@ check(/else if \(removePaths\.length\) \{/.test(adminRouteSrc) &&
 check(/for \(const p of removedOldFiles\) deleteUploadedFile\(p\)/.test(adminRouteSrc),
   'เซิร์ฟเวอร์: ลบไฟล์จริงบนดิสก์หลัง UPDATE สำเร็จ');
 
+/* ── [62] จองยานพาหนะ: เจ้าของ "ขอยกเลิก" → เจ้าหน้าที่อนุมัติยกเลิกแล้วลบ (ผู้ใช้สั่ง 11 ธ.ค. 2569) ── */
+console.log('\n[62] จองยานพาหนะ: ขอยกเลิก → เจ้าหน้าที่อนุมัติ → ลบรายการ');
+
+check(/async function requestCancel\(r\)/.test(vehiclesPageApprSrc) &&
+      /api\.put\(`\/vehicle-bookings\/\$\{r\.id\}\/cancel-request`/.test(vehiclesPageApprSrc),
+  'หน้าเว็บ: เจ้าของส่งคำขอยกเลิกไปที่ /cancel-request');
+check(/async function confirmCancelRequest\(r\)/.test(vehiclesPageApprSrc) &&
+      /api\.put\(`\/vehicle-bookings\/\$\{r\.id\}\/cancel-confirm`/.test(vehiclesPageApprSrc),
+  'หน้าเว็บ: เจ้าหน้าที่อนุมัติยกเลิกผ่าน /cancel-confirm');
+check(/function canRequestCancel\(r\)/.test(vehiclesPageApprSrc) &&
+      /if \(Auth\.isAdmin\(\) \|\| canApproveLevel\(1\)\) return false;/.test(vehiclesPageApprSrc) &&
+      /return String\(r\.cancel_status \|\| ''\) !== 'cancel_requested';/.test(vehiclesPageApprSrc),
+  'ปุ่ม "ขอยกเลิก" แสดงเฉพาะเจ้าของที่ยังไม่ได้ส่งคำขอ');
+check(/function canConfirmCancel\(r\)/.test(vehiclesPageApprSrc) &&
+      /return canDecideVehicle\.value && String\(r\.cancel_status \|\| ''\) === 'cancel_requested';/.test(vehiclesPageApprSrc),
+  'ปุ่ม "อนุมัติยกเลิก" แสดงเฉพาะเจ้าหน้าที่ผู้ดูแลการจอง');
+check(/function canCancelRow\(r\) \{\s*return Auth\.isAdmin\(\) \|\| canApproveLevel\(1\);/.test(vehiclesPageApprSrc),
+  'เจ้าของไม่ลบรายการเองแล้ว — ใช้ปุ่มขอยกเลิกแทน');
+check(/✕ ขอยกเลิก/.test(vehiclesPageApprSrc) && /✓ อนุมัติยกเลิก/.test(vehiclesPageApprSrc),
+  'มีปุ่ม "✕ ขอยกเลิก" และ "✓ อนุมัติยกเลิก" ในคอลัมน์จัดการ');
+check(/↻ ขอยกเลิก/.test(vehiclesPageApprSrc) && /isCancelRequested\(r\)/.test(vehiclesPageApprSrc),
+  'แสดงป้าย "ขอยกเลิก" เมื่อมีคำขอค้าง');
+
+check(/router\.put\('\/vehicle-bookings\/:id\/cancel-request'/.test(opsSrc) &&
+      /UPDATE vehicle_bookings SET cancel_status = 'cancel_requested' WHERE id = \?/.test(opsSrc),
+  'เซิร์ฟเวอร์: บันทึกคำขอยกเลิก (cancel_status)');
+check(/router\.put\('\/vehicle-bookings\/:id\/cancel-confirm'/.test(opsSrc) &&
+      /getUserSystemLevels\(req\.user, 'vehicle'\)\)\.length > 0/.test(opsSrc),
+  'เซิร์ฟเวอร์: เฉพาะเจ้าหน้าที่ผู้ดูแลการจองยานพาหนะ/admin อนุมัติยกเลิกได้');
+const cancelConfirmSrc = opsSrc.slice(opsSrc.indexOf("router.put('/vehicle-bookings/:id/cancel-confirm'"));
+const cancelConfirmBlock = cancelConfirmSrc.slice(0, cancelConfirmSrc.indexOf('\n});'));
+check(/DELETE FROM vehicle_bookings WHERE id = \?/.test(cancelConfirmBlock) &&
+      /notifyVehicleCancelled\(notifyRow, req\.user\.full_name\)/.test(cancelConfirmBlock),
+  'เซิร์ฟเวอร์: อนุมัติแล้วลบรายการ + แจ้ง Telegram ผู้จองและพนักงานขับรถ');
+check(!/approveRequest\(/.test(cancelConfirmBlock),
+  'เซิร์ฟเวอร์: การอนุมัติยกเลิกไม่ผ่านขั้นอนุมัติ (approveRequest)');
+check(/'vehicle_bookings', 'cancel_status'/.test(dbSrc),
+  'ฐานข้อมูล: มีคอลัมน์ cancel_status (schema + migration)');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);

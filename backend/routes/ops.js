@@ -1935,6 +1935,71 @@ router.delete('/vehicle-bookings/:id', auth.requireAuth, async (req, res) => {
   res.json({ ok: true, message: 'ยกเลิกรายการจองยานพาหนะเรียบร้อย — แจ้งเตือนผู้จองและพนักงานขับรถแล้ว' });
 });
 
+/*
+ * ขอยกเลิกการจองยานพาหนะ (ผู้ใช้สั่ง 11 ธ.ค. 2569)
+ *
+ *   · เจ้าของรายการกด "✕ ขอยกเลิก" → บันทึก `cancel_status = 'cancel_requested'`
+ *     (ยังไม่ลบรายการ — ผู้จองอาจยกเลิกเองไม่ได้ถ้าอนุมัติแล้ว)
+ *   · เจ้าหน้าที่ผู้ดูแลการจองยานพาหนะ (หรือ admin) กด "✓ อนุมัติยกเลิก"
+ *     → ลบรายการทันที **ไม่ผ่านขั้นอนุมัติปกติ** แล้วแจ้ง Telegram
+ *     ผู้จอง + พนักงานขับรถ ว่ารายการถูกยกเลิกแล้ว
+ */
+router.put('/vehicle-bookings/:id/cancel-request', auth.requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  const row = await db.prepare('SELECT id, user_id, status, cancel_status FROM vehicle_bookings WHERE id = ?').get(id);
+  if (!row) return res.status(404).json({ error: 'ไม่พบรายการจอง' });
+  const isOwner = Number(row.user_id) === Number(req.user.id);
+  if (!isOwner && req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'เฉพาะเจ้าของรายการหรือผู้ดูแลระบบเท่านั้นที่ขอยกเลิกได้' });
+  }
+  if (!['pending', 'approved'].includes(String(row.status || ''))) {
+    return res.status(400).json({ error: 'ขอยกเลิกได้เฉพาะรายการที่รออนุมัติหรืออนุมัติแล้ว' });
+  }
+  if (String(row.cancel_status || '') === 'cancel_requested') {
+    return res.status(400).json({ error: 'รายการนี้อยู่ระหว่างรอเจ้าหน้าที่ยืนยันการยกเลิก' });
+  }
+  await db.prepare("UPDATE vehicle_bookings SET cancel_status = 'cancel_requested' WHERE id = ?").run(id);
+  res.json({
+    ok: true,
+    // row = สถานะจริงหลังบันทึก ให้หน้าเว็บอัปเดตเฉพาะแถวนี้
+    row: { id, cancel_status: 'cancel_requested' },
+    message: 'ส่งคำขอยกเลิกไปยังเจ้าหน้าที่เรียบร้อย',
+  });
+});
+
+router.put('/vehicle-bookings/:id/cancel-confirm', auth.requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  const row = await db.prepare('SELECT * FROM vehicle_bookings WHERE id = ?').get(id);
+  if (!row) return res.status(404).json({ error: 'ไม่พบรายการจอง' });
+  if (String(row.cancel_status || '') !== 'cancel_requested') {
+    return res.status(400).json({ error: 'รายการนี้ไม่ได้อยู่ระหว่างขอยกเลิก' });
+  }
+  // "เจ้าหน้าที่" = ผู้ที่ถูกกำหนดเป็นผู้อนุมัติการจองยานพาหนะ (ขั้นใดขั้นหนึ่ง) หรือ admin
+  //   ⚠️ ไม่ผ่าน approvals.approveRequest — เป็นการยืนยันยกเลิกครั้งเดียว ไม่ไล่ขั้น
+  const isStaff = req.user.role === 'admin'
+    || (await approvals.getUserSystemLevels(req.user, 'vehicle')).length > 0;
+  if (!isStaff) {
+    return res.status(403).json({ error: 'เฉพาะเจ้าหน้าที่ผู้ดูแลการจองยานพาหนะหรือผู้ดูแลระบบเท่านั้น' });
+  }
+  // เตรียมข้อมูลแจ้งเตือนก่อนลบ (ชื่อรถ + ผู้จอง)
+  const veh = row.vehicle_id
+    ? await db.prepare('SELECT name AS vehicle_name, plate AS vehicle_plate FROM vehicles WHERE id = ?').get(row.vehicle_id)
+    : null;
+  const notifyRow = {
+    ...row,
+    vehicle_name: veh ? veh.vehicle_name : null,
+    vehicle_plate: veh ? veh.vehicle_plate : null,
+  };
+  await db.prepare('DELETE FROM vehicle_bookings WHERE id = ?').run(id);
+  // แจ้งทั้งเจ้าของรายการและพนักงานขับรถ (เจ้าหน้าที่เป็นคนยืนยัน → ไม่ข้ามผู้จอง)
+  await telegram.notifyVehicleCancelled(notifyRow, req.user.full_name);
+  res.json({
+    ok: true,
+    deleted: true,
+    message: 'อนุมัติยกเลิกแล้ว — ลบรายการและแจ้งเตือนผู้จองกับพนักงานขับรถแล้ว',
+  });
+});
+
 // แก้ไขการจองยานพาหนะ (เฉพาะผู้อนุมัติขั้นต้น / admin — แก้ได้แม้อนุมัติแล้ว)
 // แก้ไขได้: ยานพาหนะ, วันที่/เวลา, พนักงานขับรถ → ส่งข้อความในระบบ + Telegram แจ้งผู้จอง/พนักงานขับรถ
 router.put('/vehicle-bookings/:id/edit', auth.requireAuth, async (req, res) => {

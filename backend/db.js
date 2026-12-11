@@ -468,6 +468,7 @@ CREATE TABLE IF NOT EXISTS \`vehicle_bookings\` (
   \`self_drive\` int(11) NOT NULL DEFAULT 0,
   \`driver_name\` mediumtext DEFAULT NULL,
   \`booking_no\` mediumtext DEFAULT NULL,
+  \`cancel_status\` varchar(255) COLLATE utf8mb4_bin DEFAULT '',
   PRIMARY KEY (\`id\`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
@@ -518,6 +519,8 @@ const COLUMN_MIGRATIONS = [
   ['vehicle_bookings', 'self_drive', "self_drive INT NOT NULL DEFAULT 0"],
   ['vehicle_bookings', 'driver_name', "driver_name VARCHAR(2000) COLLATE utf8mb4_bin"],
   ['vehicle_bookings', 'booking_no', "booking_no VARCHAR(2000) COLLATE utf8mb4_bin"],
+  // ขอยกเลิกการจองยานพาหนะ (ผู้ใช้สั่ง 11 ธ.ค. 2569) — '' | 'cancel_requested'
+  ['vehicle_bookings', 'cancel_status', "cancel_status VARCHAR(255) COLLATE utf8mb4_bin DEFAULT ''"],
   ['room_bookings', 'approval_level', "approval_level INT NOT NULL DEFAULT 0"],
   ['room_bookings', 'approval_data', "approval_data VARCHAR(1000) COLLATE utf8mb4_bin NOT NULL DEFAULT '[]'"],
   ['room_bookings', 'booking_no', "booking_no VARCHAR(2000) COLLATE utf8mb4_bin"],
