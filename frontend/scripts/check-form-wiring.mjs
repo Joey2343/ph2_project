@@ -1765,6 +1765,17 @@ check(!/approveRequest\(/.test(cancelConfirmBlock),
 check(/'vehicle_bookings', 'cancel_status'/.test(dbSrc),
   'ฐานข้อมูล: มีคอลัมน์ cancel_status (schema + migration)');
 
+/* ── [63] เอกสารบันทึกการขอใช้ยานพาหนะ: แสดงเวลาเริ่ม/สิ้นสุดต่อท้ายวันที่ (ผู้ใช้สั่ง 11 ธ.ค. 2569) ── */
+console.log('\n[63] ▭ บันทึกการขอใช้ยานพาหนะ: มี "ตั้งแต่เวลา" / "ถึงเวลา"');
+
+const vehicleDocSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'VehicleDoc.vue'), 'utf8');
+check(/function docTime\(t\)/.test(vehicleDocSrc),
+  'มีตัวช่วยแสดงเวลาในเอกสาร (ไม่มีค่า = "-")');
+check(/L\('ตั้งแต่วันที่', `\$\{UI\.thaiFullDate\(r\.date\)\}\s+ตั้งแต่เวลา \$\{docTime\(r\.start_time\)\}`\)/.test(vehicleDocSrc),
+  'แถว "ตั้งแต่วันที่" ต่อท้ายด้วย "ตั้งแต่เวลา" + เวลาเริ่ม');
+check(/L\('ถึงวันที่', `\$\{[^}]*\}  ถึงเวลา \$\{docTime\(r\.end_time\)\}`\)/.test(vehicleDocSrc),
+  'แถว "ถึงวันที่" ต่อท้ายด้วย "ถึงเวลา" + เวลาสิ้นสุด');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);

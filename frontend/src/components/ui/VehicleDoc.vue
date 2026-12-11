@@ -47,6 +47,14 @@ function L(label, content) {
   return { label, content };
 }
 
+/**
+ * เวลาในเอกสาร — "09:00 น." (ไม่มีค่า → "-")
+ *   ใช้ต่อท้าย "ตั้งแต่วันที่" / "ถึงวันที่" ในเอกสาร (ผู้ใช้สั่ง 11 ธ.ค. 2569)
+ */
+function docTime(t) {
+  return t ? `${UI.time(t)} น.` : '-';
+}
+
 /** ข้อความ "ขอพระอนุญาต..." แบบบรรทัดเต็ม */
 function line(text, sub) {
   return { text, sub };
@@ -70,8 +78,8 @@ const rows = computed(() => {
     ),
     L('สถานที่ไปราชการ', r.destination || '-'),
     L('วัตถุประสงค์', r.purpose || '-'),
-    L('ตั้งแต่วันที่', UI.thaiFullDate(r.date)),
-    L('ถึงวันที่', r.date_to ? UI.thaiFullDate(r.date_to) : UI.thaiFullDate(r.date)),
+    L('ตั้งแต่วันที่', `${UI.thaiFullDate(r.date)}  ตั้งแต่เวลา ${docTime(r.start_time)}`),
+    L('ถึงวันที่', `${r.date_to ? UI.thaiFullDate(r.date_to) : UI.thaiFullDate(r.date)}  ถึงเวลา ${docTime(r.end_time)}`),
   ];
 });
 
