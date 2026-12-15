@@ -70,26 +70,31 @@ async function removeUserFromSettings(userId) {
 }
 
 /**
- * ลบผู้ใช้ + ทุกข้อมูลลูกที่อ้างถึงเขา (sessions, ลงเวลา, คำขอทุกระบบ, ผู้รับ/ผู้อ่านหนังสือ,
- * เจ้าหน้าที่สารบัญ/หนังสือรับรอง, วงเงินลา, ภัยธรรมชาติ) + เอาออกจากสายอนุมัติใน settings
- * (เรียกก่อน DELETE FROM users เสมอ)
+ * ลบผู้ใช้ + ข้อมูลที่เป็น "สิทธิ์/เซสชัน" ของเขาเท่านั้น
+ * + เอาออกจากสายอนุมัติใน settings (เรียกก่อน DELETE FROM users เสมอ)
+ *
+ * ⚠️ ผู้ใช้สั่ง 15 ธ.ค. 2569: **ห้ามลบเอกสาร/คำขอที่ออกไปแล้ว**
+ *   · เดิมลบ leave_requests · travel_requests · vehicle_bookings · room_bookings ·
+ *     memos · time_records · disasters ทั้งหมดของผู้ใช้
+ *   → ใบลาที่อนุมัติแล้ว/หนังสือที่เคยยื่นหายไปจากระบบเมื่อเจ้าหน้าที่ลาออก
+ *
+ *   ตอนนี้เก็บเอกสารเหล่านั้นไว้ (ตารางคำขอมี `requester_snapshot` เก็บชื่อ/ตำแหน่ง/
+ *   ลายเซ็น ณ วันยื่น) และให้ endpoint ที่อ่านรายการใช้ LEFT JOIN + snapshot
+ *   → เปลี่ยนชื่อ/ลายเซ็นภายหลัง หรือลบเจ้าหน้าที่ เอกสารเก่ายังแสดงข้อมูลเดิมครบ
+ *
+ *   `document_recipients` ถูกลบเองด้วย FK `ON DELETE CASCADE` ของ users
+ *   (ไม่ใช่เอกสาร — เป็นเพียงแถวผู้รับของบัญชีที่ถูกลบ)
  */
 async function purgeUser(userId) {
   const id = Number(userId);
   if (!id) return;
   await db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
-  await db.prepare('DELETE FROM time_records WHERE user_id = ?').run(id);
-  await db.prepare('DELETE FROM vehicle_bookings WHERE user_id = ?').run(id);
   await db.prepare('DELETE FROM vehicle_notices WHERE user_id = ?').run(id);
-  await db.prepare('DELETE FROM room_bookings WHERE user_id = ?').run(id);
-  await db.prepare('DELETE FROM travel_requests WHERE user_id = ?').run(id);
-  await db.prepare('DELETE FROM leave_requests WHERE user_id = ?').run(id);
   await db.prepare('DELETE FROM user_leave_balances WHERE user_id = ?').run(id);
-  await db.prepare('DELETE FROM memos WHERE user_id = ?').run(id);
   await db.prepare('DELETE FROM document_staff WHERE user_id = ?').run(id);
-  await db.prepare('DELETE FROM document_recipients WHERE user_id = ?').run(id);
   await db.prepare('DELETE FROM document_reads WHERE user_id = ?').run(id);
-  await db.prepare('DELETE FROM disasters WHERE user_id = ?').run(id);
+  // เก็บประวัติที่ออกเอกสารไปแล้ว: leave_requests · travel_requests · vehicle_bookings
+  // · room_bookings · memos · time_records · disasters  ← ห้ามลบ
   await removeUserFromSettings(id);
 }
 

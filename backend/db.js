@@ -76,6 +76,7 @@ CREATE TABLE IF NOT EXISTS \`disasters\` (
   \`status\` varchar(255) NOT NULL DEFAULT 'reported',
   \`user_id\` int(11) DEFAULT NULL,
   \`created_at\` varchar(30) NOT NULL DEFAULT current_timestamp(),
+  \`requester_snapshot\` mediumtext DEFAULT NULL,
   PRIMARY KEY (\`id\`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
@@ -264,6 +265,7 @@ CREATE TABLE IF NOT EXISTS \`leave_requests\` (
   \`reviewed\` int(11) NOT NULL DEFAULT 0,
   \`reviewed_stats\` mediumtext DEFAULT NULL,
   \`cancel_status\` varchar(255) DEFAULT '',
+  \`requester_snapshot\` mediumtext DEFAULT NULL,
   PRIMARY KEY (\`id\`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
@@ -292,6 +294,7 @@ CREATE TABLE IF NOT EXISTS \`memos\` (
   \`note\` mediumtext DEFAULT NULL,
   \`revision_note\` mediumtext DEFAULT NULL,
   \`next_approver_id\` int(11) DEFAULT NULL,
+  \`requester_snapshot\` mediumtext DEFAULT NULL,
   PRIMARY KEY (\`id\`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
@@ -334,6 +337,7 @@ CREATE TABLE IF NOT EXISTS \`room_bookings\` (
   \`approval_data\` varchar(8000) NOT NULL DEFAULT '[]',
   \`created_at\` varchar(30) NOT NULL DEFAULT current_timestamp(),
   \`booking_no\` mediumtext DEFAULT NULL,
+  \`requester_snapshot\` mediumtext DEFAULT NULL,
   PRIMARY KEY (\`id\`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
@@ -381,6 +385,7 @@ CREATE TABLE IF NOT EXISTS \`time_records\` (
   \`ot_in\` mediumtext DEFAULT NULL,
   \`ot_out\` mediumtext DEFAULT NULL,
   \`ot_in_src\` mediumtext DEFAULT NULL,
+  \`requester_snapshot\` mediumtext DEFAULT NULL,
   PRIMARY KEY (\`id\`),
   UNIQUE KEY \`user_id\` (\`user_id\`,\`date\`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
@@ -415,6 +420,7 @@ CREATE TABLE IF NOT EXISTS \`travel_requests\` (
   \`revision_note\` mediumtext COLLATE utf8mb4_bin DEFAULT NULL,
   \`returned_at\` varchar(30) DEFAULT NULL,
   \`returned_by\` int(11) DEFAULT NULL,
+  \`requester_snapshot\` mediumtext DEFAULT NULL,
   PRIMARY KEY (\`id\`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
@@ -469,6 +475,7 @@ CREATE TABLE IF NOT EXISTS \`vehicle_bookings\` (
   \`driver_name\` mediumtext DEFAULT NULL,
   \`booking_no\` mediumtext DEFAULT NULL,
   \`cancel_status\` varchar(255) COLLATE utf8mb4_bin DEFAULT '',
+  \`requester_snapshot\` mediumtext DEFAULT NULL,
   PRIMARY KEY (\`id\`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
@@ -521,6 +528,9 @@ const COLUMN_MIGRATIONS = [
   ['vehicle_bookings', 'booking_no', "booking_no VARCHAR(2000) COLLATE utf8mb4_bin"],
   // ขอยกเลิกการจองยานพาหนะ (ผู้ใช้สั่ง 11 ธ.ค. 2569) — '' | 'cancel_requested'
   ['vehicle_bookings', 'cancel_status', "cancel_status VARCHAR(255) COLLATE utf8mb4_bin DEFAULT ''"],
+  // snapshot ตัวตนผู้ขอ ณ เวลาที่ยื่น — เปลี่ยนชื่อ/ตำแหน่ง/ลายเซ็น หรือลบเจ้าหน้าที่ภายหลัง เอกสารเก่าต้องไม่เปลี่ยน
+  ['vehicle_bookings', 'requester_snapshot', 'requester_snapshot MEDIUMTEXT COLLATE utf8mb4_bin'],
+  ['room_bookings', 'requester_snapshot', 'requester_snapshot MEDIUMTEXT COLLATE utf8mb4_bin'],
   ['room_bookings', 'approval_level', "approval_level INT NOT NULL DEFAULT 0"],
   ['room_bookings', 'approval_data', "approval_data VARCHAR(1000) COLLATE utf8mb4_bin NOT NULL DEFAULT '[]'"],
   ['room_bookings', 'booking_no', "booking_no VARCHAR(2000) COLLATE utf8mb4_bin"],
@@ -533,6 +543,8 @@ const COLUMN_MIGRATIONS = [
   ['travel_requests', 'revision_note', 'revision_note MEDIUMTEXT COLLATE utf8mb4_bin'],
   ['travel_requests', 'returned_at', 'returned_at VARCHAR(30)'],
   ['travel_requests', 'returned_by', 'returned_by INT DEFAULT NULL'],
+  ['travel_requests', 'requester_snapshot', 'requester_snapshot MEDIUMTEXT COLLATE utf8mb4_bin'],
+  ['leave_requests', 'requester_snapshot', 'requester_snapshot MEDIUMTEXT COLLATE utf8mb4_bin'],
   ['leave_requests', 'approval_level', "approval_level INT NOT NULL DEFAULT 0"],
   ['leave_requests', 'approval_data', "approval_data VARCHAR(1000) COLLATE utf8mb4_bin NOT NULL DEFAULT '[]'"],
   ['leave_requests', 'writing_at', "writing_at VARCHAR(2000) COLLATE utf8mb4_bin"],
@@ -597,6 +609,9 @@ const COLUMN_MIGRATIONS = [
   ['time_records', 'ot_in', "ot_in VARCHAR(2000) COLLATE utf8mb4_bin"],
   ['time_records', 'ot_out', "ot_out VARCHAR(2000) COLLATE utf8mb4_bin"],
   ['time_records', 'ot_in_src', "ot_in_src VARCHAR(2000) COLLATE utf8mb4_bin"],
+  // snapshot ตัวตนเจ้าหน้าที่ ณ วันลงเวลา — ลบเจ้าหน้าที่ภายหลัง ประวัติยังแสดงชื่อ/ตำแหน่งเดิม
+  ['time_records', 'requester_snapshot', 'requester_snapshot MEDIUMTEXT COLLATE utf8mb4_bin'],
+  ['disasters', 'requester_snapshot', 'requester_snapshot MEDIUMTEXT COLLATE utf8mb4_bin'],
   ['memos', 'office', "office VARCHAR(2000) COLLATE utf8mb4_bin"],
   ['memos', 'urgency', "urgency VARCHAR(2000) COLLATE utf8mb4_bin"],
   ['memos', 'to_text', "to_text VARCHAR(2000) COLLATE utf8mb4_bin"],
@@ -611,7 +626,8 @@ const COLUMN_MIGRATIONS = [
   ['memos', 'decided_at', "decided_at VARCHAR(30) NOT NULL"],
   ['memos', 'note', "`note` VARCHAR(2000) COLLATE utf8mb4_bin"],
   ['memos', 'revision_note', "revision_note MEDIUMTEXT COLLATE utf8mb4_bin"],
-  ['memos', 'next_approver_id', "next_approver_id INT"]
+  ['memos', 'next_approver_id', "next_approver_id INT"],
+  ['memos', 'requester_snapshot', 'requester_snapshot MEDIUMTEXT COLLATE utf8mb4_bin']
 ];
 
 /**

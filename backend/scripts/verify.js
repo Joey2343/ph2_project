@@ -455,6 +455,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบ snapshot ตัวตนเจ้าหน้าที่ — เปลี่ยนลายเซ็น/ลบเจ้าหน้าที่แล้วเอกสารเก่าต้องไม่เปลี่ยน]');
+  results.push(run('test-user-snapshot', [path.join(__dirname, 'test-user-snapshot.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบ "ถึงวันที่" ของการจองห้องประชุม — จองหลายวัน + ตรวจช่วงเวลาชน]');
   results.push(run('test-room-date-to', [path.join(__dirname, 'test-room-date-to.js')], {
     env: { TEST_BASE_URL },

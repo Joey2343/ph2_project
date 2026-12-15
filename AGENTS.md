@@ -1020,6 +1020,27 @@ ph2_project/
   - `hasDataAny` คิดจากรายชื่อที่แสดง (เจ้าหน้าที่ สพป.) เท่านั้น
   - `LeaveStats` / `LeaveStatsExport` กรองฝั่งหน้าเว็บอยู่แล้ว → ผลตรงกัน
   - เทสต์เพิ่มใน `backend/scripts/test-leave-balance-staff.js` (สร้างบัญชีสถานศึกษาแล้วตรวจว่าไม่โผล่)
+- **snapshot ตัวตนเจ้าหน้าที่ ณ เวลาที่ยื่น/อนุมัติ** (ผู้ใช้สั่ง 15 ธ.ค. 2569)
+  - **เปลี่ยนลายเซ็น/ชื่อ/ตำแหน่งภายหลัง → เอกสารเก่าต้องไม่เปลี่ยน**
+  - **ลบเจ้าหน้าที่ออกจากระบบ → คำขอ/เอกสารเก่าต้องอยู่ครบ** (ไม่ถูกลบตาม)
+  - กลไก: `backend/lib/user-snapshot.js` → JSON ในคอลัมน์ `requester_snapshot`
+    (schema + `COLUMN_MIGRATIONS` ของ `leave_requests` · `travel_requests` · `memos` ·
+    `room_bookings` · `vehicle_bookings` · `time_records` · `disasters`)
+    · เก็บ `title · full_name · first_name · last_name · position · workplace · signature · user_group · school_code`
+      + `delegate` (ผู้รับมอบหมายงานในใบลา · เก็บตอน POST/PUT `/leaves`)
+    · บันทึกตอน `POST /leaves` · `POST /travel` · `POST /memos` · `POST /vehicle-bookings` ·
+      `POST /room-bookings` · `POST /incidents` · `POST /time/check` / `/time/overtime`
+    · endpoint ที่อ่านรายการใช้ **`LEFT JOIN users`** + `applyRequesterSnapshot()` ทับค่า
+      (แถวเก่าที่ยังไม่มี snapshot → ใช้ข้อมูลจาก `users` เหมือนเดิม)
+  - ผู้อนุมัติ: `approveRequest()` เก็บ `title · first_name · last_name · position · workplace · signature`
+    ใน `approval_data[]` อยู่แล้ว · เอกสาร (`LeaveDoc`/`TravelDoc`/`VehicleDoc`/`MemoDoc`) ใช้ snapshot ก่อน
+    · `GET /vehicle-bookings/:id/document` ใช้ snapshot ของผู้ขอ + ผู้อนุมัติก่อน `users` ปัจจุบัน
+  - **ลบเจ้าหน้าที่ (`cleanup.purgeUser`)**: ลบแค่ `sessions` · `vehicle_notices` ·
+    `user_leave_balances` · `document_staff` · `document_reads` + เอาออกจาก settings
+    — **ห้ามลบ** `leave_requests` · `travel_requests` · `memos` · `room_bookings` ·
+    `vehicle_bookings` · `time_records` · `disasters` · **ห้ามลบไฟล์ลายเซ็น** (`admin.js`)
+  - เทสต์: `backend/scripts/test-user-snapshot.js` (อยู่ใน `npm run verify`) +
+    `frontend/scripts/check-form-wiring.mjs` หัวข้อ [64]
 - **ฟอร์มยื่นคำลาของสถานศึกษาแยกจาก สพป.**
   - `LeavePage` ส่ง `:scope="current === 'general-school' ? 'school' : 'office'"` ให้ `LeaveForm`
   - หน้าต่างของสถานศึกษา: **"🤒 ยื่นคำลาป่วย ลากิจ ลาคลอด (สถานศึกษา)"**

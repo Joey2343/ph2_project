@@ -1780,6 +1780,72 @@ check(/L\('ตั้งแต่วันที่', `\$\{UI\.thaiFullDate\(r\.d
 check(/L\('ถึงวันที่', `\$\{[^}]*\}  ถึงเวลา \$\{docTime\(r\.end_time\)\}`\)/.test(vehicleDocSrc),
   'แถว "ถึงวันที่" ต่อท้ายด้วย "ถึงเวลา" + เวลาสิ้นสุด');
 
+/* ── [64] snapshot ตัวตนเจ้าหน้าที่: เปลี่ยนลายเซ็น/ลบเจ้าหน้าที่แล้วเอกสารเก่าต้องไม่เปลี่ยน ── */
+console.log('\n[64] snapshot ตัวตนเจ้าหน้าที่ (เปลี่ยนลายเซ็น/ลบเจ้าหน้าที่ → เอกสารเก่าไม่เปลี่ยน)');
+
+const snapshotLibSrc = readFileSync(join(ROOT, '..', 'backend', 'lib', 'user-snapshot.js'), 'utf8');
+check(/signature/.test(snapshotLibSrc) && /applyRequesterSnapshot/.test(snapshotLibSrc),
+  'มี lib/user-snapshot.js เก็บ/ทาซ้ำ ลายเซ็นของผู้ใช้');
+
+const reqSnapshotSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'requests.js'), 'utf8');
+check(/userSnapshot\.snapshotUser\(req\.user\)/.test(reqSnapshotSrc.slice(reqSnapshotSrc.indexOf("router.post('/leaves'"))) ||
+  (reqSnapshotSrc.match(/userSnapshot\.snapshotUser\(req\.user\)/g) || []).length >= 3,
+  'ใบลา/ไปราชการ/บันทึกข้อความ: บันทึก snapshot ตอนยื่น');
+check(/FROM leave_requests l\s*\n?\s*LEFT JOIN users u/.test(reqSnapshotSrc),
+  'GET /leaves ใช้ LEFT JOIN users (ผู้ใช้ถูกลบแล้วยังเห็นรายการ)');
+check(/FROM travel_requests t LEFT JOIN users u/.test(reqSnapshotSrc),
+  'GET /travel ใช้ LEFT JOIN users');
+check(/FROM memos m LEFT JOIN users u/.test(reqSnapshotSrc),
+  'GET /memos ใช้ LEFT JOIN users');
+check((reqSnapshotSrc.match(/applyRequesterSnapshot\(/g) || []).length >= 3,
+  'GET รายการทั้ง 3 ระบบ ทับค่าด้วย snapshot');
+
+const opsSnapshotSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'ops.js'), 'utf8');
+check(/INSERT INTO vehicle_bookings[\s\S]{0,300}requester_snapshot/.test(opsSnapshotSrc),
+  'จองยานพาหนะ: บันทึก requester_snapshot');
+check(/INSERT INTO room_bookings[\s\S]{0,300}requester_snapshot/.test(opsSnapshotSrc),
+  'จองห้องประชุม: บันทึก requester_snapshot');
+check(/INSERT INTO disasters[\s\S]{0,400}requester_snapshot/.test(opsSnapshotSrc),
+  'แจ้งเหตุ: บันทึก requester_snapshot');
+check(/INSERT INTO time_records \(user_id, date, clock_in[\s\S]{0,200}requester_snapshot/.test(opsSnapshotSrc),
+  'ลงเวลา: บันทึก requester_snapshot');
+check(/FROM vehicle_bookings v LEFT JOIN users u/.test(opsSnapshotSrc) &&
+  /FROM room_bookings r LEFT JOIN users u/.test(opsSnapshotSrc) &&
+  /FROM time_records t\s*\n?\s*LEFT JOIN users u/.test(opsSnapshotSrc) &&
+  /FROM disasters i LEFT JOIN users u/.test(opsSnapshotSrc),
+  'รายการยานพาหนะ/ห้องประชุม/ลงเวลา/แจ้งเหตุ ใช้ LEFT JOIN users');
+check(/applyRequesterSnapshot\(row, \{[\s\S]{0,300}req_signature/.test(opsSnapshotSrc),
+  'เอกสารยานพาหนะใช้ snapshot ของผู้ขอ');
+
+const cleanupSrc = readFileSync(join(ROOT, '..', 'backend', 'lib', 'cleanup.js'), 'utf8');
+check(!/DELETE FROM leave_requests WHERE user_id/.test(cleanupSrc) &&
+  !/DELETE FROM travel_requests WHERE user_id/.test(cleanupSrc) &&
+  !/DELETE FROM memos WHERE user_id/.test(cleanupSrc) &&
+  !/DELETE FROM vehicle_bookings WHERE user_id/.test(cleanupSrc) &&
+  !/DELETE FROM room_bookings WHERE user_id/.test(cleanupSrc) &&
+  !/DELETE FROM time_records WHERE user_id/.test(cleanupSrc) &&
+  !/DELETE FROM disasters WHERE user_id/.test(cleanupSrc),
+  'purgeUser ไม่ลบคำขอ/เอกสารที่ออกไปแล้ว');
+
+const adminDelSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'admin.js'), 'utf8');
+const adminDeleteBlock = adminDelSrc.slice(adminDelSrc.indexOf("router.delete('/staff/:id'"), adminDelSrc.indexOf("router.delete('/staff/:id'") + 1600);
+check(/ห้ามลบไฟล์ลายเซ็น/.test(adminDeleteBlock) && !/if \(u\.signature\) deleteUploadedFile/.test(adminDeleteBlock),
+  'ลบเจ้าหน้าที่: ไม่ลบไฟล์ลายเซ็น (เอกสารเก่ายังใช้ได้)');
+
+const approvalsSnapshotSrc = readFileSync(join(ROOT, '..', 'backend', 'lib', 'approvals.js'), 'utf8');
+check(/signature: user\.signature/.test(approvalsSnapshotSrc) && /first_name: user\.first_name/.test(approvalsSnapshotSrc),
+  'approveRequest เก็บชื่อ/นามสกุล/ลายเซ็นของผู้อนุมัติไว้ใน approval_data');
+
+const leaveDocSnapshotSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'LeaveDoc.vue'), 'utf8');
+check(/r\.value\.user_signature \|\| userData\.value\.signature/.test(leaveDocSnapshotSrc),
+  'ใบลา: ใช้ลายเซ็นจาก snapshot ก่อนข้อมูลปัจจุบัน');
+check(/r\.delegate_name \|\| delegateName/.test(leaveDocSnapshotSrc),
+  'ใบลา: ใช้ชื่อผู้รับมอบหมายงานจาก snapshot ก่อนข้อมูลปัจจุบัน');
+
+const dbSnapshotSrc = readFileSync(join(ROOT, '..', 'backend', 'db.js'), 'utf8');
+check((dbSnapshotSrc.match(/requester_snapshot'?/g) || []).length >= 6,
+  'ฐานข้อมูล: มีคอลัมน์ requester_snapshot ครบทุกตารางคำขอ');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);

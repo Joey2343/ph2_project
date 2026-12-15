@@ -2139,8 +2139,12 @@ router.delete('/staff/:id', auth.requireAdmin, async (req, res) => {
   const adminCount = (await db.prepare("SELECT COUNT(*) c FROM users WHERE role='admin' AND status='active'").get()).c;
   if (u.role === 'admin' && adminCount <= 1) return res.status(400).json({ error: 'ไม่สามารถลบผู้ดูแลระบบคนสุดท้ายได้' });
   if (u.photo) deleteUploadedFile(u.photo);
-  if (u.signature) deleteUploadedFile(u.signature);
-  // ลบข้อมูลลูกทุกตารางที่อ้างถึงผู้ใช้ + เอาออกจากสายอนุมัติใน settings (กันค่าค้างที่ส่วนอื่นไปอ่าน)
+  /*
+   * ⚠️ ห้ามลบไฟล์ลายเซ็น (ผู้ใช้สั่ง 15 ธ.ค. 2569)
+   *   เอกสารเก่า (ใบลา/ไปราชการ/บันทึกข้อความ) อ้าง path ไฟล์นี้จาก requester_snapshot
+   *   และ approval_data[].signature — ลบไฟล์แล้วลายเซ็นในเอกสารที่อนุมัติไปแล้วจะหาย
+   */
+  // ลบข้อมูลลูกที่เป็นสิทธิ์/เซสชันเท่านั้น (เก็บคำขอ/เอกสารที่ออกไปแล้ว) + เอาออกจากสายอนุมัติใน settings
   await cleanup.purgeUser(id);
   await db.prepare('DELETE FROM users WHERE id = ?').run(id);
   res.json({ ok: true, message: 'ลบเจ้าหน้าที่เรียบร้อย' });

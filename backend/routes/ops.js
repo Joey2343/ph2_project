@@ -11,6 +11,7 @@ const { applyYearFilter } = require('../lib/year-filter');
 const telegram = require('../lib/telegram');
 const cleanup = require('../lib/cleanup');
 const staffSort = require('../lib/staff-sort');
+const userSnapshot = require('../lib/user-snapshot');
 const { uploadVehicles, uploadErrorHandler, deleteUploadedFile } = require('../lib/uploads');
 
 const router = express.Router();
@@ -1062,14 +1063,14 @@ router.post('/time/check', auth.requireAuth, async (req, res) => {
      */
     const clockNote = String((req.body || {}).note || '').trim().slice(0, 500);
     if (!rec) {
-      await db.prepare('INSERT INTO time_records (user_id, date, clock_in, clock_in_src, note) VALUES (?,?,?,?,?)').run(req.user.id, today, t, src || null, clockNote);
+      await db.prepare('INSERT INTO time_records (user_id, date, clock_in, clock_in_src, note, requester_snapshot) VALUES (?,?,?,?,?,?)').run(req.user.id, today, t, src || null, clockNote, JSON.stringify(userSnapshot.snapshotUser(req.user)));
     } else {
       /*
        * มีแถวของวันนี้อยู่แล้วแต่ยังไม่ได้ลงเวลาเข้า
        *   เช่น แถวที่เกิดจาก "ลงเวลาทำงานล่วงเวลา" (ot_in) ก่อน
        *   → เติม clock_in ลงแถวเดิม (เดิมตอบ 400 ว่า "ลงเวลาเข้างานแล้ว" ทั้งที่ยังไม่ได้ลง)
        */
-      await db.prepare('UPDATE time_records SET clock_in = ?, clock_in_src = ?, note = ? WHERE id = ?').run(t, src || null, clockNote, rec.id);
+      await db.prepare('UPDATE time_records SET clock_in = ?, clock_in_src = ?, note = ?, requester_snapshot = COALESCE(NULLIF(requester_snapshot, \'\'), ?) WHERE id = ?').run(t, src || null, clockNote, JSON.stringify(userSnapshot.snapshotUser(req.user)), rec.id);
     }
     return res.json({ ok: true, site: siteName || null, message: `ลงเวลาเข้างาน ${t}${siteLabel} เรียบร้อย${note}`, warning: warn, note: clockNote });
   }
@@ -1129,9 +1130,9 @@ router.post('/time/overtime', auth.requireAuth, async (req, res) => {
       return res.status(403).json({ error: 'กรุณาลงเวลาออกงานก่อน จึงจะลงเวลาทำงานล่วงเวลาได้' });
     }
     if (!rec) {
-      await db.prepare('INSERT INTO time_records (user_id, date, ot_in, ot_in_src) VALUES (?,?,?,?)').run(req.user.id, today, t, otSrc);
+      await db.prepare('INSERT INTO time_records (user_id, date, ot_in, ot_in_src, requester_snapshot) VALUES (?,?,?,?,?)').run(req.user.id, today, t, otSrc, JSON.stringify(userSnapshot.snapshotUser(req.user)));
     } else {
-      await db.prepare('UPDATE time_records SET ot_in = ?, ot_in_src = ? WHERE id = ?').run(t, otSrc, rec.id);
+      await db.prepare('UPDATE time_records SET ot_in = ?, ot_in_src = ?, requester_snapshot = COALESCE(NULLIF(requester_snapshot, \'\'), ?) WHERE id = ?').run(t, otSrc, JSON.stringify(userSnapshot.snapshotUser(req.user)), rec.id);
     }
   } else {
     if (!rec || !rec.ot_in) return res.status(400).json({ error: 'กรุณาลงเวลาทำงานล่วงเวลาก่อน' });
@@ -1166,13 +1167,15 @@ router.get('/time/all', auth.requireAuth, async (req, res) => {
   if (!await isTimeEditor(req.user)) return res.status(403).json({ error: 'คุณไม่มีสิทธิ์ดูบันทึกเวลาทั้งหมดในหน้านี้' });
   const { month, date, user_id } = req.query;
   let sql = `SELECT t.*, u.title, u.full_name, u.first_name, u.last_name, u.username, u.workplace FROM time_records t
-             JOIN users u ON u.id = t.user_id WHERE 1=1`;
+             LEFT JOIN users u ON u.id = t.user_id WHERE 1=1`;
   const args = [];
   if (month) { sql += ' AND t.date LIKE ?'; args.push(month + '%'); }
   if (date) { sql += ' AND t.date = ?'; args.push(date); }
   if (user_id) { sql += ' AND t.user_id = ?'; args.push(Number(user_id)); }
   sql += ' ORDER BY t.date DESC, t.user_id';
   const [rows, editors] = await Promise.all([db.prepare(sql).all(...args), getTimeEditorUsers()]);
+  // เจ้าหน้าที่ถูกลบออกจากระบบแล้ว → ประวัติการลงเวลายังอยู่ และแสดงชื่อจาก snapshot
+  rows.forEach((r) => userSnapshot.applyRequesterSnapshot(r));
   const records = rows.map(withWorkSite);
 
   /*
@@ -1526,8 +1529,10 @@ async function buildReportRows(range) {
   const rows = await db.prepare(`SELECT t.id, t.user_id, t.date, t.clock_in, t.clock_out, t.clock_in_src,
       t.ot_in, t.ot_out,
       u.title, u.full_name, u.first_name, u.last_name, u.username, u.position, u.workplace
-    FROM time_records t JOIN users u ON u.id = t.user_id
+    FROM time_records t LEFT JOIN users u ON u.id = t.user_id
     WHERE t.date BETWEEN ? AND ?`).all(range.start, range.end);
+  // เจ้าหน้าที่ถูกลบออกจากระบบแล้ว → รายงานย้อนหลังยังแสดงชื่อ/ตำแหน่งจาก snapshot
+  rows.forEach((r) => userSnapshot.applyRequesterSnapshot(r));
   const all = await addNonWorkingReportRows(rows.map(withWorkSite), range.start, range.end);
   all.sort(sortReportRows);
   return all;
@@ -1749,8 +1754,8 @@ router.get('/vehicle/approvers/me', auth.requireAuth, async (req, res) => {
 router.get('/vehicle-bookings', auth.requireAuth, async (req, res) => {
   // ทุก user (ที่ล็อกอิน) เห็นรายการจองทั้งหมด — ลบ/ยกเลิกได้เฉพาะของตัวเอง (ตรวจใน DELETE)
   const { status, vehicle_id, mine, year } = req.query;
-  let sql = `SELECT v.*, u.title, u.full_name, u.first_name, u.last_name, u.username, vh.name AS vehicle_name, vh.plate
-             FROM vehicle_bookings v JOIN users u ON u.id = v.user_id
+  let sql = `SELECT v.*, u.title, u.full_name, u.first_name, u.last_name, u.username, u.position, u.workplace, u.signature AS user_signature, vh.name AS vehicle_name, vh.plate
+             FROM vehicle_bookings v LEFT JOIN users u ON u.id = v.user_id
              LEFT JOIN vehicles vh ON vh.id = v.vehicle_id WHERE 1=1`;
   const args = [];
   if (mine === '1') { sql += ' AND v.user_id = ?'; args.push(req.user.id); }
@@ -1760,18 +1765,23 @@ router.get('/vehicle-bookings', auth.requireAuth, async (req, res) => {
   sql += ' ORDER BY v.created_at DESC, v.id DESC';
   const rows = await db.prepare(sql).all(...args);
   const required = await approvals.getRequiredLevels('vehicle');
-  res.json({ bookings: rows.map((r) => ({ ...r, required_levels: required, approvals: approvals.parseApprovals(r.approval_data) })) });
+  res.json({ bookings: rows.map((r) => {
+    userSnapshot.applyRequesterSnapshot(r);
+    return { ...r, required_levels: required, approvals: approvals.parseApprovals(r.approval_data) };
+  }) });
 });
 
 // ตรวจสอบว่ายานพาหนะถูกจองซ้อนทับกับรายการอื่นหรือไม่ (คันเดียวกัน + ช่วงวันที่/เวลาซ้อนทับ)
 async function findVehicleClash(vehicleId, dateFrom, dateTo, startTime, endTime, excludeId) {
   if (!vehicleId) return null; // มอบเจ้าหน้าที่จัดให้ → ยังไม่เช็คคันรถ
   const s = (startTime || '').slice(0, 5), e = (endTime || '').slice(0, 5);
-  const rows = await db.prepare(`SELECT v.id, v.start_time, v.end_time, v.purpose, v.date, v.date_to, u.full_name
-    FROM vehicle_bookings v JOIN users u ON u.id = v.user_id
+  const rows = await db.prepare(`SELECT v.id, v.start_time, v.end_time, v.purpose, v.date, v.date_to, v.requester_snapshot, u.full_name
+    FROM vehicle_bookings v LEFT JOIN users u ON u.id = v.user_id
     WHERE v.vehicle_id = ? AND v.status IN ('pending','approved') AND v.id != ?
       AND COALESCE(v.date_to, v.date) >= ? AND v.date <= ?`)
     .all(Number(vehicleId), Number(excludeId) || 0, dateFrom, dateTo || dateFrom);
+  // ผู้จองถูกลบออกจากระบบแล้ว → ยังต้องกันการจองซ้ำ โดยใช้ชื่อจาก snapshot
+  rows.forEach((r) => userSnapshot.applyRequesterSnapshot(r));
   return rows.find((c) => timeOverlap(s, e, c.start_time, c.end_time)) || null;
 }
 
@@ -1798,15 +1808,17 @@ router.post('/vehicle-bookings', auth.requireAuth, async (req, res) => {
   const bookingNo = await nextDocNo('vehicle_bookings', 'booking_no');
   const info = await db.prepare(`INSERT INTO vehicle_bookings
     (booking_no, vehicle_id, user_id, date, start_time, date_to, end_time, total_days, purpose, destination,
-     passenger_count, controller, fuel_choice, fuel_project, fuel_activity, fuel_amount, self_drive, driver_name)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+     passenger_count, controller, fuel_choice, fuel_project, fuel_activity, fuel_amount, self_drive, driver_name,
+     requester_snapshot)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .run(bookingNo, vehicleId, req.user.id, b.date, (b.start_time || '').trim(), b.date_to || null,
       (b.end_time || '').trim(), totalDays, String(b.purpose).trim(), (b.destination || '').trim(),
       Number(b.passenger_count) || 0, (b.controller || '').trim(), (b.fuel_choice || '').trim(),
       (b.fuel_project || '').trim(), (b.fuel_activity || '').trim(), Number(b.fuel_amount) || 0,
       b.self_drive ? 1 : 0,
       // ผู้ขอเลือกพนักงานขับรถไว้ → ผู้อนุมัติขั้นต้นเห็นในช่อง "เลือกพนักงานขับรถ"
-      b.self_drive ? String(b.driver_name || '').trim() || null : null);
+      b.self_drive ? String(b.driver_name || '').trim() || null : null,
+      JSON.stringify(userSnapshot.snapshotUser(req.user)));
   // แจ้งเตือน Telegram ไปยังผู้อนุมัติขั้นต้นว่ามีคำขอใช้ยานพาหนะใหม่
   await telegram.notifyVehicleSubmitted(Number(info.lastInsertRowid));
   res.json({ ok: true, id: info.lastInsertRowid, message: 'ส่งคำขอยืมยานพาหนะเรียบร้อย รอผู้ดูแลระบบอนุมัติ' });
@@ -2088,13 +2100,34 @@ router.put('/vehicle-bookings/notices/read', auth.requireAuth, async (req, res) 
 router.get('/vehicle-bookings/:id/document', auth.requireAuth, async (req, res) => {
   const id = Number(req.params.id);
   const row = await db.prepare(`SELECT v.*, u.title AS req_title, u.full_name AS req_name, u.first_name AS req_first_name, u.last_name AS req_last_name, u.position AS req_position, u.signature AS req_signature
-    FROM vehicle_bookings v JOIN users u ON u.id = v.user_id WHERE v.id = ?`).get(id);
+    FROM vehicle_bookings v LEFT JOIN users u ON u.id = v.user_id WHERE v.id = ?`).get(id);
   if (!row) return res.status(404).json({ error: 'ไม่พบรายการ' });
-  // ผู้อนุมัติตามลำดับขั้น (จาก approval_data)
+  // ผู้ขอถูกลบ/เปลี่ยนลายเซ็นภายหลัง → ใช้ snapshot ณ วันจอง (ถ้ามี)
+  userSnapshot.applyRequesterSnapshot(row, {
+    title: 'req_title',
+    full_name: 'req_name',
+    first_name: 'req_first_name',
+    last_name: 'req_last_name',
+    position: 'req_position',
+    signature: 'req_signature',
+  });
+  /*
+   * ผู้อนุมัติตามลำดับขั้น — ใช้ snapshot ใน approval_data ก่อน
+   *   (เปลี่ยนลายเซ็น/ตำแหน่งภายหลัง หรือลบผู้อนุมัติออกจากระบบ เอกสารเก่าต้องไม่เปลี่ยน)
+   *   ข้อมูลจาก users ใช้เป็น fallback ของแถวเก่าที่ยังไม่มี snapshot เท่านั้น
+   */
   const approvers = await Promise.all(approvals.parseApprovals(row.approval_data).map(async (a) => {
     const uid = a.user_id ?? a.by;
     const u = uid ? await db.prepare('SELECT title, full_name, first_name, last_name, position, signature FROM users WHERE id = ?').get(uid) : null;
-    return u || { title: '', full_name: a.name || '', first_name: '', last_name: '', position: '', signature: null };
+    const live = u || {};
+    return {
+      title: a.title || live.title || '',
+      full_name: a.name || live.full_name || '',
+      first_name: a.first_name || live.first_name || '',
+      last_name: a.last_name || live.last_name || '',
+      position: a.position || live.position || '',
+      signature: a.signature || live.signature || null,
+    };
   }));
   // เจ้าหน้าที่ = ผู้อนุมัติขั้นต้น (คนแรกที่อนุมัติ) — ผู้อนุมัติ = คนสุดท้ายที่อนุมัติ (เฉพาะเมื่อครบทุกขั้น)
   const staff = approvers.length ? approvers[0] : null;
@@ -2190,8 +2223,8 @@ router.get('/room/approvers/me', auth.requireAuth, async (req, res) => {
 router.get('/room-bookings', auth.requireAuth, async (req, res) => {
   // ทุก user เห็นการจองทุกรายการ (แก้ไข/ยกเลิกได้เฉพาะของตัวเองเท่านั้น — ตรวจใน DELETE)
   const { status, room_id, year } = req.query;
-  let sql = `SELECT r.*, u.title, u.full_name, u.first_name, u.last_name, u.username, rm.name AS room_name, rm.capacity AS room_capacity
-             FROM room_bookings r JOIN users u ON u.id = r.user_id
+  let sql = `SELECT r.*, u.title, u.full_name, u.first_name, u.last_name, u.username, u.position, u.workplace, u.signature AS user_signature, rm.name AS room_name, rm.capacity AS room_capacity
+             FROM room_bookings r LEFT JOIN users u ON u.id = r.user_id
              JOIN rooms rm ON rm.id = r.room_id WHERE 1=1`;
   const args = [];
   if (status) { sql += ' AND r.status = ?'; args.push(status); }
@@ -2200,7 +2233,10 @@ router.get('/room-bookings', auth.requireAuth, async (req, res) => {
   sql += ' ORDER BY r.created_at DESC, r.id DESC';
   const rows = await db.prepare(sql).all(...args);
   const required = await approvals.getRequiredLevels('room');
-  res.json({ bookings: rows.map((r) => ({ ...r, required_levels: required, approvals: approvals.parseApprovals(r.approval_data) })) });
+  res.json({ bookings: rows.map((r) => {
+    userSnapshot.applyRequesterSnapshot(r);
+    return { ...r, required_levels: required, approvals: approvals.parseApprovals(r.approval_data) };
+  }) });
 });
 
 // ตรวจสอบว่าช่วงเวลาที่เลือกซ้อนทับกับการจองที่มีอยู่หรือไม่ (ชื่อคนจอง + หัวข้อ)
@@ -2216,13 +2252,16 @@ function roomDateTo(row) {
 
 /** แถวการจองที่ช่วงวันที่ทับกับ [date, dateTo] */
 async function roomRowsInDateRange(roomId, date, dateTo, excludeId = 0) {
-  let sql = `SELECT r.id, r.date, r.date_to, r.start_time, r.end_time, r.topic, r.status, u.full_name
-    FROM room_bookings r JOIN users u ON u.id = r.user_id
+  let sql = `SELECT r.id, r.date, r.date_to, r.start_time, r.end_time, r.topic, r.status, r.requester_snapshot, u.full_name
+    FROM room_bookings r LEFT JOIN users u ON u.id = r.user_id
     WHERE r.room_id = ? AND r.status IN ('pending','approved')
       AND r.date <= ? AND COALESCE(NULLIF(r.date_to, ''), r.date) >= ?`;
   const args = [Number(roomId), dateTo, date];
   if (excludeId) { sql += ' AND r.id <> ?'; args.push(Number(excludeId)); }
-  return await db.prepare(sql).all(...args);
+  const rows = await db.prepare(sql).all(...args);
+  // ผู้จองถูกลบออกจากระบบแล้ว → ยังต้องกันการจองซ้ำ โดยใช้ชื่อจาก snapshot
+  rows.forEach((r) => userSnapshot.applyRequesterSnapshot(r));
+  return rows;
 }
 
 router.get('/room-bookings/conflicts', auth.requireAuth, async (req, res) => {
@@ -2254,9 +2293,10 @@ router.post('/room-bookings', auth.requireAuth, async (req, res) => {
     }
   }
   const bookingNo = await nextDocNo('room_bookings', 'booking_no');
-  const info = await db.prepare(`INSERT INTO room_bookings (booking_no, room_id, user_id, date, date_to, start_time, end_time, topic, attendees)
-    VALUES (?,?,?,?,?,?,?,?,?)`).run(bookingNo, Number(b.room_id), req.user.id, dateFrom,
-    dateTo, start, end, String(b.topic).trim(), Number(b.attendees) || 0);
+  const info = await db.prepare(`INSERT INTO room_bookings (booking_no, room_id, user_id, date, date_to, start_time, end_time, topic, attendees, requester_snapshot)
+    VALUES (?,?,?,?,?,?,?,?,?,?)`).run(bookingNo, Number(b.room_id), req.user.id, dateFrom,
+    dateTo, start, end, String(b.topic).trim(), Number(b.attendees) || 0,
+    JSON.stringify(userSnapshot.snapshotUser(req.user)));
   // แจ้งเตือน Telegram ไปยังผู้อนุมัติขั้นต้นว่ามีคำขอจองใหม่
   await telegram.notifyRoomSubmitted(Number(info.lastInsertRowid));
   res.json({ ok: true, id: info.lastInsertRowid, message: 'ส่งคำขอจองห้องประชุมเรียบร้อย รอผู้ดูแลระบบอนุมัติ' });
@@ -2377,12 +2417,23 @@ router.get('/incidents', auth.requireAuth, async (req, res) => {
   sql = applyYearFilter(sql, args, 'i.date', year);
   sql += ' ORDER BY i.id DESC';
   // ⚠️ disasters.title คือ "เรื่องที่แจ้ง" ส่วนชื่อผู้แจ้งต้องประกอบจาก u.title (คำนำหน้า) — ห้ามทับกัน
-  const rows = (await db.prepare(sql).all(...args)).map((r) => ({
-    ...r,
-    reporter_name: `${r.reporter_title || ''}${r.first_name || r.full_name || ''} ${r.last_name || ''}`
-      .replace(/\s+/g, ' ')
-      .trim(),
-  }));
+  const rows = (await db.prepare(sql).all(...args)).map((r) => {
+    // ผู้แจ้งถูกลบออกจากระบบแล้ว → ใช้ snapshot ณ วันที่แจ้ง (ชื่อ/ตำแหน่ง/กลุ่มงาน)
+    userSnapshot.applyRequesterSnapshot(r, {
+      title: 'reporter_title',
+      full_name: 'full_name',
+      first_name: 'first_name',
+      last_name: 'last_name',
+      position: 'position',
+      workplace: 'workplace',
+    });
+    return {
+      ...r,
+      reporter_name: `${r.reporter_title || ''}${r.first_name || r.full_name || ''} ${r.last_name || ''}`
+        .replace(/\s+/g, ' ')
+        .trim(),
+    };
+  });
   res.json({ incidents: rows, canManage: await canManageIncidents(req.user), isAdmin: req.user.role === 'admin' });
 });
 
@@ -2392,11 +2443,12 @@ router.post('/incidents', auth.requireAuth, async (req, res) => {
   if (!String(b.title || '').trim()) return res.status(400).json({ error: 'กรุณากรอกเรื่องที่แจ้งเหตุ' });
   if (!b.date) return res.status(400).json({ error: 'กรุณาระบุวันที่เกิดเหตุ' });
   const info = await db.prepare(`INSERT INTO disasters
-    (type, title, location, district, date, time, detail, damage, status, user_id)
-    VALUES (?,?,?,?,?,?,?,?,?,?)`).run(
+    (type, title, location, district, date, time, detail, damage, status, user_id, requester_snapshot)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(
     String(b.type).trim(), String(b.title).trim(), String(b.location || '').trim(),
     String(b.district || '').trim(), String(b.date).slice(0, 10), String(b.time || '').trim(),
     String(b.detail || '').trim(), String(b.damage || '').trim(), 'reported', req.user.id,
+    JSON.stringify(userSnapshot.snapshotUser(req.user)),
   );
   const newId = Number(info.lastInsertRowid);
   // แจ้งเตือนเจ้าหน้าที่ที่ถูกกำหนดใน "กำหนดเจ้าหน้าที่ (แจ้งเหตุ)" (ไม่บล็อกการตอบกลับ)

@@ -84,7 +84,12 @@ const showReasonInDoc = computed(
 /** ชื่อผู้ตรวจสอบ = ชื่อจริงจาก staff-public ถ้ามี ไม่งั้นใช้ชื่อที่บันทึกไว้ใน approval */
 function signerLabel(s, fallbackName) {
   if (!s) return null;
-  const first = [(s.title || '') + (s.first_name || fallbackName || ''), s.last_name || '']
+  // ใช้ snapshot ใน approval_data ก่อน (ชื่อ/นามสกุล ณ วันอนุมัติ) แล้วค่อยใช้ข้อมูลปัจจุบัน
+  const u = s.user || {};
+  const first = [
+    (s.title || u.title || '') + (s.first_name || u.first_name || fallbackName || ''),
+    s.last_name || u.last_name || '',
+  ]
     .filter(Boolean)
     .join(' ');
   return first || fallbackName || '-';
@@ -145,7 +150,7 @@ onMounted(async () => {
     if (l2 && l2.by) jobs.push(staffPublic(l2.by).then((d) => (signerL2.value = { ...l2, user: d || {} })));
     if (l3 && l3.by) jobs.push(staffPublic(l3.by).then((d) => (signerL3.value = { ...l3, user: d || {} })));
 
-    if (r.value.delegate_to) {
+    if (r.value.delegate_to && !r.value.delegate_name) {
       jobs.push(staffPublic(r.value.delegate_to).then((d) => (delegateName.value = d ? UI.personName(d) : '-')));
     }
     if (isVacation.value) {
@@ -194,12 +199,20 @@ function thaiFull(d) {
   return `วันที่ ${parseInt(p[2], 10)} ${MONTHS[parseInt(p[1], 10) - 1]} พ.ศ.${parseInt(p[0], 10) + 543}`;
 }
 
-const requesterSig = computed(() =>
-  userData.value.signature ? '/uploads/' + UI.encodePath(userData.value.signature) : '',
-);
+/*
+ * ลายเซ็นผู้ขอลา — ใช้ snapshot ที่บันทึกไว้กับใบลา (user_signature) ก่อน
+ *   เปลี่ยนลายเซ็นภายหลัง หรือลบเจ้าหน้าที่ → ใบลาเก่ายังใช้ลายเซ็นเดิม
+ *   userData (staff-public) เป็น fallback ของใบลาเก่าที่ยังไม่มี snapshot
+ */
+const requesterSig = computed(() => {
+  const sig = r.value.user_signature || userData.value.signature;
+  return sig ? '/uploads/' + UI.encodePath(sig) : '';
+});
 
 function sigOf(s) {
-  return s && s.user && s.user.signature ? '/uploads/' + UI.encodePath(s.user.signature) : '';
+  // snapshot ใน approval_data ก่อน → ข้อมูลผู้ใช้ปัจจุบันเป็น fallback
+  const sig = s && (s.signature || (s.user && s.user.signature));
+  return sig ? '/uploads/' + UI.encodePath(sig) : '';
 }
 
 /* ---------- พิมพ์ ---------- */
@@ -316,7 +329,7 @@ const SPAN = { marginRight: '40px' };
         <p v-if="r.attachment" :style="{ ...P, textIndent: '40px' }">เอกสารแนบ {{ r.attachment }}</p>
 
         <p v-if="r.delegate_to" :style="P">
-          <span :style="SPAN">มอบหมายงานให้</span>{{ delegateName || '-' }}
+          <span :style="SPAN">มอบหมายงานให้</span>{{ r.delegate_name || delegateName || '-' }}
           <span :style="{ ...SPAN, marginLeft: '40px' }">ทำหน้าที่แทน</span>
         </p>
       </div>

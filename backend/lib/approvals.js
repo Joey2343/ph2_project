@@ -558,6 +558,8 @@ async function approveRequest({ table, system, id, user, note, onFinal, canAppro
     by: user.id,
     name: user.full_name,
     title: user.title || '',
+    first_name: user.first_name || '',
+    last_name: user.last_name || '',
     position: user.position || '',
     workplace: user.workplace || '',
     signature: user.signature || '',

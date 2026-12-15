@@ -23,6 +23,7 @@ const approvals = require('../lib/approvals');
 const telegram = require('../lib/telegram');
 const htmlText = require('../lib/html-text');
 const staffSort = require('../lib/staff-sort');
+const userSnapshot = require('../lib/user-snapshot');
 
 const router = express.Router();
 
@@ -359,10 +360,10 @@ router.get('/memos', auth.requireAuth, async (req, res) => {
   // ระบุคอลัมน์ชัดเจน (กัน u.title ชนกับ m.title) — maker_title คือคำนำหน้าชื่อของผู้จัดทำ
   let sql = `SELECT m.id, m.doc_no, m.user_id, m.title, m.content, m.date, m.status, m.attachment, m.office,
                     m.urgency, m.to_text, m.ref_files, m.enc_files, m.draft_file, m.send_to, m.created_at,
-                    m.approval_level, m.approval_data, m.approval_chain, m.note, m.revision_note, m.decided_at, m.next_approver_id,
+                    m.approval_level, m.approval_data, m.approval_chain, m.note, m.revision_note, m.decided_at, m.next_approver_id, m.requester_snapshot,
                     u.title AS maker_title, u.full_name, u.first_name, u.last_name, u.username,
                     u.position AS maker_position, u.signature AS maker_signature
-             FROM memos m JOIN users u ON u.id = m.user_id WHERE 1=1`;
+             FROM memos m LEFT JOIN users u ON u.id = m.user_id WHERE 1=1`;
   const args = [];
   // ปุ่ม "บันทึกข้อความของฉัน" — กรองเฉพาะของตัวเอง
   if (mine === '1') { sql += ' AND m.user_id = ?'; args.push(req.user.id); }
@@ -389,14 +390,18 @@ router.get('/memos', auth.requireAuth, async (req, res) => {
   // เพราะแต่ละ element จะเป็น Promise → JSON.stringify ได้ [{}]
   // ผู้ใช้จะเห็นแถวว่างเปล่า กดลบ/แก้ไขไม่ได้ เพราะไม่มี id
   // (เคยเกิดจริง: หน้าบันทึกข้อความแสดงแถวเปล่า 1 รายการ และลบไม่ได้)
-  const out = await Promise.all(rows.map(async (r) => ({
-    ...r,
-    required_levels: await memoRequired(r),
-    approvals: approvals.parseApprovals(r.approval_data),
-    // ขั้นเริ่มต้น/ขั้นถัดไป — บันทึกที่ผู้จัดทำเป็นผู้อนุมัติขั้นที่ 1 เอง จะเริ่มที่ขั้นที่ 2
-    start_level: memoStartLevel(r),
-    next_level: memoNextLevel(r),
-  })));
+  const out = await Promise.all(rows.map(async (r) => {
+    // ผู้จัดทำถูกลบ/เปลี่ยนชื่อ-ลายเซ็นภายหลัง → ใช้ snapshot ณ เวลาที่เขียน
+    userSnapshot.applyRequesterSnapshot(r, userSnapshot.MEMO_MAPPING);
+    return {
+      ...r,
+      required_levels: await memoRequired(r),
+      approvals: approvals.parseApprovals(r.approval_data),
+      // ขั้นเริ่มต้น/ขั้นถัดไป — บันทึกที่ผู้จัดทำเป็นผู้อนุมัติขั้นที่ 1 เอง จะเริ่มที่ขั้นที่ 2
+      start_level: memoStartLevel(r),
+      next_level: memoNextLevel(r),
+    };
+  }));
   res.json({ memos: out });
 });
 
@@ -440,12 +445,14 @@ router.post('/memos', auth.requireAuth, memoUpload, uploadErrorHandler, async (r
     }
   }
   const info = await db.prepare(`INSERT INTO memos
-    (doc_no, user_id, title, content, date, status, office, urgency, to_text, ref_files, enc_files, draft_file, send_to, approval_level, approval_data, approval_chain, next_approver_id)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(docNo, req.user.id, String(b.title).trim(), (b.content || '').trim(),
+    (doc_no, user_id, title, content, date, status, office, urgency, to_text, ref_files, enc_files, draft_file, send_to, approval_level, approval_data, approval_chain, next_approver_id, requester_snapshot)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(docNo, req.user.id, String(b.title).trim(), (b.content || '').trim(),
     (b.date || simdate.todayISO()), status, office || null, urgency,
     (b.to_text || '').trim() || null, JSON.stringify(refFiles), JSON.stringify(encFiles),
     draftFile ? JSON.stringify(draftFile) : null, (b.send_to || '').trim() || null,
-    approvalLevel, '[]', approvalChain, firstApproverId);
+    approvalLevel, '[]', approvalChain, firstApproverId,
+    // snapshot ผู้จัดทำ ณ เวลาที่เขียน (ลายเซ็น/ตำแหน่งที่ใช้ในเอกสาร)
+    JSON.stringify(userSnapshot.snapshotUser(req.user)));
   const newId = info.lastInsertRowid;
   if (status === 'submitted') {
     // แจ้งเตือน Telegram ไปยังผู้อนุมัติขั้นที่ 1 ว่ามีบันทึกข้อความใหม่ส่งเข้ามา
@@ -776,15 +783,21 @@ router.put('/memos/:id', auth.requireAuth, memoUpload, uploadErrorHandler, async
       }
     }
   }
+  // แถวเก่ายังไม่มี snapshot: ผู้จัดทำแก้เอง → เก็บตัวตนปัจจุบันไว้ให้เอกสารครั้งนี้
+  const memoFillSnapshot = !row.requester_snapshot && Number(row.user_id) === Number(req.user.id)
+    ? JSON.stringify(userSnapshot.snapshotUser(req.user))
+    : null;
   await db.prepare(`UPDATE memos SET doc_no=?, title=?, content=?, date=?, status=?, office=?, urgency=?, to_text=?,
-      ref_files=?, enc_files=?, draft_file=?, send_to=?, approval_chain=?, approval_level=?, approval_data=?, revision_note=?, next_approver_id=?, decided_by=?, decided_at=? WHERE id=?`)
+      ref_files=?, enc_files=?, draft_file=?, send_to=?, approval_chain=?, approval_level=?, approval_data=?, revision_note=?, next_approver_id=?, decided_by=?, decided_at=?,
+      requester_snapshot = COALESCE(NULLIF(requester_snapshot, ''), ?) WHERE id=?`)
     .run(docNo, String(b.title || '').trim(), (b.content || '').trim(),
       (b.date || row.date || simdate.todayISO()), status, office || null, urgency,
       (b.to_text || '').trim() || null, JSON.stringify(refFiles), JSON.stringify(encFiles),
       draftFile ? JSON.stringify(draftFile) : null, (b.send_to || '').trim() || null,
       approvalChain, approvalLevel, approvalData, revisionNote,
       (resubmittedToPrevLevel || !justSubmitted) ? (row.next_approver_id || null) : firstApproverId,
-      justSubmitted ? null : row.decided_by, justSubmitted ? null : row.decided_at, id);
+      justSubmitted ? null : row.decided_by, justSubmitted ? null : row.decided_at,
+      memoFillSnapshot, id);
   if (justSubmitted) {
     if (resubmittedToPrevLevel) {
       // คืนเรื่องจากขั้นที่ 2 แล้วแก้ไข → แจ้งผู้อนุมัติขั้นเดิม (ขั้นที่ 2 / คนที่ถูกเรียนเสนอ) ว่ามีบันทึกแก้ไขแล้วส่งกลับมา
@@ -810,7 +823,7 @@ router.delete('/memos/:id', auth.requireAuth, async (req, res) => {
 router.get('/travel', auth.requireAuth, async (req, res) => {
   const isAdmin = req.user.role === 'admin';
   const { status, year, group } = req.query;  let sql = `SELECT t.*, u.title AS user_title, u.full_name, u.first_name, u.last_name, u.username, u.position, u.workplace, u.user_group, u.school_code, u.signature AS user_signature, v.name AS vehicle_name, v.plate
-    FROM travel_requests t JOIN users u ON u.id = t.user_id LEFT JOIN vehicles v ON v.id = t.vehicle_id WHERE 1=1`;
+    FROM travel_requests t LEFT JOIN users u ON u.id = t.user_id LEFT JOIN vehicles v ON v.id = t.vehicle_id WHERE 1=1`;
   const args = [];
   // ให้ทุกคนเห็นรายการทั้งหมด (เหมือน leave_requests)
   // if (!isAdmin) { sql += ' AND t.user_id = ?'; args.push(req.user.id); }
@@ -833,6 +846,8 @@ router.get('/travel', auth.requireAuth, async (req, res) => {
   } catch (e) { /* ignore */ }
   // ⚠️ ห้าม map(async ...) ตรง ๆ — ดูคำอธิบายที่ GET /memos ด้านบน
   const out = await Promise.all(rows.map(async (r) => {
+    // แถวที่เจ้าหน้าที่ถูกลบไปแล้ว: เติมชื่อ/ตำแหน่ง/ลายเซ็นจาก snapshot ณ วันยื่น
+    userSnapshot.applyRequesterSnapshot(r, userSnapshot.TRAVEL_MAPPING);
     // สายจริงของคำขอใบนี้ (ถ้าผู้บังคับบัญชาขั้นต้นเลือกผู้อนุมัติไว้ → ใช้คนที่เลือก)
     const levels = await approvals.travelLevelsForRequest(r);
     return {
@@ -914,13 +929,15 @@ router.post('/travel', auth.requireAuth, uploadTravelDyn.single('attachment'), u
     }
   }
   const info = await db.prepare(`INSERT INTO travel_requests
-    (travel_no, user_id, title, destination, date_from, date_to, days, vehicle_id, budget, detail, form_data, chosen_supervisor_id)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`)
+    (travel_no, user_id, title, destination, date_from, date_to, days, vehicle_id, budget, detail, form_data, chosen_supervisor_id, requester_snapshot)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     // ⚠️ nextDocNo เป็น async — ไม่ await จะส่ง Promise ไปแทนเลขที่ → HTTP 500
     .run(await nextDocNo('travel_requests', 'travel_no'), req.user.id,
     String(b.travel_subject || b.title || '').trim(), String(b.destination).trim(), dateFrom, dateTo, days,
     b.vehicle_id ? Number(b.vehicle_id) : null, Number(b.budget) || 0, (b.detail || '').trim(),
-    JSON.stringify(form_data), chosenSupervisorId);
+    JSON.stringify(form_data), chosenSupervisorId,
+    // snapshot ตัวตนผู้ยื่น ณ วันยื่น — เปลี่ยนลายเซ็น/ตำแหน่งภายหลังต้องไม่กระทบเอกสารเก่า
+    JSON.stringify(userSnapshot.snapshotUser(req.user)));
   // แจ้งเตือนผู้บังคับบัญชาขั้นต้นผ่าน Telegram
   await telegram.notifyTravelSubmitted(info.lastInsertRowid);
   res.json({ ok: true, id: info.lastInsertRowid, message: 'ส่งคำขออนุญาตไปราชการเรียบร้อย รอผู้ดูแลระบบอนุมัติ' });
@@ -1025,8 +1042,13 @@ router.put('/travel/:id', auth.requireAuth, uploadTravelDyn.single('attachment')
       chosenSupervisorId = null;
     }
   }
+  // แถวเก่าที่ยังไม่มี snapshot: เจ้าของแก้เอง → เก็บตัวตนปัจจุบันไว้ให้เอกสารครั้งนี้ (admin แก้ไม่ทับ)
+  const fillSnapshot = !row.requester_snapshot && isOwner
+    ? JSON.stringify(userSnapshot.snapshotUser(req.user))
+    : null;
   await db.prepare(`UPDATE travel_requests
-    SET title = ?, destination = ?, date_from = ?, date_to = ?, days = ?, budget = ?, detail = ?, form_data = ?, chosen_supervisor_id = ?
+    SET title = ?, destination = ?, date_from = ?, date_to = ?, days = ?, budget = ?, detail = ?, form_data = ?, chosen_supervisor_id = ?,
+        requester_snapshot = COALESCE(NULLIF(requester_snapshot, ''), ?)
     WHERE id = ?`).run(
     String(b.travel_subject || b.title || '').trim(),
     String(b.destination).trim(),
@@ -1035,6 +1057,7 @@ router.put('/travel/:id', auth.requireAuth, uploadTravelDyn.single('attachment')
     String(b.detail || '').trim(),
     JSON.stringify(form_data),
     chosenSupervisorId,
+    fillSnapshot,
     id,
   );
 
@@ -1236,8 +1259,9 @@ const LEAVE_TYPES = ['ลากิจ', 'ลาป่วย', 'ลาพัก�
 
 router.get('/leaves', auth.requireAuth, async (req, res) => {
   const { status, group, year, ugroup, round } = req.query;  let sql = `SELECT l.*, u.title, u.full_name, u.first_name, u.last_name, u.username, u.position, u.workplace,
+    u.signature AS user_signature,
     d.full_name AS delegate_name, d.position AS delegate_position FROM leave_requests l
-    JOIN users u ON u.id = l.user_id LEFT JOIN users d ON d.id = l.delegate_to WHERE 1=1`;
+    LEFT JOIN users u ON u.id = l.user_id LEFT JOIN users d ON d.id = l.delegate_to WHERE 1=1`;
   const args = [];
   if (group === 'vacation') {
     sql += " AND l.leave_type = 'ลาพักผ่อน'";
@@ -1270,6 +1294,9 @@ router.get('/leaves', auth.requireAuth, async (req, res) => {
   // สายอนุมัติต่างกันตามคน (ตั้งในหน้าเจ้าหน้าที่การลา) → คำนวณครั้งเดียวต่อผู้ขอ
   const out = [];
   for (const r of rows) {
+    // ลบเจ้าหน้าที่ออกจากระบบแล้ว คำขอยังอยู่ (LEFT JOIN) — ใช้ snapshot แทนข้อมูล users ที่หายไป
+    userSnapshot.applyRequesterSnapshot(r);
+    userSnapshot.applyDelegateSnapshot(r);
     const chain = await approvals.leaveChainLevels(r.user_id);
     out.push({
       ...r,
@@ -1386,6 +1413,21 @@ router.get('/leave-last', auth.requireAuth, async (req, res) => {
   res.json({ last: row || null });
 });
 
+/**
+ * สร้าง JSON snapshot ของคำขอลา = ตัวตนผู้ขอลา ณ วันยื่น + ผู้รับมอบหมายงาน (delegate)
+ *   ลบเจ้าหน้าที่ผู้รับมอบหมายภายหลัง → ใบลายังแสดงชื่อเดิม
+ */
+async function buildLeaveSnapshot(requesterUser, delegateTo) {
+  const snap = userSnapshot.snapshotUser(requesterUser) || {};
+  const did = Number(delegateTo) || 0;
+  if (did) {
+    const d = await db.prepare('SELECT title, full_name, first_name, last_name, position, workplace FROM users WHERE id = ?').get(did);
+    const ds = userSnapshot.snapshotDelegate(d);
+    if (ds) snap.delegate = ds;
+  }
+  return JSON.stringify(snap);
+}
+
 router.post('/leaves', auth.requireAuth, uploadLeavesDyn.single('attachment'), uploadErrorHandler, async (req, res) => {
   const b = req.body || {};
   if (!b.leave_type) return res.status(400).json({ error: 'กรุณาเลือกประเภทการลา' });
@@ -1395,8 +1437,9 @@ router.post('/leaves', auth.requireAuth, uploadLeavesDyn.single('attachment'), u
   const attachment = req.file ? getSchoolPrefix(req) + 'leaves/' + req.file.filename : null;
   const info = await db.prepare(`INSERT INTO leave_requests
     (leave_no, user_id, leave_type, date_from, date_to, days, reason, address, phone,
-     writing_at, last_leave_from, last_leave_to, last_leave_days, attachment, delegate_to)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+     writing_at, last_leave_from, last_leave_to, last_leave_days, attachment, delegate_to,
+     requester_snapshot)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     // ⚠️ nextLeaveNo เป็น async (ไปอ่านตารางเพื่อหาเลขที่กำลังใช้สูงสุด)
     //    ถ้าไม่ await → ได้ Promise ไปแทนเลขที่ → mysql2 โยน
     //      TypeError: The first argument must be of type string ... Received an instance of Promise
@@ -1409,7 +1452,9 @@ router.post('/leaves', auth.requireAuth, uploadLeavesDyn.single('attachment'), u
     b.last_leave_from || null, b.last_leave_to || null,
     b.last_leave_days ? Number(b.last_leave_days) : null,
     attachment,
-    b.delegate_to ? Number(b.delegate_to) : null);
+    b.delegate_to ? Number(b.delegate_to) : null,
+    // snapshot ตัวตนผู้ขอลา ณ วันยื่น + ผู้รับมอบหมายงาน — เปลี่ยนลายเซ็น/ตำแหน่งภายหลังต้องไม่กระทบใบลาเก่า
+    await buildLeaveSnapshot(req.user, b.delegate_to));
   res.json({ ok: true, id: info.lastInsertRowid, message: 'ส่งคำขอลาเรียบร้อย รอผู้ตรวจสอบตรวจสอบ' });
   // แจ้งเตือน Telegram ไปยังผู้ตรวจสอบ (level 1)
   await telegram.notifyLeaveSubmitted(info.lastInsertRowid);
@@ -1452,7 +1497,21 @@ router.put('/leaves/:id/review', auth.requireAuth, async (req, res) => {
   // decidedAt ค่าเดียว ใช้ทั้ง approvals[].at และคอลัมน์ decided_at ต้องตรงกัน
   //   ถ้าเรียก auth.now() แยกสองที่ อาจต่างกัน 1 วินาที → หน้าเว็บกับฐานไม่ตรงกัน
   const decidedAt = auth.now();
-  existingApprovals.push({ level: 1, by: req.user.id, name: req.user.full_name, role: req.user.role, at: decidedAt, note: 'ตรวจสอบแล้ว' });
+  // snapshot ผู้ตรวจสอบ (ชื่อ/ตำแหน่ง/ลายเซ็น) — ลบเจ้าหน้าที่ภายหลังใบลาต้องยังแสดงลายเซ็นเดิม
+  existingApprovals.push({
+    level: 1,
+    by: req.user.id,
+    name: req.user.full_name,
+    title: req.user.title || '',
+    first_name: req.user.first_name || '',
+    last_name: req.user.last_name || '',
+    position: req.user.position || '',
+    workplace: req.user.workplace || '',
+    signature: req.user.signature || '',
+    role: req.user.role,
+    at: decidedAt,
+    note: 'ตรวจสอบแล้ว',
+  });
   if (reviewOnly) {
     await db.prepare('UPDATE leave_requests SET reviewed = 1, approval_level = 1, reviewed_stats = ?, approval_data = ?, status = ?, decided_by = ?, decided_at = ? WHERE id = ?')
       .run(reviewedStats ? JSON.stringify(reviewedStats) : null, JSON.stringify(existingApprovals), 'approved', req.user.id, decidedAt, id);
@@ -1653,9 +1712,31 @@ router.put('/leaves/:id', auth.requireAuth, uploadLeavesDyn.single('attachment')
   const dateTo = b.date_to || row.date_to;
   const days = b.days ? Number(b.days) : row.days;
   const attachment = req.file ? getSchoolPrefix(req) + 'leaves/' + req.file.filename : row.attachment;
+  /*
+   * snapshot ผู้ขอ + ผู้รับมอบหมายงาน (เฉพาะเมื่อยังไม่มี snapshot หรือเปลี่ยนตัวผู้รับมอบหมาย)
+   *   · แถวเก่าที่ยังไม่มี snapshot: ใช้ข้อมูล "เจ้าของใบลา" (row.user_id) ไม่ใช่ผู้ที่กดแก้ (อาจเป็น admin)
+   *   · มี snapshot แล้ว: คงตัวตนเดิมไว้ เปลี่ยนเฉพาะ delegate ให้ตรงกับค่าที่เลือกใหม่
+   */
+  const newDelegateId = b.delegate_to ? Number(b.delegate_to) : 0;
+  let leaveSnap = null;
+  if (!row.requester_snapshot) {
+    const ownerRow = await db.prepare(`SELECT title, full_name, first_name, last_name, position, workplace,
+        signature, user_group, school_code FROM users WHERE id = ?`).get(row.user_id);
+    leaveSnap = await buildLeaveSnapshot(ownerRow || req.user, newDelegateId);
+  } else if (Number(row.delegate_to || 0) !== newDelegateId) {
+    const cur = userSnapshot.parseSnapshot(row.requester_snapshot) || {};
+    delete cur.delegate;
+    if (newDelegateId) {
+      const d = await db.prepare('SELECT title, full_name, first_name, last_name, position, workplace FROM users WHERE id = ?').get(newDelegateId);
+      const ds = userSnapshot.snapshotDelegate(d);
+      if (ds) cur.delegate = ds;
+    }
+    leaveSnap = JSON.stringify(cur);
+  }
   await db.prepare(`UPDATE leave_requests SET
     leave_type = ?, date_from = ?, date_to = ?, days = ?, reason = ?, address = ?, phone = ?,
-    writing_at = ?, last_leave_from = ?, last_leave_to = ?, last_leave_days = ?, attachment = ?, delegate_to = ?
+    writing_at = ?, last_leave_from = ?, last_leave_to = ?, last_leave_days = ?, attachment = ?, delegate_to = ?,
+    requester_snapshot = COALESCE(?, requester_snapshot)
     WHERE id = ?`).run(
     leaveType, dateFrom, dateTo, days,
     b.reason !== undefined ? String(b.reason || '').trim() : (row.reason || ''),
@@ -1666,6 +1747,7 @@ router.put('/leaves/:id', auth.requireAuth, uploadLeavesDyn.single('attachment')
     b.last_leave_days ? Number(b.last_leave_days) : null,
     attachment,
     b.delegate_to ? Number(b.delegate_to) : null,
+    leaveSnap,
     id);
   res.json({ ok: true, message: 'แก้ไขคำขอลาเรียบร้อย' });
 });
