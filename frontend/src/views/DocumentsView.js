@@ -66,6 +66,15 @@ export const DocumentsView = {
       const d = await api.get('/doc-subjects?kind=documents&scope=' + (isSchool ? 'school' : 'office'));
       subjectOptions = (d && d.subjects) || [];
     } catch (_e) { subjectOptions = []; }
+    /*
+     * ชื่อไฟล์แนบที่เคยตั้งไว้ (ผู้ใช้สั่ง 15 ธ.ค. 2569)
+     *   → แนะนำในช่อง "ตั้งชื่อไฟล์" ของไฟล์แนบ (datalist ชุดเดียวกับหน้าฟอร์มอื่น)
+     */
+    let fileNameHistory = [];
+    try {
+      const d = await api.get('/doc-suggest?kind=filename');
+      fileNameHistory = (d && d.items) || [];
+    } catch (_e) { fileNameHistory = []; }
     // เจ้าหน้าที่สพป. = office users ที่ active
     const officeUsers = allStaff.filter(s => s.user_group !== 'school' && s.status === 'active');
     // กลุ่ม/หน่วย = สังกัด/กลุ่มงาน ที่ไม่ซ้ำ
@@ -401,16 +410,31 @@ export const DocumentsView = {
     // === ไฟล์แนบ (ช่องเดียว + ปุ่ม +) ===
     const fileRow = UI.h('div', { style: { marginBottom: '10px' } });
     fileRow.append(UI.h('label', { style: { fontSize: '13.5px', fontWeight: '600', color: '#334155', display: 'block', marginBottom: '4px' } }, 'ไฟล์แนบ'));
+    // ชื่อไฟล์แนบที่เคยตั้งไว้ → แนะนำในช่อง "ตั้งชื่อไฟล์" (ผู้ใช้สั่ง 15 ธ.ค. 2569)
+    fileRow.append(UI.h('datalist', { id: 'send-filename-list' },
+      ...fileNameHistory.map(function (n) { return UI.h('option', { value: n }); })));
     const fileListWrap = UI.h('div', { id: 'send-file-list' });
     function addSendFileRow(val) {
       var cnt = fileListWrap.querySelectorAll('input[type=file]').length;
       if (cnt >= 5) { UI.toast('แนบไฟล์ได้สูงสุด 5 ไฟล์', 'error'); return; }
-      var row = UI.h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' } });
-      var inp = UI.h('input', { type: 'file', accept: 'image/*,.pdf,.doc,.docx', style: { fontSize: '13px', flex: '1' } });
+      var row = UI.h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px', flexWrap: 'wrap' } });
+      var inp = UI.h('input', { type: 'file', accept: 'image/*,.pdf,.doc,.docx', style: { fontSize: '13px', flex: '1', minWidth: '180px' } });
       if (val) { var dt = new DataTransfer(); dt.items.add(val); inp.files = dt.files; }
-      var rmBtn = UI.h('button', { style: { background: '#ef4444', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer', padding: '2px 6px', fontSize: '12px', lineHeight: '1' } }, '✕');
+      /*
+       * ช่อง "ตั้งชื่อไฟล์" (ไม่บังคับ) — ผู้ใช้สั่ง 15 ธ.ค. 2569
+       *   ชื่อที่ตั้งจะถูกส่งไปกับ file_names (JSON array เรียงตามลำดับไฟล์ที่แนบจริง)
+       *   แล้วแสดงแทนชื่อไฟล์จริงในรายการ/หน้าต่างดูไฟล์แนบ
+       */
+      var nameInp = UI.h('input', {
+        type: 'text',
+        list: 'send-filename-list',
+        autocomplete: 'off',
+        placeholder: 'ตั้งชื่อไฟล์ (ไม่บังคับ)',
+        style: { flex: '1', minWidth: '160px', fontSize: '12px', padding: '4px 8px' },
+      });
+      var rmBtn = UI.h('button', { type: 'button', style: { background: '#ef4444', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer', padding: '2px 6px', fontSize: '12px', lineHeight: '1' } }, '✕');
       rmBtn.onclick = function() { row.remove(); };
-      row.append(inp, rmBtn);
+      row.append(inp, nameInp, rmBtn);
       fileListWrap.append(row);
     }
     addSendFileRow();
@@ -483,8 +507,19 @@ export const DocumentsView = {
       fd.append('note', document.getElementById('send-note').value.trim());
       fd.append('doc_type', 'outgoing');
       fd.append('sender_type', isSchoolToSchool ? 'school_to_school' : (isSchool ? 'school' : 'office'));
-      var fileInputs = document.querySelectorAll('#send-file-list input[type=file]');
-      fileInputs.forEach(function(fi) { if (fi.files[0]) fd.append('files', fi.files[0]); });
+      /*
+       * ไฟล์แนบ + ชื่อไฟล์ที่ผู้ใช้ตั้ง (ช่อง "ตั้งชื่อไฟล์" ต่อแถว) — ผู้ใช้สั่ง 15 ธ.ค. 2569
+       *   เก็บชื่อเฉพาะแถวที่มีไฟล์จริง → index ตรงกับลำดับ files ที่ append (ไม่หลุดกันเมื่อเว้นบางแถวว่าง)
+       */
+      var sendFileNames = [];
+      document.querySelectorAll('#send-file-list > div').forEach(function (fr) {
+        var fi = fr.querySelector('input[type=file]');
+        if (!fi || !fi.files[0]) return;
+        fd.append('files', fi.files[0]);
+        var ni = fr.querySelector('input[type=text]');
+        sendFileNames.push(ni ? ni.value.trim() : '');
+      });
+      fd.append('file_names', JSON.stringify(sendFileNames));
       var priorityBtn = document.querySelector('.send-priority-btn[style*="rgb"]');
       if (!priorityBtn) priorityBtn = document.querySelector('.send-priority-btn');
       fd.append('priority', priorityBtn ? priorityBtn.getAttribute('data-value') : 'normal');

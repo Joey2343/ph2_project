@@ -1846,6 +1846,23 @@ const dbSnapshotSrc = readFileSync(join(ROOT, '..', 'backend', 'db.js'), 'utf8')
 check((dbSnapshotSrc.match(/requester_snapshot'?/g) || []).length >= 6,
   'ฐานข้อมูล: มีคอลัมน์ requester_snapshot ครบทุกตารางคำขอ');
 
+/* ── [65] ▲ ส่งหนังสือไปสถานศึกษา: ช่อง "ตั้งชื่อไฟล์" ต่อแถวไฟล์แนบ (ผู้ใช้สั่ง 15 ธ.ค. 2569) ── */
+console.log('\n[65] ▲ ส่งหนังสือไปสถานศึกษา: ช่อง "ตั้งชื่อไฟล์" ต่อแถวไฟล์แนบ');
+
+const docsViewFileSrc = readFileSync(join(ROOT, 'src', 'views', 'DocumentsView.js'), 'utf8');
+check(/api\.get\('\/doc-suggest\?kind=filename'\)/.test(docsViewFileSrc),
+  'ฟอร์มส่งหนังสือ: โหลดชื่อไฟล์ที่เคยตั้งเป็นคำแนะนำ (/doc-suggest?kind=filename)');
+check(/id: 'send-filename-list'/.test(docsViewFileSrc) &&
+  /fileNameHistory\.map\(function \(n\) \{ return UI\.h\('option'/.test(docsViewFileSrc),
+  'ฟอร์มส่งหนังสือ: มี <datalist id="send-filename-list"> แนะนำชื่อไฟล์');
+check(/placeholder: 'ตั้งชื่อไฟล์ \(ไม่บังคับ\)'/.test(docsViewFileSrc) &&
+  /list: 'send-filename-list'/.test(docsViewFileSrc),
+  'ฟอร์มส่งหนังสือ: แต่ละแถวไฟล์แนบมีช่อง "ตั้งชื่อไฟล์ (ไม่บังคับ)"');
+check(/sendFileNames[\s\S]{0,400}?fd\.append\('files', fi\.files\[0\]\)[\s\S]{0,200}?file_names', JSON\.stringify\(sendFileNames\)/.test(docsViewFileSrc),
+  'ฟอร์มส่งหนังสือ: ส่ง file_names เรียงตรงกับไฟล์ที่แนบจริง (เฉพาะแถวที่มีไฟล์)');
+check(!/fileInputs\.forEach\(function\(fi\) \{ if \(fi\.files\[0\]\) fd\.append\('files'/.test(docsViewFileSrc),
+  'ฟอร์มส่งหนังสือ: ไม่เหลือลูปเดิมที่ส่งเฉพาะไฟล์โดยไม่มีชื่อ');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);
