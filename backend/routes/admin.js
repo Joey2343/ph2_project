@@ -9,6 +9,7 @@ const auth = require('../lib/auth');
 const { uploadDocuments, uploadStaff, createDynamicUpload, getUploadSubdir, uploadErrorHandler, deleteUploadedFile, parseFileList, renameAsCitizen } = require('../lib/uploads');
 const cleanup = require('../lib/cleanup');
 const staffSort = require('../lib/staff-sort');
+const docKeywords = require('../lib/doc-keywords');
 const telegram = require('../lib/telegram');
 const { schoolCodeOf, eightDigits } = require('../lib/school-code');
 /*
@@ -623,28 +624,38 @@ function docYearClause(year) {
 router.get('/doc-subjects', auth.requireAuth, async (req, res) => {
   const kind = req.query.kind === 'memo' ? 'memo' : 'documents';
   const scope = req.query.scope === 'school' ? 'school' : req.query.scope === 'all' ? 'all' : 'office';
-  const LIMIT = 30;
+  const LIMIT = 300;
   let rows = [];
+  let kwScope = null;
   if (kind === 'memo') {
-    rows = await db.prepare(`SELECT title FROM memos
+    rows = await db.prepare(`SELECT title AS v FROM memos
       WHERE TRIM(COALESCE(title, '')) <> ''
-      GROUP BY title ORDER BY MAX(id) DESC LIMIT ${LIMIT}`).all();
+      GROUP BY title ORDER BY MAX(id) DESC LIMIT 30`).all();
   } else if (scope === 'all') {
-    rows = await db.prepare(`SELECT d.title FROM documents d
-      WHERE TRIM(COALESCE(d.title, '')) <> ''
-      GROUP BY d.title ORDER BY MAX(d.id) DESC LIMIT ${LIMIT}`).all();
+    rows = await db.prepare(`SELECT d.title AS v FROM documents d
+      WHERE TRIM(COALESCE(d.title, '')) <> '' AND COALESCE(d.is_secret, 0) = 0
+      GROUP BY d.title ORDER BY MAX(d.id) DESC LIMIT 30`).all();
   } else if (scope === 'school' && req.user.user_group === 'school') {
     const sc = await schoolDocScope(req.user);
-    rows = await db.prepare(`SELECT d.title FROM documents d
-      WHERE TRIM(COALESCE(d.title, '')) <> '' AND (${sc.clause})
-      GROUP BY d.title ORDER BY MAX(d.id) DESC LIMIT ${LIMIT}`).all(...sc.params);
+    kwScope = docKeywords.scopeOf(req.user, 'school', schoolCodeOf(req.user));
+    rows = await db.prepare(`SELECT d.title AS v FROM documents d
+      WHERE TRIM(COALESCE(d.title, '')) <> '' AND COALESCE(d.is_secret, 0) = 0 AND (${sc.clause})
+      GROUP BY d.title ORDER BY MAX(d.id) DESC LIMIT 30`).all(...sc.params);
   } else {
-    rows = await db.prepare(`SELECT d.title FROM documents d
+    kwScope = 'office';
+    rows = await db.prepare(`SELECT d.title AS v FROM documents d
       LEFT JOIN users u ON u.id = d.created_by
-      WHERE TRIM(COALESCE(d.title, '')) <> '' AND COALESCE(u.user_group, 'office') <> 'school'
-      GROUP BY d.title ORDER BY MAX(d.id) DESC LIMIT ${LIMIT}`).all();
+      WHERE TRIM(COALESCE(d.title, '')) <> '' AND COALESCE(d.is_secret, 0) = 0
+        AND COALESCE(u.user_group, 'office') <> 'school'
+      GROUP BY d.title ORDER BY MAX(d.id) DESC LIMIT 30`).all();
   }
-  res.json({ subjects: rows.map((r) => String(r.title || '').trim()).filter(Boolean) });
+  /*
+   * เพิ่มคีย์เวิร์ดที่เคยใช้ (doc_keywords) — ผู้ใช้สั่ง 15 ธ.ค. 2569
+   *   ให้คำที่เคยพิมพ์ยังแนะนำอยู่ "ตลอด" แม้หนังสือถูกแทนที่ด้วยรายการใหม่หรือถูกลบ
+   *   เรียงตามเวลาที่ใช้ล่าสุด · ไม่เก็บ/ไม่คืนค่าจากหนังสือลับ
+   */
+  const extra = kind === 'memo' ? [] : await docKeywords.list('title', { scope: kwScope });
+  res.json({ subjects: await docKeywords.mergeWithDocuments('title', rows, extra, LIMIT) });
 });
 
 /**
@@ -725,7 +736,7 @@ router.get('/doc-badges', auth.requireAuth, async (req, res) => {
  */
 router.get('/doc-suggest', auth.requireAuth, async (req, res) => {
   const kind = String(req.query.kind || 'from').trim();
-  const LIMIT = 50;
+  const LIMIT = 300;
 
   if (kind === 'filename') {
     /*
@@ -736,7 +747,7 @@ router.get('/doc-suggest', auth.requireAuth, async (req, res) => {
      *   → ต้องแปลง JSON ก่อน แล้วตัดอักขระ `" [ ] ' \` ออก ให้เหลือแต่ชื่อไฟล์จริง
      */
     const rows = await db.prepare(`SELECT file_names FROM documents
-      WHERE TRIM(COALESCE(file_names, '')) <> ''
+      WHERE TRIM(COALESCE(file_names, '')) <> '' AND COALESCE(is_secret, 0) = 0
       ORDER BY id DESC LIMIT 300`).all();
     const clean = (s) => String(s == null ? '' : s)
       .replace(/[\[\]"'\\]/g, '')
@@ -769,10 +780,18 @@ router.get('/doc-suggest', auth.requireAuth, async (req, res) => {
     return res.json({ items: out });
   }
 
-  const rows = await db.prepare(`SELECT from_org FROM documents
-    WHERE TRIM(COALESCE(from_org, '')) <> ''
-    GROUP BY from_org ORDER BY MAX(id) DESC LIMIT ${LIMIT}`).all();
-  res.json({ items: rows.map((r) => String(r.from_org).trim()).filter(Boolean) });
+  /*
+   * kind = from | to | note | title → คำที่เคยพิมพ์ในช่องนั้น (ผู้ใช้สั่ง 15 ธ.ค. 2569)
+   *   รวมค่าจากหนังสือเดิม + คีย์เวิร์ดถาวรใน doc_keywords (ใหม่ → เก่า · ไม่ซ้ำ)
+   *   ไม่คืนค่าจากหนังสือลับ (is_secret = 1)
+   */
+  const FIELD_BY_KIND = { from: 'from_org', to: 'to_org', note: 'note', title: 'title' };
+  const field = FIELD_BY_KIND[kind] || 'from_org';
+  const rows = await db.prepare(`SELECT ${field} AS v FROM documents
+    WHERE COALESCE(is_secret, 0) = 0 AND TRIM(COALESCE(${field}, '')) <> ''
+    GROUP BY ${field} ORDER BY MAX(id) DESC LIMIT ${LIMIT}`).all();
+  const extra = await docKeywords.list(field, { limit: LIMIT });
+  res.json({ items: await docKeywords.mergeWithDocuments(field, rows, extra, LIMIT) });
 });
 
 router.get('/document-years', auth.requireAuth, async (req, res) => {  const rows = await db.prepare("SELECT DISTINCT SUBSTRING(date, 1, 4) AS y FROM documents WHERE date IS NOT NULL AND date != ''").all();
@@ -1118,6 +1137,20 @@ router.post('/documents', auth.requireAuth, uploadDocDynamic.array('files', 7), 
     }
     await recordSchoolTargets(docId, [...targetCodes]);
   } catch (e) { /* ไม่กระทบการบันทึกหนังสือ */ }
+  /*
+   * เก็บคีย์เวิร์ด เรื่อง / หนังสือจาก / ถึง / หมายเหตุ ไว้แนะนำตลอด (ผู้ใช้สั่ง 15 ธ.ค. 2569)
+   *   ข้ามหนังสือลับ — กันข้อความลับไปโผล่ในรายการแนะนำของคนอื่น
+   */
+  if (!isSecretVal) {
+    try {
+      await docKeywords.record({
+        title: String(b.title || '').trim(),
+        from_org: String(b.from_org || '').trim(),
+        to_org: String(b.to_org || '').trim(),
+        note: String(b.note || '').trim(),
+      }, docKeywords.scopeOf(req.user, senderType, docSchoolCode));
+    } catch (e) { /* ไม่กระทบการบันทึกหนังสือ */ }
+  }
   // เตือนหลังบันทึก: กรณีที่ตรวจล่วงหน้าไม่ได้ (ทุกคน/กลุ่ม: ไม่มีสมาชิก) — หนังสือถูกบันทึกแต่ไม่มีผู้รับ
   try {
     const recipCount = (await db.prepare('SELECT COUNT(*) AS c FROM document_recipients WHERE document_id = ?').get(docId)).c;
@@ -1280,6 +1313,21 @@ router.put('/documents/:id', auth.requireAuth, uploadDocDynamic.array('files', 7
       (b.reg_no ?? row.reg_no ?? '').toString().trim(), (b.workgroup ?? row.workgroup ?? '').toString().trim(),
       (b.is_registered !== undefined ? (Number(b.is_registered) ? 1 : 0) : (row.is_registered ? 1 : 0)),
       (b.requester ?? (row.requester || '')).trim(), (b.cert_position ?? (row.cert_position || '')).trim(), (b.officer ?? (row.officer || '')).trim(), (b.owner_group ?? (row.owner_group || '')).trim(), (b.order_registrar ?? (row.order_registrar || '')).trim(), id);
+
+  /*
+   * เก็บคีย์เวิร์ดที่เพิ่งบันทึก (ผู้ใช้สั่ง 15 ธ.ค. 2569) — ข้ามหนังสือลับ
+   * (ใช้ค่าหลัง UPDATE เพื่อให้ค่าที่ผู้ใช้แก้ล่าสุดกลายเป็นคำแนะนำ)
+   */
+  if (!Number(row.is_secret)) {
+    try {
+      await docKeywords.record({
+        title: String(b.title || row.title || '').trim(),
+        from_org: String(b.from_org ?? (row.from_org || '')).trim(),
+        to_org: String(b.to_org ?? (row.to_org || '')).trim(),
+        note: String(b.note ?? (row.note || '')).trim(),
+      }, docKeywords.scopeOf(req.user, row.sender_type || b.sender_type, row.school_code || ''));
+    } catch (e) { /* ไม่กระทบการบันทึกหนังสือ */ }
+  }
 
   // ลบไฟล์เดิมได้ก็ต่อเมื่อ UPDATE ข้างบนสำเร็จแล้ว (ถ้าถึงบรรทัดนี้ = สำเร็จ)
   if (fileToDelete) deleteUploadedFile(fileToDelete);

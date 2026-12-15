@@ -52,6 +52,9 @@ const note = ref('');
 
 /** "เรื่อง" ที่เคยพิมพ์ไว้ → แนะนำในช่องเรื่อง (ผู้ใช้สั่ง 4 ธ.ค. 2569) */
 const subjectOptions = ref([]);
+/** คำที่เคยพิมพ์ในช่อง "ถึง" / "หมายเหตุ" → เก็บไว้แนะนำตลอด (ผู้ใช้สั่ง 15 ธ.ค. 2569) */
+const toHistory = ref([]);
+const noteHistory = ref([]);
 
 /** เลขที่หนังสือสถานศึกษาที่กำหนดไว้ในระบบ (readonly) */
 const schoolPrefix = ref('');
@@ -147,6 +150,9 @@ onMounted(async () => {
   } catch {
     /* โหลดไม่ได้ = ไม่มีรายการแนะนำ */
   }
+  // คำที่เคยพิมพ์ในช่อง "ถึง" / "หมายเหตุ" (ผู้ใช้สั่ง 15 ธ.ค. 2569)
+  try { toHistory.value = (await api.get('/doc-suggest?kind=to')).items || []; } catch { toHistory.value = []; }
+  try { noteHistory.value = (await api.get('/doc-suggest?kind=note')).items || []; } catch { noteHistory.value = []; }
 
   addFileRow();
 });
@@ -260,8 +266,12 @@ async function save() {
 
       <div class="form-group full">
         <label>ถึง</label>
-        <input v-model="toOrg" placeholder="เช่น โรงเรียนในสังกัด" />
+        <input v-model="toOrg" list="of-to-list" autocomplete="off" placeholder="เช่น โรงเรียนในสังกัด" />
       </div>
+      <!-- คำที่เคยพิมพ์ในช่อง "ถึง" → แนะนำตลอด (ผู้ใช้สั่ง 15 ธ.ค. 2569) -->
+      <datalist id="of-to-list">
+        <option v-for="v in toHistory" :key="v" :value="v"></option>
+      </datalist>
 
       <div class="form-group full">
         <label>เรื่อง<span class="req"> *</span></label>
@@ -300,8 +310,11 @@ async function save() {
 
       <div class="form-group full">
         <label>หมายเหตุ</label>
-        <input v-model="note" />
+        <input v-model="note" list="of-note-list" autocomplete="off" />
       </div>
+      <datalist id="of-note-list">
+        <option v-for="v in noteHistory" :key="v" :value="v"></option>
+      </datalist>
 
       <!-- ---------- แนบไฟล์ ---------- -->
       <div class="form-group full">

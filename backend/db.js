@@ -14,6 +14,7 @@
  */
 const db = require('./db/index');
 const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 
 // ── Schema ──────────────────────────────────────────────────────────────────
 // DDL เป็น MariaDB จริง ไม่ต้องแปลงอะไรอีก
@@ -236,6 +237,32 @@ CREATE TABLE IF NOT EXISTS \`school_doc_prefix\` (
   \`doc_prefix\` varchar(255) COLLATE utf8mb4_bin DEFAULT '',
   \`updated_at\` varchar(30) DEFAULT current_timestamp(),
   PRIMARY KEY (\`school_code\`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+/*
+ * คีย์เวิร์ดที่เคยกรอกในช่อง เรื่อง / หนังสือจาก / ถึง / หมายเหตุ ของหนังสือราชการ
+ * (ผู้ใช้สั่ง 15 ธ.ค. 2569 — "เก็บคีย์เวิร์ดนี้ไว้ตลอด")
+ *
+ * เดิมคำแนะนำดึงจากตาราง documents โดยตรง (จำกัด 30/50 รายการ และหายไปถ้าลบหนังสือ)
+ * → เก็บสำเนาคีย์เวิร์ดถาวรในตารางนี้ต่างหาก บันทึกทุกครั้งที่สร้าง/แก้หนังสือ
+ *   (ไม่เก็บหนังสือลับ is_secret = 1) แล้ว merge เข้ากับคำแนะนำเดิม
+ *
+ *   field        title | from_org | to_org | note
+ *   value_hash   sha256(field + NUL + value) — กันซ้ำแม้ value ยาวเกิน index
+ *   scope        office | school:<รหัสโรงเรียน>  (ใช้กรอง "เรื่อง" ของฝั่งโรงเรียน)
+ */
+CREATE TABLE IF NOT EXISTS \`doc_keywords\` (
+  \`id\` int(11) NOT NULL AUTO_INCREMENT,
+  \`field\` varchar(20) COLLATE utf8mb4_bin NOT NULL,
+  \`value\` varchar(1000) COLLATE utf8mb4_bin NOT NULL,
+  \`value_hash\` char(64) COLLATE utf8mb4_bin NOT NULL,
+  \`scope\` varchar(40) COLLATE utf8mb4_bin NOT NULL DEFAULT '',
+  \`use_count\` int(11) NOT NULL DEFAULT 1,
+  \`created_at\` varchar(30) NOT NULL DEFAULT current_timestamp(),
+  \`last_used_at\` varchar(30) NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (\`id\`),
+  UNIQUE KEY \`field_hash_scope\` (\`field\`,\`value_hash\`,\`scope\`),
+  KEY \`field_scope_last\` (\`field\`,\`scope\`,\`last_used_at\`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE IF NOT EXISTS \`leave_requests\` (
@@ -1009,6 +1036,54 @@ async function migrate() {
       JSON.stringify(merged)
     );
   }
+
+  /*
+   * คีย์เวิร์ดหนังสือราชการ (doc_keywords): เก็บคำที่เคยกรอกในช่อง เรื่อง / หนังสือจาก /
+   * ถึง / หมายเหตุ ไว้แนะนำตลอด (ผู้ใช้สั่ง 15 ธ.ค. 2569)
+   *
+   * - รันเฉพาะครั้งแรกเมื่อตารางยังว่าง → ดูดค่าจากหนังสือเดิมทั้งหมด (ข้ามหนังสือลับ)
+   * - หลังจากนั้น route เป็นคนบันทึกทุกครั้งที่สร้าง/แก้หนังสือ
+   */
+  async function backfillDocKeywords() {
+    try {
+      const cnt = await db.prepare('SELECT COUNT(*) c FROM doc_keywords').get();
+      if (Number(cnt && cnt.c) > 0) return;
+      const fields = ['title', 'from_org', 'to_org', 'note'];
+      const norm = (v) => {
+        const t = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+        return t.length > 500 ? t.slice(0, 500) : t;
+      };
+      let total = 0;
+      for (const field of fields) {
+        const rows = await db.prepare(`SELECT
+            d.\`${field}\` AS v,
+            CASE WHEN d.sender_type IN ('school','school_to_school') OR COALESCE(u.user_group,'office') = 'school'
+                 THEN CONCAT('school:', COALESCE(NULLIF(d.school_code,''), NULLIF(u.school_code,''), ''))
+                 ELSE 'office' END AS scope,
+            MAX(d.created_at) AS last_at,
+            COUNT(*) AS c
+          FROM documents d LEFT JOIN users u ON u.id = d.created_by
+          WHERE COALESCE(d.is_secret, 0) = 0 AND TRIM(COALESCE(d.\`${field}\`, '')) <> ''
+          GROUP BY d.\`${field}\`, scope`).all();
+        for (const r of rows) {
+          const v = norm(r.v);
+          if (!v) continue;
+          const h = crypto.createHash('sha256').update(field + '\u0000' + v).digest('hex');
+          const at = String(r.last_at || '').trim() || new Date().toISOString().slice(0, 19).replace('T', ' ');
+          try {
+            await db.prepare(`INSERT IGNORE INTO doc_keywords
+              (field, value, value_hash, scope, use_count, created_at, last_used_at)
+              VALUES (?,?,?,?,?,?,?)`).run(field, v, h, String(r.scope || ''), Math.max(1, Number(r.c) || 1), at, at);
+            total += 1;
+          } catch (e) { /* แถวซ้ำ/ค่าเกิน — ข้าม */ }
+        }
+      }
+      if (total) console.log(`[migrate] เก็บคีย์เวิร์ดหนังสือราชการเดิม ${total} รายการ (doc_keywords)`);
+    } catch (e) {
+      console.error('[migrate] backfill doc_keywords ไม่สำเร็จ:', e.message);
+    }
+  }
+  await backfillDocKeywords();
 }
 
 // ── Seed ────────────────────────────────────────────────────────────────────

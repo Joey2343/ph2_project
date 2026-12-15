@@ -420,6 +420,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบเก็บคีย์เวิร์ด เรื่อง/หนังสือจาก/ถึง/หมายเหตุ ไว้แนะนำตลอด]');
+  results.push(run('test-doc-keywords', [path.join(__dirname, 'test-doc-keywords.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบเลขหนังสือรับในแท็บหนังสือรับ — ดึงจากทะเบียนหนังสือรับ]');
   results.push(run('test-incoming-reg-no', [path.join(__dirname, 'test-incoming-reg-no.js')], {
     env: { TEST_BASE_URL },

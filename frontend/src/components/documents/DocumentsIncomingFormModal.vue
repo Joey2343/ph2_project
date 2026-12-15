@@ -78,6 +78,8 @@ const fromLocked = ref(false);
  */
 const fromHistory = ref([]);
 const fileNameHistory = ref([]);
+/** คำที่เคยพิมพ์ในช่อง "หมายเหตุ" → เก็บไว้แนะนำตลอด (ผู้ใช้สั่ง 15 ธ.ค. 2569) */
+const noteHistory = ref([]);
 
 const schoolOptions = computed(() => {
   const all = schools.value.map((s) => ({ code: s.code, name: s.name }));
@@ -406,6 +408,12 @@ onMounted(async () => {
   } catch {
     fileNameHistory.value = [];
   }
+  try {
+    const nt = await api.get('/doc-suggest?kind=note');
+    noteHistory.value = nt.items || [];
+  } catch {
+    noteHistory.value = [];
+  }
 
   addFileRow();
 });
@@ -620,6 +628,9 @@ async function save() {
       <datalist id="if-filename-list">
         <option v-for="n in fileNameHistory" :key="n" :value="n"></option>
       </datalist>
+      <datalist id="if-note-list">
+        <option v-for="v in noteHistory" :key="v" :value="v"></option>
+      </datalist>
 
       <div class="form-group full">
         <label>กลุ่มปฏิบัติ</label>
@@ -732,7 +743,7 @@ async function save() {
 
       <div class="form-group full">
         <label>หมายเหตุ</label>
-        <input v-model="note" />
+        <input v-model="note" list="if-note-list" autocomplete="off" />
       </div>
     </div>
 

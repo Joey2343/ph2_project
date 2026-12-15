@@ -1761,6 +1761,23 @@ ph2_project/
   - ชื่อที่ตั้งแสดงแทนชื่อไฟล์จริงในรายการ/หน้าต่าง "ไฟล์แนบทั้งหมด" (`fileDisplayName`)
   - ใช้ได้ทั้ง 3 ปุ่มที่เรียก `openSendForm()` (สพป.→สถานศึกษา · โรงเรียน→สพป. · โรงเรียน→โรงเรียน)
   - เทสต์: `frontend/scripts/check-form-wiring.mjs` หัวข้อ [65]
+- **เก็บคีย์เวิร์ด เรื่อง / หนังสือจาก / ถึง / หมายเหตุ ไว้แนะนำตลอด** (ผู้ใช้สั่ง 15 ธ.ค. 2569)
+  - ปัญหาเดิม: คำแนะนำในช่องพวกนี้ดึงจากตาราง `documents` โดยตรง (จำกัด 30/50 รายการ)
+    → คำที่เคยใช้หลุดจากรายการเมื่อมีหนังสือใหม่ และหายไปเลยถ้าลบหนังสือ
+  - **ตารางใหม่ `doc_keywords`** (`backend/db.js` — สร้างใน `SCHEMA_SQL` ไม่ต้องเพิ่ม `COLUMN_MIGRATIONS`)
+    · `field` = `title` · `from_org` · `to_org` · `note` · `value_hash` = sha256(field+NUL+value) กันซ้ำ
+    · `scope` = `office` หรือ `school:<รหัสโรงเรียน>` (ใช้กรอง "เรื่อง" ของฝั่งโรงเรียน)
+    · `use_count` / `last_used_at` ใช้เรียงคำแนะนำ (ใช้ล่าสุดก่อน)
+  - `backend/lib/doc-keywords.js`: `record()` บันทึกตอนสร้าง/แก้หนังสือ (`POST /documents` · `PUT /documents/:id`)
+    · **ไม่เก็บหนังสือลับ** (`is_secret = 1`) — กันเรื่อง/หมายเหตุลับรั่วผ่านรายการแนะนำ
+    · `migrate()` มี `backfillDocKeywords()` ดูดค่าจากหนังสือเดิมให้ครั้งแรก (เมื่อตารางว่าง)
+  - `GET /doc-suggest` รองรับ `kind=from | to | note | title | filename` (merge หนังสือเดิม + คีย์เวิร์ด)
+    · `GET /doc-subjects` รวมคีย์เวิร์ด "เรื่อง" ด้วย (ไม่คืนค่าจากหนังสือลับ) · LIMIT 300
+  - ฟอร์มที่ได้ช่องแนะนำ: `DocumentsOutgoingFormModal` (ถึง/หมายเหตุ) ·
+    `DocumentsIncomingFormModal` (หมายเหตุ) · `DocumentsFormModal` (เรื่อง/หมายเหตุ) ·
+    `DocumentsView.openSendForm` / `openPostalForm` (หมายเหตุ)
+  - เทสต์: `backend/scripts/test-doc-keywords.js` (14 ข้อ · อยู่ใน `npm run verify`)
+    + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [66]
 - **หน้าข้อมูลพื้นฐาน สพป. — เลื่อนหัวข้อขึ้น/ลงได้อิสระ** (ผู้ใช้สั่ง 8 ธ.ค. 2569)
   - โหมด "✎ แก้ไขข้อมูล" แต่ละหัวข้อมีปุ่ม **↑ ขึ้น / ↓ ลง** (`moveSection(i, ±1)`)
     · ปุ่ม "↑" ปิดที่หัวข้อแรก · "↓" ปิดที่หัวข้อสุดท้าย

@@ -1632,8 +1632,8 @@ console.log('\n[58] ลงทะเบียนรับหนังสือ: �
 
 check(/router\.get\('\/doc-suggest'/.test(adminRouteUploadSrc) &&
       /kind === 'filename'/.test(adminRouteUploadSrc) &&
-      /SELECT from_org FROM documents/.test(adminRouteUploadSrc),
-  'เซิร์ฟเวอร์: GET /doc-suggest (จาก / ชื่อไฟล์)');
+      /from: 'from_org', to: 'to_org', note: 'note'/.test(adminRouteUploadSrc),
+  'เซิร์ฟเวอร์: GET /doc-suggest (จาก / ถึง / หมายเหตุ / ชื่อไฟล์)');
 check(/api\.get\('\/doc-suggest\?kind=from'\)/.test(incomingFormSubjectSrc) &&
       /api\.get\('\/doc-suggest\?kind=filename'\)/.test(incomingFormSubjectSrc),
   'ฟอร์มลงทะเบียนรับหนังสือ: โหลดคำที่เคยพิมพ์ทั้ง 2 ช่อง');
@@ -1845,6 +1845,49 @@ check(/r\.delegate_name \|\| delegateName/.test(leaveDocSnapshotSrc),
 const dbSnapshotSrc = readFileSync(join(ROOT, '..', 'backend', 'db.js'), 'utf8');
 check((dbSnapshotSrc.match(/requester_snapshot'?/g) || []).length >= 6,
   'ฐานข้อมูล: มีคอลัมน์ requester_snapshot ครบทุกตารางคำขอ');
+
+/* ── [66] เก็บคีย์เวิร์ด เรื่อง/หนังสือจาก/ถึง/หมายเหตุ ไว้แนะนำตลอด (ผู้ใช้สั่ง 15 ธ.ค. 2569) ── */
+console.log('\n[66] เก็บคีย์เวิร์ด เรื่อง/หนังสือจาก/ถึง/หมายเหตุ ไว้แนะนำตลอด');
+
+const dbKeywordsSrc = readFileSync(join(ROOT, '..', 'backend', 'db.js'), 'utf8');
+check(/doc_keywords/.test(dbKeywordsSrc) && /backfillDocKeywords/.test(dbKeywordsSrc),
+  'ฐานข้อมูล: มีตาราง doc_keywords + backfill คีย์เวิร์ดจากหนังสือเดิม');
+
+const adminKeywordsSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'admin.js'), 'utf8');
+check((adminKeywordsSrc.match(/docKeywords\.record\(/g) || []).length >= 2,
+  'เซิร์ฟเวอร์: บันทึกคีย์เวิร์ดตอนสร้างและแก้ไขหนังสือ');
+check(/FIELD_BY_KIND = \{ from: 'from_org', to: 'to_org', note: 'note', title: 'title' \}/.test(adminKeywordsSrc),
+  'เซิร์ฟเวอร์: /doc-suggest รองรับ kind=to / note / title');
+check(/docKeywords\.mergeWithDocuments\('title'/.test(adminKeywordsSrc),
+  'เซิร์ฟเวอร์: ช่อง "เรื่อง" รวมคีย์เวิร์ดถาวรด้วย');
+
+const outgoingKwSrc = readFileSync(join(ROOT, 'src', 'components', 'documents', 'DocumentsOutgoingFormModal.vue'), 'utf8');
+check(/id="of-to-list"/.test(outgoingKwSrc) && /list="of-to-list"/.test(outgoingKwSrc) &&
+  /doc-suggest\?kind=to/.test(outgoingKwSrc),
+  'ฟอร์มลงทะเบียนหนังสือส่ง: ช่อง "ถึง" แนะนำคำที่เคยพิมพ์');
+check(/id="of-note-list"/.test(outgoingKwSrc) && /list="of-note-list"/.test(outgoingKwSrc) &&
+  /doc-suggest\?kind=note/.test(outgoingKwSrc),
+  'ฟอร์มลงทะเบียนหนังสือส่ง: ช่อง "หมายเหตุ" แนะนำคำที่เคยพิมพ์');
+
+const incomingKwSrc = readFileSync(join(ROOT, 'src', 'components', 'documents', 'DocumentsIncomingFormModal.vue'), 'utf8');
+check(/id="if-note-list"/.test(incomingKwSrc) && /list="if-note-list"/.test(incomingKwSrc) &&
+  /doc-suggest\?kind=note/.test(incomingKwSrc),
+  'ฟอร์มลงทะเบียนรับหนังสือ: ช่อง "หมายเหตุ" แนะนำคำที่เคยพิมพ์');
+
+const formKwSrc = readFileSync(join(ROOT, 'src', 'components', 'documents', 'DocumentsFormModal.vue'), 'utf8');
+check(/id="df-subject-list"/.test(formKwSrc) &&
+  (formKwSrc.match(/list="df-subject-list"/g) || []).length >= 2,
+  'ฟอร์มคำสั่ง/รับรอง/เกียรติบัตร: ช่อง "เรื่อง" แนะนำคำที่เคยพิมพ์');
+check(/id="df-note-list"/.test(formKwSrc) && /list="df-note-list"/.test(formKwSrc) &&
+  /doc-suggest\?kind=note/.test(formKwSrc),
+  'ฟอร์มคำสั่ง/รับรอง/เกียรติบัตร: ช่อง "หมายเหตุ" แนะนำคำที่เคยพิมพ์');
+
+const docsViewKwSrc = readFileSync(join(ROOT, 'src', 'views', 'DocumentsView.js'), 'utf8');
+check(/id: 'send-note-list'/.test(docsViewKwSrc) && /list: 'send-note-list'/.test(docsViewKwSrc) &&
+  /id: 'postal-note-list'/.test(docsViewKwSrc) && /list: 'postal-note-list'/.test(docsViewKwSrc),
+  'ฟอร์มส่งหนังสือ/ส่งไปรษณีย์: ช่อง "หมายเหตุ" แนะนำคำที่เคยพิมพ์');
+check(/api\.get\('\/doc-suggest\?kind=note'\)/.test(docsViewKwSrc),
+  'ฟอร์มส่งหนังสือ/ส่งไปรษณีย์: โหลดคำแนะนำหมายเหตุจาก /doc-suggest');
 
 /* ── [65] ▲ ส่งหนังสือไปสถานศึกษา: ช่อง "ตั้งชื่อไฟล์" ต่อแถวไฟล์แนบ (ผู้ใช้สั่ง 15 ธ.ค. 2569) ── */
 console.log('\n[65] ▲ ส่งหนังสือไปสถานศึกษา: ช่อง "ตั้งชื่อไฟล์" ต่อแถวไฟล์แนบ');

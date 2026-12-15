@@ -75,6 +75,12 @@ export const DocumentsView = {
       const d = await api.get('/doc-suggest?kind=filename');
       fileNameHistory = (d && d.items) || [];
     } catch (_e) { fileNameHistory = []; }
+    /* คำที่เคยพิมพ์ในช่อง "หมายเหตุ" → แนะนำตลอด (ผู้ใช้สั่ง 15 ธ.ค. 2569) */
+    let sendNoteHistory = [];
+    try {
+      const d = await api.get('/doc-suggest?kind=note');
+      sendNoteHistory = (d && d.items) || [];
+    } catch (_e) { sendNoteHistory = []; }
     // เจ้าหน้าที่สพป. = office users ที่ active
     const officeUsers = allStaff.filter(s => s.user_group !== 'school' && s.status === 'active');
     // กลุ่ม/หน่วย = สังกัด/กลุ่มงาน ที่ไม่ซ้ำ
@@ -405,7 +411,9 @@ export const DocumentsView = {
     // === หมายเหตุ / ไฟล์ ===
     const noteRow = UI.h('div', { className: 'form-group full', marginBottom: '10px' },
       UI.h('label', {}, 'หมายเหตุ'),
-      UI.h('input', { id: 'send-note', placeholder: 'เช่น ส่งด่วน' }));
+      UI.h('input', { id: 'send-note', list: 'send-note-list', autocomplete: 'off', placeholder: 'เช่น ส่งด่วน' }),
+      UI.h('datalist', { id: 'send-note-list' },
+        ...sendNoteHistory.map(function (n) { return UI.h('option', { value: n }); })));
 
     // === ไฟล์แนบ (ช่องเดียว + ปุ่ม +) ===
     const fileRow = UI.h('div', { style: { marginBottom: '10px' } });
@@ -557,6 +565,12 @@ export const DocumentsView = {
       const d = await api.get('/doc-subjects?kind=documents&scope=office');
       subjectOptions = (d && d.subjects) || [];
     } catch (_e) { subjectOptions = []; }
+    /* คำที่เคยพิมพ์ในช่อง "หมายเหตุ" → แนะนำตลอด (ผู้ใช้สั่ง 15 ธ.ค. 2569) */
+    let postalNoteHistory = [];
+    try {
+      const d = await api.get('/doc-suggest?kind=note');
+      postalNoteHistory = (d && d.items) || [];
+    } catch (_e) { postalNoteHistory = []; }
     /*
      * เลขที่หนังสือ/เลขหนังสือรับของต้นฉบับ (ผู้ใช้แจ้ง 3 ธ.ค. 2569)
      *   เปิดฟอร์มนี้จากการลงทะเบียนรับหนังสือ → ส่งต่อเลขเดิมมาด้วย
@@ -788,7 +802,9 @@ export const DocumentsView = {
     // === หมายเหตุ ===
     const noteRow = UI.h('div', { style: { marginBottom: '10px' } },
       UI.h('label', { style: { fontSize: '13.5px', fontWeight: '600', color: '#334155', display: 'block', marginBottom: '4px' } }, 'หมายเหตุ'),
-      UI.h('input', { id: 'postal-note', style: { width: '100%' }, placeholder: 'เช่น ส่งด่วน' }));
+      UI.h('input', { id: 'postal-note', list: 'postal-note-list', autocomplete: 'off', style: { width: '100%' }, placeholder: 'เช่น ส่งด่วน' }),
+      UI.h('datalist', { id: 'postal-note-list' },
+        ...postalNoteHistory.map(function (n) { return UI.h('option', { value: n }); })));
 
     // === ไฟล์แนบ (ช่องเดียว + ปุ่ม +) ===
     const fileRow = UI.h('div', { style: { marginBottom: '10px' } });

@@ -92,6 +92,9 @@ const docNo = ref('');
 const dateTH = ref(UI.today());
 const title = ref('');
 const note = ref('');
+/** คำที่เคยพิมพ์ในช่อง "เรื่อง" / "หมายเหตุ" → แนะนำตลอด (ผู้ใช้สั่ง 15 ธ.ค. 2569) */
+const subjectOptions = ref([]);
+const noteHistory = ref([]);
 const bodyText = ref('');
 
 // certificate
@@ -275,6 +278,19 @@ async function load() {
     docNoMain.value = mainNoOf(next);
   }
 
+  // คำที่เคยพิมพ์ในช่อง เรื่อง / หมายเหตุ → แนะนำตลอด (ผู้ใช้สั่ง 15 ธ.ค. 2569)
+  try {
+    const s = await api.get('/doc-subjects?kind=documents&scope=all');
+    subjectOptions.value = s.subjects || [];
+  } catch {
+    subjectOptions.value = [];
+  }
+  try {
+    noteHistory.value = (await api.get('/doc-suggest?kind=note')).items || [];
+  } catch {
+    noteHistory.value = [];
+  }
+
   // autocomplete
   if (isHonor.value) suggestions.value = await fetchPersonSuggestions('honor');
   else if (isCert.value) suggestions.value = await fetchPersonSuggestions('certificate');
@@ -431,6 +447,13 @@ async function save() {
 <template>
   <AppModal :title="modalTitle" size="lg" footer @close="emit('close')">
     <div class="form-grid">
+      <!-- คำที่เคยพิมพ์ → แนะนำตลอด (ผู้ใช้สั่ง 15 ธ.ค. 2569) -->
+      <datalist id="df-subject-list">
+        <option v-for="v in subjectOptions" :key="v" :value="v"></option>
+      </datalist>
+      <datalist id="df-note-list">
+        <option v-for="v in noteHistory" :key="v" :value="v"></option>
+      </datalist>
       <!-- ---------- เลขที่ ---------- -->
       <div class="form-group full">
         <label>
@@ -502,7 +525,7 @@ async function save() {
 
         <div class="form-group full">
           <label>เรื่อง<span class="req"> *</span></label>
-          <input v-model="title" placeholder="เช่น แต่งตั้งคณะกรรมการประจำสถานศึกษา" />
+          <input v-model="title" list="df-subject-list" autocomplete="off" placeholder="เช่น แต่งตั้งคณะกรรมการประจำสถานศึกษา" />
         </div>
 
         <div class="form-group full">
@@ -586,7 +609,7 @@ async function save() {
 
         <div class="form-group full">
           <label>เรื่อง<span class="req"> *</span></label>
-          <input v-model="title" placeholder="เช่น แต่งตั้งคณะกรรมการประจำสถานศึกษา" />
+          <input v-model="title" list="df-subject-list" autocomplete="off" placeholder="เช่น แต่งตั้งคณะกรรมการประจำสถานศึกษา" />
         </div>
 
         <template v-if="isOrder">
@@ -670,7 +693,7 @@ async function save() {
       <!-- ---------- หมายเหตุ ---------- -->
       <div class="form-group full">
         <label>หมายเหตุ</label>
-        <input v-model="note" />
+        <input v-model="note" list="df-note-list" autocomplete="off" />
       </div>
 
       <!-- ---------- แนบไฟล์ ---------- -->
