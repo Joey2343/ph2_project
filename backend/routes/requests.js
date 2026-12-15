@@ -1816,17 +1816,16 @@ router.get('/leave-balances', auth.requireAuth, async (req, res) => {
   if (!await canViewLeaveBalance(req.user)) return res.status(403).json({ error: 'เฉพาะผู้ดูแลระบบ ผู้อนุมัติ ผู้ตรวจสอบ หรือเจ้าหน้าที่วันลาพักผ่อนสะสมเท่านั้น' });
   // ค่าเริ่มต้น = ปีงบประมาณปัจจุบัน (พอถึง 1 ต.ค. เปลี่ยนเป็นปีงบใหม่ทันที) — ข้อมูลปีเก่าเก็บครบตามคอลัมน์ year เรียกดูย้อนหลังได้
   const year = Number(req.query.year) || getFiscalYearBE(); // พ.ศ. (ปีงบประมาณ)
-  // ดึงรายชื่อบุคลากรทั้งหมดที่ active
+  // ดึงรายชื่อเจ้าหน้าที่ สพป. ที่ active
+  // (ผู้ใช้สั่ง 15 ธ.ค. 2569: ตารางวันลาพักผ่อนสะสมแสดงเฉพาะเจ้าหน้าที่ สพป.
+  //  — โรงเรียนไม่ใช้ระบบวันลาพักผ่อนสะสม จึงไม่ต้องแสดงในตารางนี้)
   // ⚠️ เดิมเรียงด้วย ROW_NUMBER() ใน SQL แค่ staff_no → ไม่ตรงกับหน้าเจ้าหน้าที่
   //    (ไม่ได้จัดกลุ่มงานและอันดับตำแหน่ง) แก้เป็นใช้กฎเดียวกันทั้งระบบ
   const rawUsers = await db.prepare(`SELECT id, title, full_name, first_name, last_name, position,
              workplace, staff_no, user_group, school_code, current_school
-     FROM users WHERE status = 'active'`).all();
-  // คนละฝั่งเรียงคนละกฎ → เรียงฝั่ง สพป. ก่อน แล้วฝั่งสถานศึกษา
-  // แล้วเขียน seq ใหม่ให้ตรงกับลำดับจริง (ฝั่งหน้าเว็บเรียงตาม seq)
-  const users = staffSort.sortStaff(rawUsers.filter((u) => u.user_group !== 'school'), 'office')
-    .concat(staffSort.sortStaff(rawUsers.filter((u) => u.user_group === 'school'), 'school'))
-    .map((u, i) => ({ ...u, seq: i + 1 }));
+     FROM users WHERE status = 'active' AND COALESCE(user_group, 'office') <> 'school'`).all();
+  // เขียน seq ใหม่ให้ตรงกับลำดับจริง (ฝั่งหน้าเว็บเรียงตาม seq)
+  const users = staffSort.sortStaff(rawUsers, 'office').map((u, i) => ({ ...u, seq: i + 1 }));
   // ดึงยอดลาพักผ่อนที่ได้รับอนุมัติแล้วปีนี้
   // "ลาปีนี้" นับตามปีงบประมาณ (1 ต.ค. ปีก่อน - 30 ก.ย. ปีที่เลือก) เช่น ปีงบประมาณ 2569 = 1 ต.ค. 2568 - 30 ก.ย. 2569
   const usedRows = await db.prepare(`SELECT user_id, SUM(days) as total FROM leave_requests WHERE leave_type = 'ลาพักผ่อน' AND status = 'approved' AND date_from >= ? AND date_from <= ? GROUP BY user_id`).all((year - 544) + '-10-01', (year - 543) + '-09-30');
@@ -1846,8 +1845,9 @@ router.get('/leave-balances', auth.requireAuth, async (req, res) => {
     const remaining = total - used;
     return { ...u, accumulated, annual, total, used, remaining, hasData };
   });
-  // hasDataAny = มีการตั้งค่าวันลาของปีที่เลือกแล้วอย่างน้อย 1 คน (ใช้ชั่วคราวแสดงข้อมูลปีก่อนหน้าตอนเปลี่ยนปีงบประมาณ)
-  const hasDataAny = Object.keys(balMap).length > 0;
+  // hasDataAny = มีการตั้งค่าวันลาของปีที่เลือกแล้วอย่างน้อย 1 คนในรายชื่อที่แสดง
+  // (ใช้ชั่วคราวแสดงข้อมูลปีก่อนหน้าตอนเปลี่ยนปีงบประมาณ) — คิดจากเจ้าหน้าที่ สพป. เท่านั้น
+  const hasDataAny = users.some((u) => !!balMap[u.id]);
   res.json({ balances: result, year, hasDataAny });
 });
 

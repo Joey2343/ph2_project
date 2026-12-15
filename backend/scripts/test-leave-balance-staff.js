@@ -32,14 +32,15 @@ function check(ok, name, detail = '') {
   const madeUsers = [];
   let backup = null;
 
-  const mkUser = async (tag, canApprove) => {
+  const mkUser = async (tag, canApprove, group = 'office', schoolCode = null) => {
     const hash = await auth.hashPassword('Test1234**');
     const info = await db.prepare(`INSERT INTO users
       (username, password_hash, title, full_name, position, workplace, role, status,
-       user_group, can_approve, created_at, approved_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,NOW(),NOW())`).run(
+       user_group, can_approve, school_code, created_at, approved_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,NOW(),NOW())`).run(
       `zzlbs_${tag}_${Date.now()}`, hash, 'นาย', `ทดสอบ วันลาสะสม ${tag}`, 'เจ้าหน้าที่',
-      'กลุ่มงานทดสอบ', 'staff', 'active', 'office', canApprove ? 1 : 0
+      group === 'school' ? 'โรงเรียนทดสอบ' : 'กลุ่มงานทดสอบ', 'staff', 'active', group,
+      canApprove ? 1 : 0, schoolCode
     );
     const id = Number(info.insertId);
     madeUsers.push(id);
@@ -93,8 +94,16 @@ function check(ok, name, detail = '') {
     console.log('③ เจ้าหน้าที่ที่ถูกกำหนด → แก้ไขได้');
     const perm1 = await jget('/api/leave-balance-staff', officerCookie);
     check(perm1.body.canEdit === true, 'canEdit = true', JSON.stringify(perm1.body && perm1.body.canEdit));
+    // ตารางวันลาพักผ่อนสะสมต้องแสดงเฉพาะเจ้าหน้าที่ สพป. (ผู้ใช้สั่ง 15 ธ.ค. 2569)
+    const schoolUser = await mkUser('school', false, 'school', '54020001');
     const list = await jget('/api/leave-balances?year=' + YEAR, officerCookie);
     check(list.status === 200, `GET /leave-balances → 200 (ได้ ${list.status})`);
+    const listIds = (list.body.balances || []).map((b) => Number(b.id));
+    check(!listIds.includes(schoolUser), 'ไม่แสดงเจ้าหน้าที่สถานศึกษาในตารางวันลาพักผ่อนสะสม',
+      'เจอ id ' + schoolUser + ' ในรายการ');
+    check((list.body.balances || []).every((b) => b.user_group !== 'school'),
+      'ทุกแถวในตารางเป็นเจ้าหน้าที่ สพป.');
+    check(listIds.includes(officer), 'ยังแสดงเจ้าหน้าที่ สพป. ตามปกติ');
     const o2 = await jput('/api/leave-balances/' + officer, officerCookie, {
       year: YEAR, vacation_accumulated: 7, vacation_annual: 10,
     });

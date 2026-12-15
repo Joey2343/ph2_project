@@ -1013,6 +1013,13 @@ ph2_project/
   - แท็บนี้แสดงเมื่อ `isAdmin || isLeaveStaff || canView` (เจ้าหน้าที่วันลาพักผ่อนสะสมเห็นแท็บได้)
   - เทสต์กันไว้ที่ `backend/scripts/test-leave-balance-perm.js` (ตรวจซอร์ส)
     และ `backend/scripts/test-leave-balance-staff.js` (ยิง API จริง · 17 ข้อ) — อยู่ใน `npm run verify`
+- **ตาราง "วันลาพักผ่อนสะสม" แสดงเฉพาะเจ้าหน้าที่ สพป.** (ผู้ใช้สั่ง 15 ธ.ค. 2569)
+  - `GET /leave-balances` เพิ่มเงื่อนไข `COALESCE(user_group,'office') <> 'school'`
+    → ไม่มีแถวของเจ้าหน้าที่สถานศึกษาในตาราง (ทุกปีงบประมาณ)
+  - โรงเรียนไม่ใช้ระบบวันลาพักผ่อนสะสม (บัญชีสถานศึกษาไม่เห็นแท็บนี้อยู่แล้ว)
+  - `hasDataAny` คิดจากรายชื่อที่แสดง (เจ้าหน้าที่ สพป.) เท่านั้น
+  - `LeaveStats` / `LeaveStatsExport` กรองฝั่งหน้าเว็บอยู่แล้ว → ผลตรงกัน
+  - เทสต์เพิ่มใน `backend/scripts/test-leave-balance-staff.js` (สร้างบัญชีสถานศึกษาแล้วตรวจว่าไม่โผล่)
 - **ฟอร์มยื่นคำลาของสถานศึกษาแยกจาก สพป.**
   - `LeavePage` ส่ง `:scope="current === 'general-school' ? 'school' : 'office'"` ให้ `LeaveForm`
   - หน้าต่างของสถานศึกษา: **"🤒 ยื่นคำลาป่วย ลากิจ ลาคลอด (สถานศึกษา)"**
