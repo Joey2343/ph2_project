@@ -345,6 +345,34 @@ async function load() {
 /* ---------- ปั้มจริง ---------- */
 const saving = ref(false);
 
+/** ทำมุมหมุนให้เหลือ 0/90/180/270 (รองรับค่าติดลบ/เกิน 360) */
+function normRotation(angle) {
+  const n = Number(angle) || 0;
+  return ((Math.round(n / 90) * 90) % 360 + 360) % 360;
+}
+
+/**
+ * แปลงพิกัด "บนหน้าที่มองเห็น" (มุมบนซ้าย · หน่วย pt) → พารามิเตอร์ของ
+ * pdf-lib page.drawImage
+ *
+ * ทำไมต้องแปลง — PDF เก็บเนื้อหาในพิกัด "ก่อนหมุน" แต่โปรแกรมอ่าน PDF
+ * หมุนทั้งหน้าตาม /Rotate ให้อัตโนมัติ ถ้าเอาตำแหน่งที่ผู้ใช้เห็นไปวางตรง ๆ
+ * บนหน้า /Rotate 90/180/270 ภาพที่ปั้มจะถูกหมุนตามหน้าไปอีกชั้น
+ * (ผู้ใช้แจ้ง 15 ธ.ค. 2569: ปั้มรับในทะเบียนหนังสือรับ เลข 16146 ออกมาเป็นแนวนอน)
+ *
+ *   r=0   : วางตามปกติ
+ *   r=90  : หมุนภาพ 90° ทวนเข็มในพิกัด PDF → กลับเป็นตั้งฉากเมื่อ viewer หมุนหน้า
+ *   r=180 : หมุนภาพ 180° + พิกัดกลับด้าน
+ *   r=270 : หมุนภาพ 270°
+ */
+function pdfStampRect(rotation, pageW, pageH, dx, dy, dw, dh) {
+  const r = normRotation(rotation);
+  if (r === 90) return { x: dy + dh, y: dx, width: dw, height: dh, angle: 90 };
+  if (r === 180) return { x: pageW - dx, y: dy + dh, width: dw, height: dh, angle: 180 };
+  if (r === 270) return { x: pageW - dy - dh, y: pageH - dx, width: dw, height: dh, angle: 270 };
+  return { x: dx, y: pageH - dy - dh, width: dw, height: dh, angle: 0 };
+}
+
 /** โหลดรูปจาก URL → HTMLImageElement */
 function loadImageEl(src) {
   return new Promise((res, rej) => {
@@ -433,23 +461,35 @@ async function applyStamp() {
 
       for (let pi = 0; pi < pages.value.length; pi++) {
         const page = pdfDoc.getPage(pi);
-        const { width: pw, height: ph } = page.getSize();
+        // ⚠️ ใช้ CropBox (พื้นที่ที่ pdf.js ใช้เรนเดอร์) — ไม่ใช่ MediaBox ตรง ๆ
+        //    และต้องคิด /Rotate ของหน้าร่วมด้วย ไม่งั้นสิ่งที่ปั้มจะถูกหมุนตามหน้า
+        const box = page.getCropBox();
+        const rot = normRotation(page.getRotation().angle);
+        const swapped = rot === 90 || rot === 270;
+        const dispW = swapped ? box.height : box.width;
+        const dispH = swapped ? box.width : box.height;
         const list = (perPage[pi] && perPage[pi].list) || [];
         for (const it of list) {
-          const left = it.relX * pw;
-          const top = it.relY * ph;
-          if (it.x.type === 'image') {
-            const w = it.relW * pw;
-            const h = w * ((stampPng.height / stampPng.width) || 1);
-            page.drawImage(stampPng, { x: left, y: ph - top - h, width: w, height: h });
-          } else {
+          // ตำแหน่ง/ขนาดบนหน้าที่ผู้ใช้เห็น (pt)
+          const dx = it.relX * dispW;
+          const dy = it.relY * dispH;
+          const dw = it.relW * dispW;
+          const dh = it.relH * dispH;
+          const rect = pdfStampRect(rot, box.width, box.height, dx, dy, dw, dh);
+
+          let img = stampPng;
+          if (it.x.type !== 'image') {
             const png = await textPlacementPng(it.x, it.cssW, it.cssH);
             if (!png) continue;
-            const img = await pdfDoc.embedPng(await png.arrayBuffer());
-            const w = it.relW * pw;
-            const h = it.relH * ph;
-            page.drawImage(img, { x: left, y: ph - top - h, width: w, height: h });
+            img = await pdfDoc.embedPng(await png.arrayBuffer());
           }
+          page.drawImage(img, {
+            x: box.x + rect.x,
+            y: box.y + rect.y,
+            width: rect.width,
+            height: rect.height,
+            rotate: PDFLib.degrees(rect.angle),
+          });
         }
       }
 

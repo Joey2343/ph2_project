@@ -1230,6 +1230,10 @@ console.log('\n㊸ ปั้มรับ: ไม่ rasterize หน้า + เ
 const stampEditorSrc = readFileSync(join(ROOT, 'src', 'components', 'documents', 'DocumentsStampEditor.vue'), 'utf8');
 check(/const stampPng = await pdfDoc\.embedPng\(stampBytes\)/.test(stampEditorSrc),
   'ตัวปั้ม: ฝังเฉพาะรูปปั้มลง PDF เดิม (ไม่วาดหน้าทั้งหน้าเป็นภาพ)');
+check(/function pdfStampRect\(/.test(stampEditorSrc) &&
+      /normRotation\(page\.getRotation\(\)\.angle\)/.test(stampEditorSrc) &&
+      /rotate: PDFLib\.degrees\(rect\.angle\)/.test(stampEditorSrc),
+  'ตัวปั้ม: คิด /Rotate ของหน้า PDF (ปั้มรับไม่ถูกหมุนตามหน้า)');
 check(!/pg\.drawImage\(imgEmbed, \{ x: 0, y: 0, width: dims\.width, height: dims\.height \}\)/.test(stampEditorSrc),
   'ตัวปั้ม: ไม่มีการแทนหน้าเต็มหน้าด้วยภาพอีก');
 check(/cv\.width = im\.naturalWidth/.test(stampEditorSrc) && /cv\.height = im\.naturalHeight/.test(stampEditorSrc),
