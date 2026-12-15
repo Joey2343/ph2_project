@@ -137,6 +137,24 @@ echo ">>> 3. สร้าง/ปรับ schema + seed ข้อมูลตั
 # เพื่อให้เห็น error ก่อน reload และไม่เสี่ยงทำให้ process ตายวน
 node db.js --init
 
+echo ">>> 3.5 คืนไฟล์ใน public/uploads ที่หายไป (ไฟล์เก่าที่ยังถูกอ้างถึงในฐานข้อมูล)"
+# ⚠️ backend/public/uploads/ ไม่อยู่ใน git — ตอนกู้ระบบ 21 ต.ค. โฟลเดอร์ถูกล้างจนไฟล์เก่าหาย
+#    แต่ approval_data ของเอกสารเก่ายังอ้าง path เดิม (เช่น staff/<เลขบัตร>_signature.jpg)
+#    → เก็บสำเนาไฟล์ที่ต้องคืนไว้ใน git ที่ backend/assets/recovered-uploads/
+#    ⚠️ คัดลอกเฉพาะเมื่อปลายทาง "ยังไม่มีไฟล์" เท่านั้น — ห้ามทับลายเซ็น/ไฟล์ปัจจุบันของผู้ใช้
+RECOVERED="$APP_DIR/backend/assets/recovered-uploads"
+if [ -d "$RECOVERED" ]; then
+  find "$RECOVERED" -type f | while IFS= read -r f; do
+    rel="${f#$RECOVERED/}"
+    target="$APP_DIR/backend/public/uploads/$rel"
+    if [ ! -f "$target" ]; then
+      mkdir -p "$(dirname "$target")"
+      cp "$f" "$target"
+      echo "    คืนไฟล์: $rel"
+    fi
+  done
+fi
+
 echo ">>> 4. นำเข้าข้อมูลโรงเรียนจริงจาก Definition.csv"
 # ใส่ --if-seed ไว้เพื่อกันไว้
 #   ขั้นตอนนี้ "ล้างตาราง schools ทั้งตาราง" แล้วนำเข้าใหม่

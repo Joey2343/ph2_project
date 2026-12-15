@@ -1041,6 +1041,15 @@ ph2_project/
     `vehicle_bookings` · `time_records` · `disasters` · **ห้ามลบไฟล์ลายเซ็น** (`admin.js`)
   - เทสต์: `backend/scripts/test-user-snapshot.js` (อยู่ใน `npm run verify`) +
     `frontend/scripts/check-form-wiring.mjs` หัวข้อ [64]
+- **คืนลายเซ็นเก่าที่หายไปใน `public/uploads` (เช่น `staff/3501500061115_signature.jpg` ของนายวิริยะ วรายุ)**
+  - อาการ: เอกสารเก่า (ใบลา/ไปราชการที่อนุมัติก่อนหน้า) ขึ้นรูปลายเซ็นแตก เพราะ `approval_data[].signature`
+    ยังอ้าง path เดิมที่หายไปตอนโฟลเดอร์ `backend/public/uploads/` ถูกล้าง (21 ต.ค.)
+  - แก้: เก็บไฟล์สำเนาไว้ใน git ที่ **`backend/assets/recovered-uploads/`** (mirror path ใต้ `public/uploads/`)
+    → `scripts/deploy-remote.sh` ขั้น 3.5 คัดลอกเข้า `backend/public/uploads/` **เฉพาะเมื่อปลายทางยังไม่มีไฟล์**
+    (ไม่ทับลายเซ็นปัจจุบัน เช่น `staff/<เลขบัตร>_signature.png` — `users.signature` ไม่ถูกแก้)
+  - เคสจริง: `backend/assets/recovered-uploads/staff/3501500061115_signature.jpg`
+    (ผู้ใช้ส่งไฟล์ลายเซ็นใหม่มาแทนที่ไฟล์เก่าที่หาย — ใช้กับ 23 รายการที่ `approval_data` อ้าง `.jpg` เดิม)
+  - ⚠️ ห้ามใส่ไฟล์ลง `backend/public/uploads/` ตรง ๆ ใน git (`.gitignore` ห้ามไว้) — ใช้ `assets/recovered-uploads/` เท่านั้น
 - **ฟอร์มยื่นคำลาของสถานศึกษาแยกจาก สพป.**
   - `LeavePage` ส่ง `:scope="current === 'general-school' ? 'school' : 'office'"` ให้ `LeaveForm`
   - หน้าต่างของสถานศึกษา: **"🤒 ยื่นคำลาป่วย ลากิจ ลาคลอด (สถานศึกษา)"**
