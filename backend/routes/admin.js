@@ -166,12 +166,21 @@ router.get('/next-doc-no', auth.requireAuth, async (req, res) => {
     }
     res.json({ next: String(max + 1) });
   } else {
-    // For incoming_reg - also per-school (นับเฉพาะรายการที่ยังอยู่ในทะเบียน is_registered=1 — ไม่นับ reg_no ค้างของหนังสือที่นำออกจากทะเบียนแล้ว)
-    var sql2 = "SELECT reg_no FROM documents WHERE doc_type = 'incoming' AND is_registered = 1";
+    /*
+     * เลขหนังสือรับถัดไปของ "▼ ลงทะเบียนรับหนังสือ" (ผู้ใช้สั่ง 17 ธ.ค. 2569)
+     *   ดึงจากคอลัมน์เลขหนังสือรับของรายการใน "▭ ทะเบียนหนังสือรับ" (is_registered = 1)
+     *   = หนังสือรับ (doc_type incoming) + หนังสือจากโรงเรียนที่ลงทะเบียนรับแล้ว
+     *     (doc_type outgoing, sender_type school)
+     *   → เลขหนังสือรับล่าสุดในทะเบียน + 1 · โรงเรียนแยกตาม school_code
+     */
+    var sql2 = "SELECT reg_no FROM documents WHERE is_registered = 1"
+      + " AND (doc_type = 'incoming' OR (doc_type = 'outgoing' AND sender_type = 'school'))";
+    var args2 = [];
     if (isSchool && schoolCode) {
-      sql2 += " AND school_code = '" + schoolCode + "'";
+      sql2 += ' AND school_code = ?';
+      args2.push(schoolCode);
     }
-    var rows2 = await db.prepare(sql2).all();
+    var rows2 = await db.prepare(sql2).all(...args2);
     var max2 = 0;
     for (var r2 of rows2) {
       var m2 = String(r2.reg_no || '').match(/[0-9]+/);
@@ -929,7 +938,13 @@ router.post('/documents', auth.requireAuth, uploadDocDynamic.array('files', 7), 
   } else if (req.file) {
     file = getSchoolPrefix(req) + 'documents/' + req.file.filename;
   }
-  // Auto-generate reg_no for school-to-office documents
+  /*
+   * เลขหนังสือรับ (reg_no) ของหนังสือจากโรงเรียน (ผู้ใช้สั่ง 17 ธ.ค. 2569)
+   *   โรงเรียน ▲ ส่งหนังสือไป สพป. แพร่ เขต 2 → ต้องยังไม่มีเลขหนังสือรับ
+   *   (คอลัมน์ "เลขหนังสือรับ" ในรายการ ▼ หนังสือรับ แสดง "-" จนกว่าเจ้าหน้าที่สารบัญเขต
+   *    จะกด "▼ ลงทะเบียนรับหนังสือ" แล้วบันทึก → ตอนนั้นค่อยออกเลขจากทะเบียนหนังสือรับล่าสุด + 1)
+   *   ใช้ reg_no ที่ client ส่งมาเฉพาะเมื่อเป็นการบันทึกในฐานะลงทะเบียนรับแล้ว (is_registered=1)
+   */
   var autoRegNo = (b.reg_no || '').trim();
   var senderTypeVal = (b.sender_type || 'office').trim();
   /*
@@ -938,9 +953,6 @@ router.post('/documents', auth.requireAuth, uploadDocDynamic.array('files', 7), 
    */
   var _toOrgVal = String(b.to_org || '').trim();
   var toOfficeGroup = senderTypeVal === 'school' && _toOrgVal.startsWith('กลุ่ม:');
-  if (senderTypeVal === 'school' && !autoRegNo && !toOfficeGroup) {
-    autoRegNo = await nextDocNo('documents', 'reg_no');
-  }
   /*
    * คำสั่ง/เกียรติบัตร: ผู้ใช้พิมพ์เลขเองได้ (ผู้ใช้สั่ง 26 พ.ย. 2569)
    *   ส่งมา → ใช้ค่าที่ส่งมา (จัดรูปแบบ "<เลข>/<ปี พ.ศ.>" ให้เสมอ)

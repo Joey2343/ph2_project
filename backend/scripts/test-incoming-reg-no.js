@@ -125,6 +125,47 @@ const jput = async (p, cookie, body) => {
     const cOut = 'sid=' + (await auth.newSession(outsider));
     const other = await jget('/api/my-incoming', cOut);
     check(!findRow(other.body, docId), 'โรงเรียนอื่นไม่เห็นหนังสือฉบับนี้');
+
+    console.log('');
+    console.log('④ โรงเรียนส่งผ่าน POST /documents → ยังไม่มีเลขหนังสือรับ · เลขถัดไปดึงจากทะเบียนหนังสือรับล่าสุด + 1');
+    const cSchool = 'sid=' + (await auth.newSession(school));
+    const nextBefore = await jget('/api/next-doc-no?type=incoming', cOffice);
+    const fd = new FormData();
+    fd.append('doc_type', 'outgoing');
+    fd.append('sender_type', 'school');
+    fd.append('doc_no', 'ทดสอบ/โรงเรียน/2');
+    fd.append('title', 'ทดสอบหนังสือโรงเรียนส่งผ่านฟอร์ม');
+    fd.append('from_org', `${SCHOOL_A} โรงเรียนทดสอบ`);
+    fd.append('to_org', 'สำนักงานเขตพื้นที่การศึกษาประถมศึกษาแพร่ เขต 2');
+    fd.append('date', '2026-12-17');
+    fd.append('body_text', 'เนื้อหา');
+    const postRes = await fetch(BASE + '/api/documents', { method: 'POST', headers: { Cookie: cSchool }, body: fd });
+    const postBody = await postRes.json().catch(() => ({}));
+    const newId = Number(postBody.id) || 0;
+    if (newId) madeDocs.push(newId);
+    check(postRes.status === 200 && newId > 0, `POST /documents (โรงเรียนส่งถึง สพป.) → 200 (ได้ ${postRes.status})`, JSON.stringify(postBody));
+    const newRow = newId ? await db.prepare('SELECT reg_no, is_registered FROM documents WHERE id = ?').get(newId) : null;
+    check(!!newRow && String(newRow.reg_no || '') === '', 'หนังสือที่โรงเรียนส่งใหม่ยังไม่มีเลขหนังสือรับ', JSON.stringify(newRow && newRow.reg_no));
+    check(!!newRow && Number(newRow.is_registered) === 0, 'ยังไม่ลงทะเบียนรับ (is_registered = 0)', JSON.stringify(newRow && newRow.is_registered));
+    const incNew = await jget('/api/my-incoming', cOffice);
+    const rowNew = findRow(incNew.body, newId);
+    check(!!rowNew, 'เจ้าหน้าที่สารบัญเขตเห็นหนังสือในรายการ "หนังสือรับ"');
+    check(rowNew && String(rowNew.reg_no || '') === '', 'เลขหนังสือรับว่างก่อนลงทะเบียน (หน้าเว็บแสดง "-")', JSON.stringify(rowNew && rowNew.reg_no));
+
+    const nextNo = Number((nextBefore.body && nextBefore.body.next) || 0) || 1;
+    const regAll = await jget('/api/my-incoming-registered', cOffice);
+    const maxReg = ((regAll.body && regAll.body.documents) || []).reduce((m, d) => {
+      const mch = String(d.reg_no || '').match(/[0-9]+/);
+      const n = mch ? parseInt(mch[0], 10) : 0;
+      return (!isNaN(n) && n > m) ? n : m;
+    }, 0);
+    check(nextNo === maxReg + 1, `เลขหนังสือรับถัดไป = เลขล่าสุดในทะเบียนหนังสือรับ + 1 (${maxReg} + 1 = ${nextNo})`, JSON.stringify(nextBefore.body));
+    const regUpd = await jput('/api/documents/' + newId, cOffice, {
+      is_registered: 1, reg_no: String(nextNo), letter_date: '2026-12-16',
+    });
+    check(regUpd.status === 200, `ลงทะเบียนรับหนังสือด้วยเลข ${nextNo} → 200 (ได้ ${regUpd.status})`, JSON.stringify(regUpd.body));
+    const nextAfter = await jget('/api/next-doc-no?type=incoming', cOffice);
+    check(nextAfter.body && String(nextAfter.body.next) === String(nextNo + 1), `หลังลงทะเบียน (doc_type outgoing · sender_type school) เลขถัดไป = ${nextNo + 1}`, JSON.stringify(nextAfter.body));
   } catch (e) {
     check(false, 'ทดสอบไม่จบ', e && e.stack ? e.stack.split('\n').slice(0, 4).join('\n') : String(e));
   } finally {

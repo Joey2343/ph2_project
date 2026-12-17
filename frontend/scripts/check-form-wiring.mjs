@@ -1447,8 +1447,9 @@ check(/api\.get\('\/workplace-groups'\)/.test(docsViewSendSrc) &&
   'ฟอร์มส่งหนังสือของสถานศึกษา: เติมตัวเลือกกลุ่มงานจาก /workplace-groups');
 check(/toPick !== 'office'[\s\S]{0,120}?'กลุ่ม:' \+ toPick/.test(docsViewSendSrc),
   'ฟอร์มส่งหนังสือของสถานศึกษา: เลือกกลุ่มงาน → ส่ง to_org = "กลุ่ม:<ชื่อกลุ่ม>"');
-check(/toOfficeGroup[\s\S]{0,200}?!autoRegNo && !toOfficeGroup/.test(adminRouteUploadSrc),
-  'เซิร์ฟเวอร์: ส่งถึงกลุ่มงาน → ไม่รันเลขหนังสือรับ (ไม่ลงทะเบียนรับ)');
+check(/var toOfficeGroup = senderTypeVal === 'school' && _toOrgVal\.startsWith\('กลุ่ม:'\)/.test(adminRouteUploadSrc) &&
+      !/autoRegNo = await nextDocNo/.test(adminRouteUploadSrc),
+  'เซิร์ฟเวอร์: โรงเรียนส่งถึงกลุ่มงาน/สารบัญเขต → ไม่รันเลขหนังสือรับอัตโนมัติ (รอลงทะเบียนรับ)');
 check(/if \(toOfficeGroup\) \{[\s\S]{0,500}?workplace IN \(\$\{ph\}\)[\s\S]{0,120}?insertRecip\.run\(docId, s\.id\)/.test(adminRouteUploadSrc),
   'เซิร์ฟเวอร์: ส่งถึงกลุ่มงาน → ผู้รับ = บุคลากรในกลุ่มงานนั้น');
 
@@ -1942,6 +1943,25 @@ check(/const l1DriverConflict = ref\(null\)/.test(vehPageSrc) &&
   'หน้าอนุมัติขั้นต้น: แสดงคำเตือนพนักงานขับรถซ้ำ (ไม่นับรายการตัวเอง)');
 check(/:disabled="l1Saving \|\| l1DriverChecking \|\| !!l1DriverConflict"/.test(vehPageSrc),
   'หน้าอนุมัติขั้นต้น: ปุ่มอนุมัติขั้นต้นถูกปิดเมื่อพนักงานขับรถซ้ำ');
+
+/* ── [68] เลขหนังสือรับของหนังสือจากโรงเรียน: ยังไม่ออกเลขจนกว่าจะลงทะเบียน + เลขถัดไปต่อจากทะเบียนหนังสือรับ (ผู้ใช้สั่ง 17 ธ.ค. 2569) ── */
+console.log('\n[68] โรงเรียนส่งหนังสือถึง สพป.: ยังไม่มีเลขหนังสือรับจนกดลงทะเบียน + เลขถัดไปจากทะเบียนหนังสือรับ');
+
+const adminRegSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'admin.js'), 'utf8');
+check(!/autoRegNo = await nextDocNo\('documents', 'reg_no'\)/.test(adminRegSrc),
+  'เซิร์ฟเวอร์: ไม่รันเลขหนังสือรับอัตโนมัติตอนโรงเรียนส่งหนังสือ (POST /documents)');
+check(/WHERE is_registered = 1"\s*\n?\s*\+ " AND \(doc_type = 'incoming' OR \(doc_type = 'outgoing' AND sender_type = 'school'\)\)"/.test(adminRegSrc) ||
+  /is_registered = 1[\s\S]{0,160}?doc_type = 'incoming' OR \(doc_type = 'outgoing' AND sender_type = 'school'\)/.test(adminRegSrc),
+  'เซิร์ฟเวอร์: เลขหนังสือรับถัดไป (/next-doc-no) = เลขล่าสุดในทะเบียนหนังสือรับ (incoming + outgoing/sender school ที่ลงทะเบียนแล้ว) + 1');
+
+const dbRegSrc = readFileSync(join(ROOT, '..', 'backend', 'db.js'), 'utf8');
+check(/clearUnregisteredSchoolRegNo/.test(dbRegSrc) &&
+  /SET reg_no = ''[\s\S]{0,160}?sender_type = 'school'[\s\S]{0,140}?COALESCE\(is_registered, 0\) = 0/.test(dbRegSrc),
+  'ฐานข้อมูล: migration ล้างเลขหนังสือรับเก่าของหนังสือจากโรงเรียนที่ยังไม่ลงทะเบียน');
+
+const docsPageRegNoSrc = readFileSync(join(ROOT, 'src', 'pages', 'DocumentsPage.vue'), 'utf8');
+check(/Number\(r\.is_registered\) === 1 && r\.reg_no/.test(docsPageRegNoSrc),
+  'หน้าเว็บ: คอลัมน์ "เลขหนังสือรับ" ใน ▼ หนังสือรับ แสดงเฉพาะเมื่อลงทะเบียนแล้ว (ก่อนหน้านั้น "-")');
 
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);

@@ -108,7 +108,7 @@ function check(ok, name, detail = '') {
       JSON.stringify({ got: gotIds, clerk }));
 
     console.log('');
-    console.log('② ไม่เลือก (ค่าเริ่มต้น) → ส่งถึงเจ้าหน้าที่สารบัญเขต + ลงทะเบียนรับ');
+    console.log('② ไม่เลือก (ค่าเริ่มต้น) → ส่งถึงเจ้าหน้าที่สารบัญเขต · ยังไม่ออกเลขหนังสือรับ (รอลงทะเบียน)');
     const r2 = await post(cookie, {
       doc_type: 'outgoing', doc_no: 'ทดสอบ/ส่งกลุ่ม/2', title: 'ทดสอบส่งถึงสารบัญเขต',
       from_org: `${SCHOOL_CODE} โรงเรียนทดสอบส่งกลุ่ม`,
@@ -119,9 +119,11 @@ function check(ok, name, detail = '') {
     if (docId2) madeDocs.push(docId2);
     check(r2.status === 200 && docId2 > 0, 'บันทึกหนังสือสำเร็จ', JSON.stringify(r2.body).slice(0, 200));
 
-    const row2 = docId2 ? await db.prepare('SELECT reg_no FROM documents WHERE id = ?').get(docId2) : null;
-    check(!!row2 && String(row2.reg_no || '').trim() !== '', 'ได้เลขหนังสือรับอัตโนมัติ (ลงทะเบียนรับ)',
+    const row2 = docId2 ? await db.prepare('SELECT reg_no, is_registered FROM documents WHERE id = ?').get(docId2) : null;
+    check(!!row2 && String(row2.reg_no || '').trim() === '', 'ยังไม่มีเลขหนังสือรับก่อนลงทะเบียน (ผู้ใช้สั่ง 17 ธ.ค. 2569)',
       JSON.stringify(row2 && row2.reg_no));
+    check(!!row2 && Number(row2.is_registered) === 0, 'is_registered = 0 จนกว่าเจ้าหน้าที่สารบัญเขตจะลงทะเบียนรับ',
+      JSON.stringify(row2 && row2.is_registered));
 
     const allClerks = (await db.prepare("SELECT user_id FROM document_staff WHERE staff_type = 'office'").all())
       .map((r) => Number(r.user_id)).sort((a, b) => a - b);

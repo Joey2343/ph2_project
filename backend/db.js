@@ -1084,6 +1084,25 @@ async function migrate() {
     }
   }
   await backfillDocKeywords();
+
+  /*
+   * ล้างเลขหนังสือรับเก่าของหนังสือจากโรงเรียนที่ยังไม่ลงทะเบียน (ผู้ใช้สั่ง 17 ธ.ค. 2569)
+   *   เดิม POST /documents ออกรันเลข reg_no ให้ทันทีตอนโรงเรียนส่ง → รายการใน ▼ หนังสือรับ
+   *   มีเลขหนังสือรับทั้งที่ยังไม่ลงทะเบียน (และไปซ้ำกับเลขที่ลงทะเบียนจริง)
+   *   ตอนนี้เลขหนังสือรับจะออกให้ตอนกดบันทึกใน ▼ ลงทะเบียนรับหนังสือ เท่านั้น
+   */
+  async function clearUnregisteredSchoolRegNo() {
+    try {
+      const r = await db.prepare(`UPDATE documents SET reg_no = ''
+        WHERE doc_type = 'outgoing' AND sender_type = 'school'
+          AND COALESCE(is_registered, 0) = 0 AND COALESCE(reg_no, '') <> ''`).run();
+      const n = Number(r && (r.changes || r.affectedRows)) || 0;
+      if (n) console.log(`[migrate] ล้างเลขหนังสือรับของหนังสือจากโรงเรียนที่ยังไม่ลงทะเบียน ${n} รายการ`);
+    } catch (e) {
+      console.error('[migrate] ล้างเลขหนังสือรับที่ยังไม่ลงทะเบียนไม่สำเร็จ:', e.message);
+    }
+  }
+  await clearUnregisteredSchoolRegNo();
 }
 
 // ── Seed ────────────────────────────────────────────────────────────────────

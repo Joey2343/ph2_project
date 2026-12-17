@@ -985,8 +985,12 @@ const columns = computed(() => {
     cols.push({
       key: 'reg_no',
       label: 'เลขหนังสือรับ',
+      /*
+       * แสดงเลขหนังสือรับเฉพาะเมื่อ "ลงทะเบียนหนังสือ" แล้ว (is_registered = 1) — ผู้ใช้สั่ง 17 ธ.ค. 2569
+       *   โรงเรียนส่งหนังสือถึง สพป. → ยังไม่มีเลขหนังสือรับ (แสดง "-" จนกดลงทะเบียนรับ)
+       */
       cell: (r) =>
-        r.reg_no
+        Number(r.is_registered) === 1 && r.reg_no
           ? { text: r.reg_no, color: '#0f766e', bold: true }
           : { text: '-', color: '#94a3b8' },
     });
