@@ -2023,6 +2023,25 @@ check(/class="memo-date-center"/.test(memoDocLayoutSrc) &&
   'วันที่ถูกจัดกึ่งกลางส่วนหัวเต็มความกว้างฟอร์ม (left:0; right:0) + ขยับขวาอีก 20px (translateX(20px))');
 check(!/class="memo-divider"/.test(memoDocLayoutSrc),
   'นำเส้นใต้ (memo-divider) ใต้ส่วน "เรียน" ออกแล้ว');
+/* ── [73] ✎ แก้ไขข้อมูลเจ้าหน้าที่: ปุ่ม 📣 ทดสอบส่งข้อความ Telegram ต่อจากช่อง Chat ID (ผู้ใช้สั่ง 17 ธ.ค. 2569) ── */
+console.log('\n[73] แก้ไขข้อมูลเจ้าหน้าที่: ปุ่มทดสอบส่งข้อความ Telegram ต่อจาก Telegram Chat ID');
+
+const staffEditTgSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'StaffEditModal.vue'), 'utf8');
+check(/<label>Telegram Chat ID<\/label>[\s\S]{0,400}?id="ed-test-telegram"[\s\S]{0,900}?สิทธิ์การใช้งาน/.test(staffEditTgSrc),
+  'ปุ่ม #ed-test-telegram อยู่ต่อจากส่วน Telegram Chat ID (ก่อนช่องสิทธิ์การใช้งาน)');
+check(/async function testTelegram\(\)/.test(staffEditTgSrc) &&
+  /api\.post\(`\/staff\/\$\{u\.value\.id\}\/test-telegram`/.test(staffEditTgSrc) &&
+  /telegram_token: token,[\s\S]{0,80}?telegram_chat_id: chatId/.test(staffEditTgSrc) &&
+  /:disabled="testingTelegram"/.test(staffEditTgSrc),
+  'testTelegram: ส่ง Token/Chat ID จากฟอร์มไป POST /staff/:id/test-telegram + ปิดปุ่มระหว่างส่ง');
+check(/กรุณากรอก Telegram Token Key และ Telegram Chat ID ก่อนทดสอบ/.test(staffEditTgSrc),
+  'เตือนเมื่อยังไม่ได้กรอก Token/Chat ID ก่อนกดทดสอบ');
+
+const adminStaffTgSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'admin.js'), 'utf8');
+check(/router\.post\('\/staff\/:id\/test-telegram', auth\.requireAdmin/.test(adminStaffTgSrc) &&
+  /telegram\.sendTelegram\(\{ token, chatId, text \}\)/.test(adminStaffTgSrc) &&
+  /String\(b\.telegram_token \|\| row\.telegram_token/.test(adminStaffTgSrc),
+  'เซิร์ฟเวอร์: POST /staff/:id/test-telegram (admin) ใช้ค่าจากฟอร์มก่อน แล้ว fallback ค่าที่บันทึกไว้');
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);

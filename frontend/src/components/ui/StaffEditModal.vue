@@ -29,6 +29,8 @@ const emit = defineEmits(['close', 'saved']);
 const u = computed(() => props.staff);
 const isSchool = computed(() => u.value.user_group === 'school');
 const busy = ref(false);
+/** กำลังทดสอบส่งข้อความ Telegram (ปุ่มต่อจากช่อง Telegram Chat ID) — ผู้ใช้สั่ง 17 ธ.ค. 2569 */
+const testingTelegram = ref(false);
 
 /* ---------- ค่าเริ่มต้น ---------- */
 const f = ref(blank());
@@ -144,6 +146,31 @@ function calcAge() {
   f.value.age = f.value.birth_date ? UI.ageFromBirth(f.value.birth_date) || '' : '';
 }
 watch(() => f.value.birth_date, calcAge);
+
+/**
+ * 📣 ทดสอบส่งข้อความ Telegram ถึงเจ้าหน้าที่คนนี้
+ *   ใช้ Token/Chat ID ปัจจุบันที่กรอกในฟอร์ม (ถ้าเว้นว่าง ฝั่งเซิร์ฟเวอร์ใช้ค่าที่บันทึกไว้)
+ *   เรียก POST /staff/:id/test-telegram (admin) — ต้องกรอกครบก่อนทดสอบเหมือนหน้าต่างโปรไฟล์
+ */
+async function testTelegram() {
+  const token = f.value.telegram_token.trim();
+  const chatId = f.value.telegram_chat_id.trim();
+  if (!token || !chatId) {
+    return UI.toast('กรุณากรอก Telegram Token Key และ Telegram Chat ID ก่อนทดสอบ', 'error');
+  }
+  testingTelegram.value = true;
+  try {
+    const res = await api.post(`/staff/${u.value.id}/test-telegram`, {
+      telegram_token: token,
+      telegram_chat_id: chatId,
+    });
+    UI.toast(res.message || 'ส่งข้อความทดสอบสำเร็จ ตรวจสอบที่ Telegram ของคุณ');
+  } catch (e) {
+    UI.toast(e.message, 'error');
+  } finally {
+    testingTelegram.value = false;
+  }
+}
 
 /* ---------- บันทึก ---------- */
 async function save() {
@@ -352,6 +379,20 @@ async function save() {
       <div class="form-group">
         <label>Telegram Chat ID</label>
         <input v-model="f.telegram_chat_id" />
+      </div>
+
+      <!-- ปุ่มทดสอบส่งข้อความ ต่อจากส่วน Telegram Chat ID (ผู้ใช้สั่ง 17 ธ.ค. 2569) -->
+      <div class="form-group" style="display: flex; align-items: flex-end; gap: 8px">
+        <button
+          type="button"
+          id="ed-test-telegram"
+          class="btn"
+          style="background: #bae6fd; color: #0369a1; border: 1px solid #7dd3fc; margin-top: 26px; align-self: flex-start"
+          :disabled="testingTelegram"
+          @click="testTelegram"
+        >
+          {{ testingTelegram ? '⏳ กำลังส่ง...' : '📣 ทดสอบส่งข้อความ' }}
+        </button>
       </div>
 
       <div class="form-group">

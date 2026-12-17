@@ -2045,6 +2045,34 @@ router.put('/staff/:id', auth.requireAdmin, uploadStaff.fields([
   res.json({ ok: true, user: await auth.publicUser(fresh), message: 'แก้ไขข้อมูลเจ้าหน้าที่เรียบร้อย' });
 });
 
+/**
+ * POST /staff/:id/test-telegram — ทดสอบส่งข้อความ Telegram ถึงเจ้าหน้าที่คนนี้ (admin)
+ *   ใช้ Token/Chat ID ที่กรอกในฟอร์มแก้ไข (ถ้าส่งมา) หรือค่าที่บันทึกไว้ใน users
+ *   → ปุ่ม "📣 ทดสอบส่งข้อความ" ในหน้าต่าง ✎ แก้ไขข้อมูลเจ้าหน้าที่ (ผู้ใช้สั่ง 17 ธ.ค. 2569)
+ *   ต้องเป็น admin เท่านั้น (ต่างจาก /auth/profile/test-telegram ที่ทดสอบของตัวเอง)
+ */
+router.post('/staff/:id/test-telegram', auth.requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  const row = await db.prepare('SELECT id, telegram_token, telegram_chat_id FROM users WHERE id = ?').get(id);
+  if (!row) return res.status(404).json({ error: 'ไม่พบเจ้าหน้าที่' });
+  const b = req.body || {};
+  const token = String(b.telegram_token || row.telegram_token || '').trim();
+  const chatId = String(b.telegram_chat_id || row.telegram_chat_id || '').trim();
+  if (!token || !chatId) return res.status(400).json({ error: 'กรุณากรอก Telegram Token Key และ Telegram Chat ID ก่อนทดสอบ' });
+  const text = [
+    '🔔 ข้อความแจ้งเตือน จากระบบ P2-SMART สพป.แพร่ เขต 2',
+    '',
+    'นี่คือข้อความทดสอบ — ระบบแจ้งเตือนของคุณพร้อมใช้งาน',
+  ].join(String.fromCharCode(10));
+  try {
+    const ok = await telegram.sendTelegram({ token, chatId, text });
+    if (!ok) return res.status(400).json({ error: 'ส่งข้อความไม่สำเร็จ — กรุณาตรวจสอบ Token และ Chat ID อีกครั้ง' });
+    res.json({ ok: true, message: 'ส่งข้อความทดสอบสำเร็จ ตรวจสอบที่ Telegram ของคุณ' });
+  } catch (e) {
+    res.status(500).json({ error: 'ส่งข้อความไม่สำเร็จ: ' + e.message });
+  }
+});
+
 router.put('/staff/:id/role', auth.requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
   const u = await db.prepare('SELECT * FROM users WHERE id = ?').get(id);

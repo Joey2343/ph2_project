@@ -204,6 +204,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบปุ่มทดสอบส่งข้อความ Telegram ในหน้าต่างแก้ไขข้อมูลเจ้าหน้าที่]');
+  results.push(run('test-staff-test-telegram', [path.join(__dirname, 'test-staff-test-telegram.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบเลขที่เอกสารพิมพ์เองได้ — คำสั่ง/เกียรติบัตร/หนังสือรับ + เลขถัดไปต่อจากเดิม]');
   results.push(run('test-doc-no-editable', [path.join(__dirname, 'test-doc-no-editable.js')], {
     env: { TEST_BASE_URL },

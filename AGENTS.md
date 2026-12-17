@@ -1831,6 +1831,15 @@ ph2_project/
     → กึ่งกลาง **ส่วนหัวเต็มความกว้างฟอร์ม** + ขยับไปขวาอีก 20px (10px + 10px) (ไม่ใช่กึ่งกลางตัวอักษร `บันทึกข้อความ` ที่เยื้องซ้าย 36px เพราะ `.memo-doc-head` มี `padding-right:72px`) · ไม่กระทบ `ที่` ด้านซ้าย
   - ลบ `<div class="memo-divider"></div>` (เส้นคั่น/เส้นใต้ใต้ "เรียน") ออก — คลาสใน theme.css ไม่ได้แก้
   - เทสต์: `frontend/scripts/check-form-wiring.mjs` หัวข้อ [72]
+- **✎ แก้ไขข้อมูลเจ้าหน้าที่: ปุ่ม "📣 ทดสอบส่งข้อความ" ต่อจากส่วน Telegram Chat ID** (ผู้ใช้สั่ง 17 ธ.ค. 2569)
+  - หน้าเว็บ `StaffEditModal.vue`: ปุ่ม `#ed-test-telegram` (สไตล์เดียวกับ `ProfileModal`) อยู่ต่อจากช่อง Telegram Chat ID
+    · กดแล้วส่ง `POST /api/staff/:id/test-telegram` พร้อม `telegram_token` / `telegram_chat_id` ที่กรอกอยู่ในฟอร์ม
+    · ถ้าเว้นช่องว่างก่อนบันทึก → toast เตือนให้กรอกก่อนทดสอบ · ระหว่างส่งปิดปุ่ม (`⏳ กำลังส่ง...`)
+  - เซิร์ฟเวอร์ `routes/admin.js`: `POST /staff/:id/test-telegram` (`auth.requireAdmin`)
+    · ใช้ Token/Chat ID จาก body ก่อน ถ้าไม่ส่งมาใช้ค่าที่บันทึกใน `users` · ส่งข้อความทดสอบผ่าน `telegram.sendTelegram`
+    · ข้อความชุดเดียวกับ `/auth/profile/test-telegram` · คืน 400 ถ้าไม่มีค่าหรือส่งไม่สำเร็จ · 404 ถ้าไม่พบเจ้าหน้าที่
+  - เทสต์: `backend/scripts/test-staff-test-telegram.js` (6 ข้อ · อยู่ใน `npm run verify`)
+    + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [73]
 - **หน้าข้อมูลพื้นฐาน สพป. — เลื่อนหัวข้อขึ้น/ลงได้อิสระ** (ผู้ใช้สั่ง 8 ธ.ค. 2569)
   - โหมด "✎ แก้ไขข้อมูล" แต่ละหัวข้อมีปุ่ม **↑ ขึ้น / ↓ ลง** (`moveSection(i, ±1)`)
     · ปุ่ม "↑" ปิดที่หัวข้อแรก · "↓" ปิดที่หัวข้อสุดท้าย
