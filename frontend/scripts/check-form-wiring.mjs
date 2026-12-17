@@ -1963,6 +1963,18 @@ const docsPageRegNoSrc = readFileSync(join(ROOT, 'src', 'pages', 'DocumentsPage.
 check(/Number\(r\.is_registered\) === 1 && r\.reg_no/.test(docsPageRegNoSrc),
   'หน้าเว็บ: คอลัมน์ "เลขหนังสือรับ" ใน ▼ หนังสือรับ แสดงเฉพาะเมื่อลงทะเบียนแล้ว (ก่อนหน้านั้น "-")');
 
+/* ── [69] ทะเบียนหนังสือรับ: เรียงตามเลขหนังสือรับล่าสุดขึ้นบนสุด (ผู้ใช้สั่ง 17 ธ.ค. 2569) ── */
+console.log('\n[69] ทะเบียนหนังสือรับ: เรียงตามเลขหนังสือรับล่าสุด (ค่ามากสุด) ขึ้นบนสุด');
+
+const adminRegOrderSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'admin.js'), 'utf8');
+const regRouteSrc = adminRegOrderSrc.slice(
+  adminRegOrderSrc.indexOf("router.get('/my-incoming-registered'"),
+  adminRegOrderSrc.indexOf("router.get('/my-outgoing-registered'"),
+);
+check(/ORDER BY \(TRIM\(COALESCE\(d\.reg_no, ''\)\) REGEXP '\^\[0-9\]\+\$'\) DESC/.test(regRouteSrc) &&
+  /CAST\(TRIM\(d\.reg_no\) AS UNSIGNED\) ELSE 0 END DESC/.test(regRouteSrc),
+  'เซิร์ฟเวอร์: /my-incoming-registered เรียงตามเลขหนังสือรับตัวเลขมาก→น้อย (ไม่ใช่ตาม id)');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);

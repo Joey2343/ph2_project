@@ -166,6 +166,10 @@ const jput = async (p, cookie, body) => {
     check(regUpd.status === 200, `ลงทะเบียนรับหนังสือด้วยเลข ${nextNo} → 200 (ได้ ${regUpd.status})`, JSON.stringify(regUpd.body));
     const nextAfter = await jget('/api/next-doc-no?type=incoming', cOffice);
     check(nextAfter.body && String(nextAfter.body.next) === String(nextNo + 1), `หลังลงทะเบียน (doc_type outgoing · sender_type school) เลขถัดไป = ${nextNo + 1}`, JSON.stringify(nextAfter.body));
+    const regSorted = await jget('/api/my-incoming-registered', cOffice);
+    const firstReg = ((regSorted.body && regSorted.body.documents) || [])[0] || {};
+    check(Number(firstReg.id) === newId && String(firstReg.reg_no || '') === String(nextNo),
+      `ทะเบียนหนังสือรับเรียงเลขล่าสุด (${nextNo}) ขึ้นบนสุด`, JSON.stringify({ id: firstReg.id, reg_no: firstReg.reg_no }));
   } catch (e) {
     check(false, 'ทดสอบไม่จบ', e && e.stack ? e.stack.split('\n').slice(0, 4).join('\n') : String(e));
   } finally {

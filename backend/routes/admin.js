@@ -2754,7 +2754,16 @@ router.get('/my-incoming-registered', auth.requireAuth, async (req, res) => {
   const wg1 = (req.query.workgroup || '').trim();
   if (wg1) { const sf = sangkadFilter(wg1); sql += sf.clause; params.push(...sf.args); }
   if (q) { sql += ` AND (d.title LIKE ? OR d.doc_no LIKE ? OR d.from_org LIKE ? OR d.to_org LIKE ?)`; const like = '%' + q + '%'; params.push(like, like, like, like); }
-  sql += ' ORDER BY d.id DESC';
+  /*
+   * เรียงตาม "เลขหนังสือรับ" ล่าสุด (ค่าตัวเลขมากสุด) ขึ้นบนสุด — ผู้ใช้สั่ง 17 ธ.ค. 2569
+   *   เดิมเรียงตาม d.id DESC ทำให้เลข 16199 (บันทึกก่อน) จมอยู่ใต้ 16197/16198 ที่บันทึกทีหลัง
+   *   · เลขที่เป็นตัวเลขล้วน → เรียงจากมากไปน้อย
+   *   · ค่าที่ไม่ใช่ตัวเลขล้วน (เช่น "ทดสอบรับ 12/2569") → ไว้ท้ายสุด เรียงตาม id ใหม่→เก่า
+   *   (frontend กลับลำดับก่อนแบ่งหน้า → หน้าสุดท้าย/หน้าที่เปิดเริ่มต้น จึงมีเลขล่าสุดอยู่บนสุด)
+   */
+  sql += ` ORDER BY (TRIM(COALESCE(d.reg_no, '')) REGEXP '^[0-9]+$') DESC,
+                   CASE WHEN TRIM(COALESCE(d.reg_no, '')) REGEXP '^[0-9]+$' THEN CAST(TRIM(d.reg_no) AS UNSIGNED) ELSE 0 END DESC,
+                   d.id DESC`;
   const docs = await db.prepare(sql).all(...params);
   res.json({ documents: await prepareDocRows(docs, req) });
 });
