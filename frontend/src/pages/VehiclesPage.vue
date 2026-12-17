@@ -178,6 +178,15 @@ const bk = ref(emptyBooking());
 const conflict = ref([]);
 const conflictBusy = ref(false);
 let clashTimer = null;
+/*
+ * พนักงานขับรถซ้ำ (ชื่อ + วันที่ + เวลา ตรงกับรายการอื่น) — ผู้ใช้สั่ง 17 ธ.ค. 2569
+ *   ใช้เมื่อติ๊ก "ขออนุญาตเป็นผู้ขับรถคันดังกล่าว..." แล้วเลือกพนักงานขับรถ
+ *   เงื่อนไขเดียวกับหน้าอนุมัติขั้นต้น (ฟังก์ชัน runDriverConflictCheck)
+ */
+const driverConflict = ref(null);
+const driverChecking = ref(false);
+let driverTimer = null;
+let driverSeq = 0;
 
 function emptyBooking() {
   return {
@@ -206,6 +215,10 @@ const bookingUsers = ref([]);
 async function openBookingForm() {
   bk.value = emptyBooking();
   conflict.value = [];
+  clearTimeout(driverTimer);
+  driverSeq += 1;
+  driverConflict.value = null;
+  driverChecking.value = false;
   bookingOpen.value = true;
   // รายชื่อพนักงานขับรถ = ชุดเดียวกับที่ผู้อนุมัติขั้นต้นใช้ (เจ้าหน้าที่ สพป.)
   try {
@@ -261,6 +274,64 @@ function checkConflict() {
 
 watch(() => [bk.value.vehicle_id, bk.value.start_time, bk.value.end_time, bk.value.date, bk.value.date_to], checkConflict);
 
+/**
+ * เช็คพนักงานขับรถซ้ำ (ผู้ใช้สั่ง 17 ธ.ค. 2569)
+ *   เงื่อนไขครบ 3 อย่าง: มีชื่อในคอลัมน์ "พนักงานขับรถ" ของรายการจองทั้งหมด
+ *   + วันที่ทับ + เวลาทับ (รายการ pending/approved ที่ยังมีผล)
+ *   → เก็บรายการที่ชนไว้ใน driverConflict เพื่อแสดงคำเตือนและปิดปุ่ม "ส่งคำขอยืม"
+ */
+async function runDriverConflictCheck() {
+  const self = !!bk.value.self_drive;
+  const name = String(bk.value.driver_name || '').trim();
+  const { date, date_to, start_time, end_time } = bk.value;
+  if (!self || !name || !date) {
+    driverConflict.value = null;
+    driverChecking.value = false;
+    return null;
+  }
+  const mySeq = ++driverSeq;
+  driverChecking.value = true;
+  let hit = null;
+  try {
+    const q = new URLSearchParams({
+      driver_name: name,
+      date,
+      date_to: date_to || '',
+      start_time: start_time || '',
+      end_time: end_time || '',
+    });
+    const res = await api.get('/vehicle-bookings/conflicts?' + q.toString());
+    hit = res.driverConflict || null;
+  } catch (e) {
+    /* เช็คไม่สำเร็จ → ไม่บล็อกที่หน้าเว็บ แต่ backend กันซ้ำอีกชั้นตอนบันทึก */
+    hit = null;
+  }
+  if (mySeq === driverSeq) {
+    driverConflict.value = hit;
+    driverChecking.value = false;
+  }
+  return hit;
+}
+
+function checkDriverConflict() {
+  clearTimeout(driverTimer);
+  const self = !!bk.value.self_drive;
+  const name = String(bk.value.driver_name || '').trim();
+  if (!self || !name || !bk.value.date) {
+    driverSeq += 1;
+    driverConflict.value = null;
+    driverChecking.value = false;
+    return;
+  }
+  driverChecking.value = true;
+  driverTimer = setTimeout(runDriverConflictCheck, 300);
+}
+
+watch(
+  () => [bk.value.self_drive, bk.value.driver_name, bk.value.date, bk.value.date_to, bk.value.start_time, bk.value.end_time],
+  checkDriverConflict,
+);
+
 const FUEL_LABELS = {
   none: 'ไม่ขอใช้งบประมาณ',
   central: 'ขอใช้จากงบเชื้อเพลิงกลางของ สพท.',
@@ -282,6 +353,15 @@ async function submitBooking() {
   }
   if (!bk.value.date) return UI.toast('กรุณาเลือกวันที่ (ตั้งแต่วันที่)', 'error');
   if (!bk.value.purpose.trim()) return UI.toast('กรุณากรอกวัตถุประสงค์', 'error');
+
+  // กันพนักงานขับรถซ้ำอีกชั้นตอนกดส่ง (เช็คทันที ไม่รอ debounce) — ผู้ใช้สั่ง 17 ธ.ค. 2569
+  if (bk.value.self_drive && String(bk.value.driver_name || '').trim()) {
+    clearTimeout(driverTimer);
+    const dHit = await runDriverConflictCheck();
+    if (dHit) {
+      return UI.toast(`พนักงานขับรถคนนี้มีรายการซ้ำ (${dHit.full_name} • ${dHit.purpose})`, 'error');
+    }
+  }
 
   bookingSaving.value = true;
   try {
@@ -322,6 +402,11 @@ const l1Users = ref([]);
 const l1Driver = ref('');
 const l1Vehicle = ref('');
 const l1Conflict = ref(null);
+/* พนักงานขับรถซ้ำในหน้าอนุมัติขั้นต้น (เงื่อนไขเดียวกับฟอร์มจอง) — ผู้ใช้สั่ง 17 ธ.ค. 2569 */
+const l1DriverConflict = ref(null);
+const l1DriverChecking = ref(false);
+let l1DriverTimer = null;
+let l1DriverSeq = 0;
 
 /** กรณีผู้ขอเลือก "มอบเจ้าหน้าที่จัดให้" → ผู้อนุมัติขั้นต้นเลือกยานพาหนะให้ผู้ขอได้ */
 const l1NeedVehicle = computed(() => l1Target.value && !l1Target.value.vehicle_id);
@@ -333,6 +418,8 @@ async function openApproveLevel1(r) {
   l1Driver.value = r.driver_name || '';
   l1Vehicle.value = '';
   l1Conflict.value = null;
+  l1DriverConflict.value = null;
+  l1DriverChecking.value = false;
   try {
     const res = await api.get('/users/active');
     // พนักงานขับรถต้องเป็นเจ้าหน้าที่ สพป. (ไม่รวมสถานศึกษา)
@@ -341,7 +428,58 @@ async function openApproveLevel1(r) {
     /* ignore */
   }
   l1Open.value = true;
+  checkL1DriverConflict();
 }
+
+/**
+ * เช็คพนักงานขับรถซ้ำในหน้าอนุมัติขั้นต้น (เงื่อนไขเดียวกับฟอร์มจอง — ผู้ใช้สั่ง 17 ธ.ค. 2569)
+ *   exclude = id ของรายการที่กำลังอนุมัติ (ไม่นับตัวเอง)
+ */
+async function runL1DriverConflictCheck() {
+  const r = l1Target.value;
+  const name = String(l1Driver.value || '').trim();
+  if (!r || !name) {
+    l1DriverConflict.value = null;
+    l1DriverChecking.value = false;
+    return null;
+  }
+  const mySeq = ++l1DriverSeq;
+  l1DriverChecking.value = true;
+  let hit = null;
+  try {
+    const q = new URLSearchParams({
+      driver_name: name,
+      date: r.date,
+      date_to: r.date_to || '',
+      start_time: r.start_time || '',
+      end_time: r.end_time || '',
+      exclude: r.id,
+    });
+    const res = await api.get('/vehicle-bookings/conflicts?' + q.toString());
+    hit = res.driverConflict || null;
+  } catch (e) {
+    hit = null;
+  }
+  if (mySeq === l1DriverSeq) {
+    l1DriverConflict.value = hit;
+    l1DriverChecking.value = false;
+  }
+  return hit;
+}
+
+function checkL1DriverConflict() {
+  clearTimeout(l1DriverTimer);
+  if (!l1Open.value || !l1Target.value || !String(l1Driver.value || '').trim()) {
+    l1DriverSeq += 1;
+    l1DriverConflict.value = null;
+    l1DriverChecking.value = false;
+    return;
+  }
+  l1DriverChecking.value = true;
+  l1DriverTimer = setTimeout(runL1DriverConflictCheck, 300);
+}
+
+watch(l1Driver, checkL1DriverConflict);
 
 /** เช็คว่ายานพาหนะที่เลือกจัดให้ซ้อนกับรายการอื่นหรือไม่ */
 async function checkAssignConflict() {
@@ -365,6 +503,14 @@ async function checkAssignConflict() {
 async function submitApproveLevel1() {
   const r = l1Target.value;
   if (!r) return;
+  // กันพนักงานขับรถซ้ำ (ชื่อ + วันที่ + เวลา) — ผู้ใช้สั่ง 17 ธ.ค. 2569
+  if (String(l1Driver.value || '').trim()) {
+    clearTimeout(l1DriverTimer);
+    const dHit = await runL1DriverConflictCheck();
+    if (dHit) {
+      return UI.toast(`พนักงานขับรถคนนี้มีรายการซ้ำ (${dHit.full_name} • ${dHit.purpose})`, 'error');
+    }
+  }
   // กันจองซ้ำ: ถ้าเลือกยานพาหนะจัดให้แล้วซ้อนกับรายการอื่น → บล็อก
   if (l1Vehicle.value) {
     if (l1Conflict.value) {
@@ -1463,6 +1609,13 @@ function isCancelRequested(r) {
             รายชื่อชุดเดียวกับที่ผู้อนุมัติขั้นต้นใช้เลือก — พิมพ์คำค้นเพื่อกรอง หรือพิมพ์ชื่อเองได้ ·
             เมื่อเลือกแล้วจะไปแสดงในช่อง "เลือกพนักงานขับรถ" ของหน้าอนุมัติขั้นต้น
           </div>
+          <!-- พนักงานขับรถซ้ำ (ชื่อ + วันที่ + เวลา) — ผู้ใช้สั่ง 17 ธ.ค. 2569 -->
+          <div v-if="driverConflict" id="vb-booking-driver-conflict" style="margin-top: 8px">
+            <div style="background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; border-radius: 10px; padding: 10px 12px">
+              <div style="font-weight: 700; margin-bottom: 4px">⚠️ พนักงานขับรถคนนี้มีรายการซ้ำ — ไม่สามารถส่งคำขอได้</div>
+              <div>ผู้จอง: {{ driverConflict.full_name }} • {{ driverConflict.purpose }}</div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -1471,7 +1624,7 @@ function isCancelRequested(r) {
       <button class="btn btn-outline" :disabled="bookingSaving" @click="bookingOpen = false">ยกเลิก</button>
       <button
         class="btn btn-primary"
-        :disabled="bookingSaving || conflict.length > 0"
+        :disabled="bookingSaving || conflict.length > 0 || driverChecking || !!driverConflict"
         @click="submitBooking"
       >
         {{ bookingSaving ? 'กำลังส่ง...' : '📨 ส่งคำขอยืม' }}
@@ -1577,6 +1730,13 @@ function isCancelRequested(r) {
           <option v-for="u in l1Users" :key="u.id" :value="UI.personName(u)" />
         </datalist>
         <div class="hint">พิมพ์ชื่อเพื่อกรองรายชื่อ หรือเลือกจากรายการ (ปล่อยว่าง = เจ้าหน้าที่จัดให้)</div>
+        <!-- พนักงานขับรถซ้ำ (ชื่อ + วันที่ + เวลา) — ผู้ใช้สั่ง 17 ธ.ค. 2569 -->
+        <div v-if="l1DriverConflict" id="vb-driver-conflict" style="margin-top: 8px">
+          <div style="background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; border-radius: 10px; padding: 10px 12px">
+            <div style="font-weight: 700; margin-bottom: 4px">⚠️ พนักงานขับรถคนนี้มีรายการซ้ำ — ไม่สามารถอนุมัติขั้นต้นได้</div>
+            <div>ผู้จอง: {{ l1DriverConflict.full_name }} • {{ l1DriverConflict.purpose }}</div>
+          </div>
+        </div>
       </div>
 
       <div class="form-group full">
@@ -1591,7 +1751,7 @@ function isCancelRequested(r) {
 
     <template #footer>
       <button class="btn btn-outline" :disabled="l1Saving" @click="l1Open = false">ยกเลิก</button>
-      <button class="btn btn-primary" :disabled="l1Saving" @click="submitApproveLevel1">
+      <button class="btn btn-primary" :disabled="l1Saving || l1DriverChecking || !!l1DriverConflict" @click="submitApproveLevel1">
         {{ l1Saving ? 'กำลังบันทึก...' : '● อนุมัติขั้นต้น' }}
       </button>
     </template>

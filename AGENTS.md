@@ -1778,6 +1778,20 @@ ph2_project/
     `DocumentsView.openSendForm` / `openPostalForm` (หมายเหตุ)
   - เทสต์: `backend/scripts/test-doc-keywords.js` (14 ข้อ · อยู่ใน `npm run verify`)
     + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [66]
+- **กันพนักงานขับรถซ้ำ — ฟอร์มจองยานพาหนะ + หน้าอนุมัติขั้นต้น** (ผู้ใช้สั่ง 17 ธ.ค. 2569)
+  - เงื่อนไขครบ 3 อย่าง: ชื่อในช่อง "เลือกพนักงานขับรถ" ตรงกับคอลัมน์ `driver_name` ของรายการจองอื่น
+    + ช่วงวันที่ทับ (`COALESCE(NULLIF(date_to,''), date)`) + เวลาทับ (`timeOverlap`)
+    · นับเฉพาะรายการ `status IN ('pending','approved')` · รายการที่ถูกปฏิเสธ/ยกเลิกไม่นับ · ไม่นับรายการตัวเอง (`exclude`)
+    · ใช้ชื่อเทียบแบบ trim ตรงตัว (ชื่อจาก datalist `UI.personName(u)`)
+  - เซิร์ฟเวอร์ (`backend/routes/ops.js`): `findDriverClash()`
+    · `GET /vehicle-bookings/conflicts?driver_name=&date=&date_to=&start_time=&end_time=&exclude=` → `driverConflict`
+    · `POST /vehicle-bookings` (เมื่อ `self_drive` + `driver_name`) · `PUT /vehicle-bookings/:id/approve` ·
+      `PUT /vehicle-bookings/:id/edit` → ตอบ **409** `พนักงานขับรถคนนี้มีรายการซ้ำ (...)`
+  - หน้าเว็บ (`VehiclesPage.vue`): ตรวจแบบ debounce 300ms + ตรวจซ้ำทันทีตอนกดยืนยัน
+    · ฟอร์ม `🚐 จองยานพาหนะ` (ติ๊กขออนุญาตเป็นผู้ขับรถ) → กล่อง `#vb-booking-driver-conflict` + ปิดปุ่ม `ส่งคำขอยืม`
+    · หน้า `● อนุมัติขั้นต้น — การใช้ยานพาหนะ` → กล่อง `#vb-driver-conflict` + ปิดปุ่ม `อนุมัติขั้นต้น`
+  - เทสต์: `backend/scripts/test-vehicle-driver-clash.js` (13 ข้อ · อยู่ใน `npm run verify`)
+    + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [67]
 - **หน้าข้อมูลพื้นฐาน สพป. — เลื่อนหัวข้อขึ้น/ลงได้อิสระ** (ผู้ใช้สั่ง 8 ธ.ค. 2569)
   - โหมด "✎ แก้ไขข้อมูล" แต่ละหัวข้อมีปุ่ม **↑ ขึ้น / ↓ ลง** (`moveSection(i, ±1)`)
     · ปุ่ม "↑" ปิดที่หัวข้อแรก · "↓" ปิดที่หัวข้อสุดท้าย

@@ -1785,12 +1785,39 @@ async function findVehicleClash(vehicleId, dateFrom, dateTo, startTime, endTime,
   return rows.find((c) => timeOverlap(s, e, c.start_time, c.end_time)) || null;
 }
 
+/**
+ * ตรวจว่า "พนักงานขับรถ" ชื่อนี้มีรายการจองอื่นที่ทับช่วงวันที่/เวลาหรือไม่ (ผู้ใช้สั่ง 17 ธ.ค. 2569)
+ *   เงื่อนไขครบ 3 อย่าง: ชื่อตรงกับคอลัมน์ driver_name + วันที่ทับ + เวลาทับ
+ *   (นับเฉพาะรายการที่ยังมีผล: pending / approved — ไม่รวมที่ถูกปฏิเสธ/ยกเลิก)
+ * @param {string} driverName  ชื่อพนักงานขับรถ ( trim แล้วเทียบตรง ๆ )
+ * @param {string} dateFrom    วันที่เริ่ม (YYYY-MM-DD)
+ * @param {string} dateTo      วันที่สิ้นสุด (ว่าง = วันเดียวกับ dateFrom)
+ */
+async function findDriverClash(driverName, dateFrom, dateTo, startTime, endTime, excludeId) {
+  const name = String(driverName || '').trim();
+  if (!name || !dateFrom) return null;
+  const s = (startTime || '').slice(0, 5), e = (endTime || '').slice(0, 5);
+  const to = (dateTo && String(dateTo) >= String(dateFrom)) ? dateTo : dateFrom;
+  const rows = await db.prepare(`SELECT v.id, v.start_time, v.end_time, v.purpose, v.date, v.date_to, v.vehicle_id, v.requester_snapshot, u.full_name
+    FROM vehicle_bookings v LEFT JOIN users u ON u.id = v.user_id
+    WHERE TRIM(COALESCE(v.driver_name, '')) = ? AND v.status IN ('pending','approved') AND v.id != ?
+      AND COALESCE(NULLIF(v.date_to, ''), v.date) >= ? AND v.date <= ?
+    ORDER BY v.date, v.start_time`).all(name, Number(excludeId) || 0, dateFrom, to);
+  // ผู้จองถูกลบออกจากระบบแล้ว → ยังแสดงชื่อผู้จองจาก snapshot ได้
+  rows.forEach((r) => userSnapshot.applyRequesterSnapshot(r));
+  return rows.find((c) => timeOverlap(s, e, c.start_time, c.end_time)) || null;
+}
+
 // ตรวจสอบว่าช่วงวันที่/เวลาที่เลือกซ้อนทับกับการจองยานพาหนะที่มีอยู่หรือไม่ (ชื่อคนจอง + วัตถุประสงค์)
+//   + ตรวจพนักงานขับรถซ้ำ (driver_name + วันที่ + เวลา) → คืน driverConflict (ผู้ใช้สั่ง 17 ธ.ค. 2569)
 router.get('/vehicle-bookings/conflicts', auth.requireAuth, async (req, res) => {
-  const { vehicle_id, date, date_to, start_time, end_time, exclude } = req.query;
-  if (!vehicle_id || !date) return res.json({ conflicts: [] });
-  const hit = await findVehicleClash(Number(vehicle_id), date, date_to, start_time, end_time, Number(exclude) || 0);
-  res.json({ conflicts: hit ? [hit] : [] });
+  const { vehicle_id, date, date_to, start_time, end_time, exclude, driver_name } = req.query;
+  const driverName = String(driver_name || '').trim();
+  if ((!vehicle_id && !driverName) || !date) return res.json({ conflicts: [], driverConflict: null });
+  const excludeId = Number(exclude) || 0;
+  const hit = vehicle_id ? await findVehicleClash(Number(vehicle_id), date, date_to, start_time, end_time, excludeId) : null;
+  const dHit = driverName ? await findDriverClash(driverName, date, date_to, start_time, end_time, excludeId) : null;
+  res.json({ conflicts: hit ? [hit] : [], driverConflict: dHit || null });
 });
 
 router.post('/vehicle-bookings', auth.requireAuth, async (req, res) => {
@@ -1803,6 +1830,17 @@ router.post('/vehicle-bookings', auth.requireAuth, async (req, res) => {
   const clash = await findVehicleClash(vehicleId, b.date, b.date_to, b.start_time, b.end_time, 0);
   if (clash) {
     return res.status(409).json({ error: `ยานพาหนะคันนี้ถูกจองไว้แล้วในช่วงเวลานี้ (${clash.full_name} • ${clash.purpose})` });
+  }
+  /*
+   * กันพนักงานขับรถซ้ำ (ผู้ใช้สั่ง 17 ธ.ค. 2569): ติ๊ก "ขออนุญาตเป็นผู้ขับรถ..." แล้วเลือกพนักงานขับรถ
+   * → ชื่อต้องไม่ไปตรงกับพนักงานขับรถของรายการอื่นที่วัน/เวลาทับกัน (pending/approved)
+   */
+  const driverNameVal = b.self_drive ? String(b.driver_name || '').trim() : '';
+  if (driverNameVal) {
+    const dClash = await findDriverClash(driverNameVal, b.date, b.date_to, b.start_time, b.end_time, 0);
+    if (dClash) {
+      return res.status(409).json({ error: `พนักงานขับรถคนนี้มีรายการซ้ำ (${dClash.full_name} • ${dClash.purpose})` });
+    }
   }
   const totalDays = calcTripDays(b.date, b.date_to);
   const bookingNo = await nextDocNo('vehicle_bookings', 'booking_no');
@@ -1843,19 +1881,32 @@ function timeOverlap(aStart, aEnd, bStart, bEnd) {
 router.put('/vehicle-bookings/:id/approve', auth.requireAuth, async (req, res) => {
   const { note, driver_name, vehicle_id } = req.body || {};
   const bookingId = Number(req.params.id);
-  // กรณีผู้อนุมัติขั้นต้นเลือกยานพาหนะให้ผู้ขอ (ผู้ขอเลือกมอบเจ้าหน้าที่จัดให้)
-  // → เช็คก่อนว่ายานพาหนะคันนั้นซ้อนกับรายการอื่นในช่วงวันที่/เวลาที่ขอหรือไม่
-  if (vehicle_id !== undefined && Number(vehicle_id) > 0) {
-    const row = await db.prepare('SELECT date, date_to, start_time, end_time FROM vehicle_bookings WHERE id = ?').get(bookingId);
-    const clash = row ? await findVehicleClash(Number(vehicle_id), row.date, row.date_to, row.start_time, row.end_time, bookingId) : null;
+  /*
+   * ตรวจก่อนแก้ไขอะไรทั้งสิ้น (กันบันทึกรถแล้วแต่พนักงานขับรถซ้ำ → ข้อมูลไม่สมบูรณ์)
+   *   1) ผู้อนุมัติขั้นต้นเลือกยานพาหนะให้ผู้ขอ (ผู้ขอเลือกมอบเจ้าหน้าที่จัดให้) → ต้องไม่ทับรายการอื่น
+   *   2) พนักงานขับรถที่เลือกต้องไม่มีรายการซ้ำ (ชื่อ + วันที่ + เวลา) — ผู้ใช้สั่ง 17 ธ.ค. 2569
+   */
+  const booking = await db.prepare('SELECT date, date_to, start_time, end_time FROM vehicle_bookings WHERE id = ?').get(bookingId);
+  const assignVehicleId = vehicle_id !== undefined && Number(vehicle_id) > 0 ? Number(vehicle_id) : 0;
+  if (assignVehicleId && booking) {
+    const clash = await findVehicleClash(assignVehicleId, booking.date, booking.date_to, booking.start_time, booking.end_time, bookingId);
     if (clash) {
       return res.status(409).json({ error: `ไม่สามารถจัดยานพาหนะคันนี้ได้ — ถูกจองไว้แล้วในช่วงเวลาที่ขอ (${clash.full_name} • ${clash.purpose})` });
     }
-    await db.prepare('UPDATE vehicle_bookings SET vehicle_id = ? WHERE id = ?').run(Number(vehicle_id), bookingId);
+  }
+  const assignDriverName = String(driver_name || '').trim();
+  if (assignDriverName && booking) {
+    const dClash = await findDriverClash(assignDriverName, booking.date, booking.date_to, booking.start_time, booking.end_time, bookingId);
+    if (dClash) {
+      return res.status(409).json({ error: `พนักงานขับรถคนนี้มีรายการซ้ำ (${dClash.full_name} • ${dClash.purpose})` });
+    }
+  }
+  if (assignVehicleId) {
+    await db.prepare('UPDATE vehicle_bookings SET vehicle_id = ? WHERE id = ?').run(assignVehicleId, bookingId);
   }
   // บันทึกพนักงานขับรถที่ผู้อนุมัติขั้นต้นเลือก (ถ้ามี)
-  if (driver_name && String(driver_name).trim()) {
-    await db.prepare('UPDATE vehicle_bookings SET driver_name = ? WHERE id = ?').run(String(driver_name).trim(), bookingId);
+  if (assignDriverName) {
+    await db.prepare('UPDATE vehicle_bookings SET driver_name = ? WHERE id = ?').run(assignDriverName, bookingId);
   }
   const result = await approvals.approveRequest({
     table: 'vehicle_bookings', system: 'vehicle', id: Number(req.params.id), user: req.user, note,
@@ -2072,6 +2123,13 @@ router.put('/vehicle-bookings/:id/edit', auth.requireAuth, async (req, res) => {
     const clash = await findVehicleClash(vehicleId, date, dateTo, startTime, endTime, id);
     if (clash) {
       return res.status(409).json({ error: `ยานพาหนะคันนี้ถูกจองไว้แล้วในช่วงเวลาที่แก้ไข (${clash.full_name} • ${clash.purpose})` });
+    }
+  }
+  // กันพนักงานขับรถซ้ำกับรายการอื่น (ชื่อ + วันที่ + เวลา) — ผู้ใช้สั่ง 17 ธ.ค. 2569
+  if (driverName) {
+    const dClash = await findDriverClash(driverName, date, dateTo, startTime, endTime, id);
+    if (dClash) {
+      return res.status(409).json({ error: `พนักงานขับรถคนนี้มีรายการซ้ำ (${dClash.full_name} • ${dClash.purpose})` });
     }
   }
   const oldDriver = row.driver_name;

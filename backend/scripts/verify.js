@@ -229,6 +229,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบพนักงานขับรถซ้ำ — ชื่อ + วันที่ + เวลา ตรงกับรายการอื่น → แจ้งเตือนและบล็อก]');
+  results.push(run('test-vehicle-driver-clash', [path.join(__dirname, 'test-vehicle-driver-clash.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบขอยกเลิกการจองยานพาหนะ — เจ้าของขอยกเลิก เจ้าหน้าที่อนุมัติแล้วลบรายการ]');
   results.push(run('test-vehicle-cancel-request', [path.join(__dirname, 'test-vehicle-cancel-request.js')], {
     env: { TEST_BASE_URL },

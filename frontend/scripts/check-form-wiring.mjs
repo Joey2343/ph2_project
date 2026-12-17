@@ -1906,6 +1906,43 @@ check(/sendFileNames[\s\S]{0,400}?fd\.append\('files', fi\.files\[0\]\)[\s\S]{0,
 check(!/fileInputs\.forEach\(function\(fi\) \{ if \(fi\.files\[0\]\) fd\.append\('files'/.test(docsViewFileSrc),
   'ฟอร์มส่งหนังสือ: ไม่เหลือลูปเดิมที่ส่งเฉพาะไฟล์โดยไม่มีชื่อ');
 
+/* ── [67] กันพนักงานขับรถซ้ำ: ชื่อ + วันที่ + เวลา ตรงกับรายการอื่น → แจ้งเตือนและบล็อก (ผู้ใช้สั่ง 17 ธ.ค. 2569) ── */
+console.log('\n[67] กันพนักงานขับรถซ้ำ — ฟอร์มจองยานพาหนะ + หน้าอนุมัติขั้นต้น');
+
+const opsDriverSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'ops.js'), 'utf8');
+check(/async function findDriverClash\(/.test(opsDriverSrc) &&
+  /TRIM\(COALESCE\(v\.driver_name, ''\)\) = \?/.test(opsDriverSrc) &&
+  /v\.status IN \('pending','approved'\)/.test(opsDriverSrc),
+  'เซิร์ฟเวอร์: findDriverClash เทียบชื่อพนักงานขับรถ + วันที่ + เวลา (pending/approved)');
+check(/res\.json\(\{ conflicts: hit \? \[hit\] : \[\], driverConflict: dHit \|\| null \}\)/.test(opsDriverSrc),
+  'เซิร์ฟเวอร์: /vehicle-bookings/conflicts คืน driverConflict');
+check(/const dClash = await findDriverClash\(driverNameVal, b\.date/.test(opsDriverSrc) &&
+  /พนักงานขับรถคนนี้มีรายการซ้ำ/.test(opsDriverSrc),
+  'เซิร์ฟเวอร์: POST /vehicle-bookings กันพนักงานขับรถซ้ำ → 409');
+check(/const assignDriverName = String\(driver_name \|\| ''\)\.trim\(\);[\s\S]{0,260}?const dClash = await findDriverClash\(assignDriverName/.test(opsDriverSrc),
+  'เซิร์ฟเวอร์: อนุมัติขั้นต้นเลือกพนักงานขับรถซ้ำ → 409');
+check(/if \(driverName\) \{\r?\n    const dClash = await findDriverClash\(driverName, date, dateTo/.test(opsDriverSrc),
+  'เซิร์ฟเวอร์: แก้ไขการจองเปลี่ยนพนักงานขับรถซ้ำ → 409');
+
+const vehPageSrc = readFileSync(join(ROOT, 'src', 'pages', 'VehiclesPage.vue'), 'utf8');
+check(/const driverConflict = ref\(null\)/.test(vehPageSrc) &&
+  /api\.get\('\/vehicle-bookings\/conflicts\?' \+ q\.toString\(\)\)[\s\S]{0,120}?res\.driverConflict/.test(vehPageSrc),
+  'ฟอร์มจองยานพาหนะ: เรียก /vehicle-bookings/conflicts ด้วย driver_name แล้วอ่าน driverConflict');
+check(/driver_name: name,\r?\n      date,/.test(vehPageSrc) &&
+  /self_drive, bk\.value\.driver_name, bk\.value\.date, bk\.value\.date_to, bk\.value\.start_time, bk\.value\.end_time/.test(vehPageSrc),
+  'ฟอร์มจองยานพาหนะ: เช็คซ้ำเมื่อเปลี่ยนชื่อพนักงานขับรถ/วันที่/เวลา และเมื่อติ๊กขอขับรถ');
+check(/id="vb-booking-driver-conflict"/.test(vehPageSrc) &&
+  /พนักงานขับรถคนนี้มีรายการซ้ำ/.test(vehPageSrc),
+  'ฟอร์มจองยานพาหนะ: แสดงคำเตือน "พนักงานขับรถคนนี้มีรายการซ้ำ"');
+check(/:disabled="bookingSaving \|\| conflict\.length > 0 \|\| driverChecking \|\| !!driverConflict"/.test(vehPageSrc),
+  'ฟอร์มจองยานพาหนะ: ปุ่ม "ส่งคำขอยืม" ถูกปิดเมื่อพนักงานขับรถซ้ำ');
+check(/const l1DriverConflict = ref\(null\)/.test(vehPageSrc) &&
+  /id="vb-driver-conflict"/.test(vehPageSrc) &&
+  /exclude: r\.id/.test(vehPageSrc),
+  'หน้าอนุมัติขั้นต้น: แสดงคำเตือนพนักงานขับรถซ้ำ (ไม่นับรายการตัวเอง)');
+check(/:disabled="l1Saving \|\| l1DriverChecking \|\| !!l1DriverConflict"/.test(vehPageSrc),
+  'หน้าอนุมัติขั้นต้น: ปุ่มอนุมัติขั้นต้นถูกปิดเมื่อพนักงานขับรถซ้ำ');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);
