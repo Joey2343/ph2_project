@@ -149,8 +149,9 @@ const cols = computed(() => ({
 
     <!--
       บรรทัดที่ 2: ที่ + วันที่
-      ผู้ใช้สั่ง 17 ธ.ค. 2569: ย้าย "วันที่" มากึ่งกลางตรงกับข้อความส่วนหัว "บันทึกข้อความ"
-      (หัวใช้ padding-right 72px → วันที่ใช้ right: 72px และ text-align: center ให้ศูนย์กลางตรงกัน)
+      ผู้ใช้สั่ง 17 ธ.ค. 2569: ย้าย "วันที่" มากึ่งกลาง "ส่วนหัว" (ทั้งความกว้างของแบบฟอร์ม)
+      ไม่ใช่ตรงกับตัวอักษร "บันทึกข้อความ" (หัวมี padding-right 72px ทำให้ตัวอักษรเยื้องซ้าย 36px)
+      → วันที่ใช้ left: 0; right: 0; text-align: center ให้กึ่งกลางเต็มความกว้างของฟอร์ม
     -->
     <div class="memo-line memo-meta-line">
       <span class="memo-label">ที่ </span>
@@ -225,15 +226,20 @@ const cols = computed(() => ({
 <style scoped>
 /* ใช้คลาสจาก theme.css ของเดิมทั้งหมด */
 
-/* วันที่บรรทัด "ที่ / วันที่" — จัดกึ่งกลางให้ตรงกับหัวเรื่อง "บันทึกข้อความ" (ผู้ใช้สั่ง 17 ธ.ค. 2569) */
+/*
+ * วันที่บรรทัด "ที่ / วันที่" — กึ่งกลางส่วนหัวเต็มความกว้างของฟอร์ม (ผู้ใช้สั่ง 17 ธ.ค. 2569)
+ *   ไม่ใช่กึ่งกลาง "ตัวอักษร" บันทึกข้อความ (หัวมี padding-right:72px → ตัวอักษรเยื้องซ้าย 36px)
+ *   → left:0; right:0 (ไม่หัก 72px) จึงอยู่กึ่งกลางของแบบฟอร์มพอดี
+ */
 .memo-meta-line { position: relative; }
 .memo-date-center {
   position: absolute;
   left: 0;
-  right: 72px; /* เท่ากับ padding-right ของ .memo-doc-head ใน theme.css */
+  right: 0;
   top: 0;
   text-align: center;
   white-space: nowrap;
   pointer-events: none;
+  transform: translateX(20px); /* ผู้ใช้สั่ง 17 ธ.ค. 2569: ขยับไปขวาอีก 10px (รวม +20px จากกึ่งกลาง) */
 }
 </style>

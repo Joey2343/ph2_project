@@ -2019,8 +2019,8 @@ console.log('\n[72] บันทึกข้อความ: วันที่�
 
 const memoDocLayoutSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'MemoDoc.vue'), 'utf8');
 check(/class="memo-date-center"/.test(memoDocLayoutSrc) &&
-  /\.memo-date-center \{[\s\S]{0,260}?position: absolute;[\s\S]{0,200}?right: 72px;[\s\S]{0,120}?text-align: center;/.test(memoDocLayoutSrc),
-  'วันที่ถูกจัดกึ่งกลางตรงกับข้อความส่วนหัว "บันทึกข้อความ" (right: 72px = padding-right ของหัว)');
+  /\.memo-date-center \{[\s\S]{0,240}?left: 0;[\s\S]{0,80}?right: 0;[\s\S]{0,160}?text-align: center;[\s\S]{0,200}?transform: translateX\(20px\);/.test(memoDocLayoutSrc),
+  'วันที่ถูกจัดกึ่งกลางส่วนหัวเต็มความกว้างฟอร์ม (left:0; right:0) + ขยับขวาอีก 20px (translateX(20px))');
 check(!/class="memo-divider"/.test(memoDocLayoutSrc),
   'นำเส้นใต้ (memo-divider) ใต้ส่วน "เรียน" ออกแล้ว');
 console.log('');
