@@ -1808,6 +1808,13 @@ ph2_project/
     เลข `reg_no` ที่เป็นตัวเลขล้วนเรียงมาก→น้อย (`CAST(... AS UNSIGNED) DESC`) · ค่าที่ไม่ใช่ตัวเลขไว้ท้าย · แล้วค่อย `d.id DESC`
   - ผล: หน้าเว็บ (กลับลำดับก่อนแบ่งหน้า) → หน้าสุดท้าย/หน้าที่เปิดมาเริ่มต้น แสดงเลขล่าสุด (เช่น 16199) อยู่บนสุด
   - เทสต์: `backend/scripts/test-incoming-reg-no.js` (15 ข้อ) + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [69]
+- **`▭ ทะเบียนหนังสือรับ`: ปุ่ม ✉️ ส่งไปรษณีย์ภายในเขต + ปุ่ม ✎ แก้ไขของหนังสือจากโรงเรียน** (ผู้ใช้แจ้ง 17 ธ.ค. 2569)
+  - ปุ่ม ✉️ เรียก `DocumentsView.openPostalFromRegistry(r)` — เดิมไม่มีฟังก์ชันนี้ (กดแล้วเงียบ)
+    · ตอนนี้เพิ่มใน `frontend/src/views/DocumentsView.js`: ดาวน์โหลดไฟล์แนบของหนังสือ (`file` + `file_names`) เป็น `File`
+      แล้วเรียก `openPostalForm(files, { title, message: body_text, date, doc_no, reg_no })`
+  - ปุ่ม ✎ (`openEditForm` ใน `DocumentsPage.vue`): แถวในแท็บ `incoming` / `incoming_reg` ที่ `doc_type=outgoing` และ
+    `sender_type=school` → เปิด `openIncomingForm(row)` (`▼ ลงทะเบียนรับหนังสือ`) แทน `openOutgoingForm(row)`
+  - เทสต์: `frontend/scripts/check-form-wiring.mjs` หัวข้อ [70]
 - **หน้าข้อมูลพื้นฐาน สพป. — เลื่อนหัวข้อขึ้น/ลงได้อิสระ** (ผู้ใช้สั่ง 8 ธ.ค. 2569)
   - โหมด "✎ แก้ไขข้อมูล" แต่ละหัวข้อมีปุ่ม **↑ ขึ้น / ↓ ลง** (`moveSection(i, ±1)`)
     · ปุ่ม "↑" ปิดที่หัวข้อแรก · "↓" ปิดที่หัวข้อสุดท้าย

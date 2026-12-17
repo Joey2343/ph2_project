@@ -768,6 +768,16 @@ function openEditForm(row) {
     return;
   }
   if (t === 'outgoing') {
+    /*
+     * หนังสือจากโรงเรียน (doc_type outgoing · sender_type school) ที่อยู่ในแท็บหนังสือรับ/ทะเบียนหนังสือรับ
+     *   → ต้องเปิดฟอร์ม "▼ ลงทะเบียนรับหนังสือ" (ของหนังสือฉบับนั้น) ไม่ใช่ฟอร์มลงทะเบียนหนังสือส่ง
+     *   (ผู้ใช้แจ้ง 17 ธ.ค. 2569: เลข 16199/16200 กด ✎ แล้วไม่เห็นหน้าลงทะเบียนรับหนังสือ)
+     */
+    const inIncomingTab = currentType.value === 'incoming' || currentType.value === 'incoming_reg';
+    if (inIncomingTab && String(row.sender_type || '') === 'school') {
+      openIncomingForm(row);
+      return;
+    }
     openOutgoingForm(row);
     return;
   }

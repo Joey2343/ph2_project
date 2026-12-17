@@ -36,6 +36,47 @@ function ensureSecretStyle() {
   document.head.appendChild(st);
 }
 
+/**
+ * รายการ path ไฟล์แนบของหนังสือ (documents.file เป็นได้ทั้ง path เดียวและ JSON array)
+ *   + ชื่อไฟล์ที่ผู้ใช้ตั้งไว้ (documents.file_names เป็น JSON array ตามลำดับ index)
+ *   ใช้โดย openPostalFromRegistry() — ผู้ใช้แจ้ง 17 ธ.ค. 2569
+ */
+function docAttachmentPaths(row) {
+  const raw = row && row.file;
+  if (!raw) return [];
+  try { const arr = JSON.parse(raw); return Array.isArray(arr) ? arr : [raw]; } catch (_e) { return [raw]; }
+}
+function docAttachmentNames(row) {
+  const raw = row && row.file_names;
+  if (!raw) return [];
+  try { const arr = JSON.parse(raw); return Array.isArray(arr) ? arr.map(String) : []; } catch (_e) { return []; }
+}
+/** ตั้งชื่อไฟล์ให้มีนามสกุลเหมือนต้นฉบับ (ชื่อที่ผู้ใช้ตั้งอาจไม่มีนามสกุล) */
+function postalFileDisplayName(given, path) {
+  const base = String(path || '').split('/').pop() || 'file';
+  const ext = (base.match(/\.[A-Za-z0-9]+$/) || [''])[0];
+  const name = String(given || '').trim();
+  if (!name) return base;
+  return /\.[A-Za-z0-9]+$/.test(name) ? name : name + ext;
+}
+/** ดาวน์โหลดไฟล์แนบของหนังสือกลับมาเป็น File object (หน้าส่งไปรษณีย์รับได้เฉพาะ File) */
+async function loadDocAttachmentsAsFiles(row) {
+  const paths = docAttachmentPaths(row);
+  const names = docAttachmentNames(row);
+  const out = [];
+  for (let i = 0; i < paths.length; i += 1) {
+    const p = String(paths[i] || '').trim();
+    if (!p) continue;
+    try {
+      const res = await fetch('/uploads/' + UI.encodePath(p));
+      if (!res.ok) continue;
+      const blob = await res.blob();
+      out.push(new File([blob], postalFileDisplayName(names[i], p), { type: blob.type || 'application/octet-stream' }));
+    } catch (_e) { /* ข้ามไฟล์ที่โหลดไม่ได้ */ }
+  }
+  return out;
+}
+
 export const DocumentsView = {
   async openSendForm(senderType) {
     const isSchool = senderType === 'school' || senderType === 'school_to_school';
@@ -547,6 +588,25 @@ export const DocumentsView = {
         window.__P2_RERENDER__();
       } catch (e) { UI.toast(e.message, 'error'); }
     }
+  },
+
+  /**
+   * ✉ ส่งไปรษณีย์ภายในเขต — เปิดจากปุ่มซองจดหมาย (✉️) ในแท็บ ▭ ทะเบียนหนังสือรับ
+   *   (ผู้ใช้แจ้ง 17 ธ.ค. 2569: เดิมปุ่มเรียก DocumentsView.openPostalFromRegistry(r)
+   *    แต่ไม่มีฟังก์ชันนี้อยู่จริง → กดแล้วไม่มีอะไรเกิดขึ้น)
+   *   ★ ดาวน์โหลดไฟล์แนบทั้งหมดของหนังสือมาด้วย + เติมเรื่อง/ข้อความ/วันที่/เลขที่/เลขรับของต้นฉบับ
+   */
+  async openPostalFromRegistry(row) {
+    if (!row) return;
+    let files = [];
+    try { files = await loadDocAttachmentsAsFiles(row); } catch (_e) { files = []; }
+    await this.openPostalForm(files, {
+      title: row.title || '',
+      message: row.body_text || '',
+      date: row.date || '',
+      doc_no: row.doc_no || '',
+      reg_no: row.reg_no || '',
+    });
   },
 
   /** ✉ ส่งไปรษณีย์ภายในเขต */

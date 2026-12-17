@@ -1975,6 +1975,22 @@ check(/ORDER BY \(TRIM\(COALESCE\(d\.reg_no, ''\)\) REGEXP '\^\[0-9\]\+\$'\) DES
   /CAST\(TRIM\(d\.reg_no\) AS UNSIGNED\) ELSE 0 END DESC/.test(regRouteSrc),
   'เซิร์ฟเวอร์: /my-incoming-registered เรียงตามเลขหนังสือรับตัวเลขมาก→น้อย (ไม่ใช่ตาม id)');
 
+/* ── [70] ทะเบียนหนังสือรับ: ปุ่มส่งไปรษณีย์ภายในเขต + ปุ่มแก้ไขเปิดฟอร์มลงทะเบียนรับหนังสือ (ผู้ใช้แจ้ง 17 ธ.ค. 2569) ── */
+console.log('\n[70] ทะเบียนหนังสือรับ: ปุ่ม ✉️ ส่งไปรษณีย์ภายในเขต + ปุ่ม ✎ แก้ไขเปิด ▼ ลงทะเบียนรับหนังสือ');
+
+const docsPageBtnsSrc = readFileSync(join(ROOT, 'src', 'pages', 'DocumentsPage.vue'), 'utf8');
+const docsViewBtnsSrc = readFileSync(join(ROOT, 'src', 'views', 'DocumentsView.js'), 'utf8');
+check(/DocumentsView\.openPostalFromRegistry\(r\)/.test(docsPageBtnsSrc) &&
+  /async openPostalFromRegistry\(row\)/.test(docsViewBtnsSrc),
+  'ปุ่มซองจดหมายในทะเบียนหนังสือรับ → มีฟังก์ชัน openPostalFromRegistry จริง');
+check(/loadDocAttachmentsAsFiles\(row\)/.test(docsViewBtnsSrc) &&
+  /new File\(\[blob\], postalFileDisplayName/.test(docsViewBtnsSrc) &&
+  /await this\.openPostalForm\(files, \{/.test(docsViewBtnsSrc),
+  'openPostalFromRegistry: ดึงไฟล์แนบของหนังสือเป็น File + เติมข้อมูลต้นฉบับแล้วเปิดฟอร์มส่งไปรษณีย์');
+check(/currentType\.value === 'incoming' \|\| currentType\.value === 'incoming_reg'/.test(docsPageBtnsSrc) &&
+  /String\(row\.sender_type \|\| ''\) === 'school'[\s\S]{0,80}?openIncomingForm\(row\)/.test(docsPageBtnsSrc),
+  'ปุ่ม ✎ ของหนังสือจากโรงเรียนในแท็บหนังสือรับ/ทะเบียนหนังสือรับ → เปิดฟอร์ม ▼ ลงทะเบียนรับหนังสือ');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);
