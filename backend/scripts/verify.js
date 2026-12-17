@@ -229,6 +229,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบลบหนังสือแยกฝั่งต้นทาง/ปลายทาง — อีกฝ่ายยังเห็นรายการเหมือนเดิม]');
+  results.push(run('test-doc-delete-sides', [path.join(__dirname, 'test-doc-delete-sides.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบพนักงานขับรถซ้ำ — ชื่อ + วันที่ + เวลา ตรงกับรายการอื่น → แจ้งเตือนและบล็อก]');
   results.push(run('test-vehicle-driver-clash', [path.join(__dirname, 'test-vehicle-driver-clash.js')], {
     env: { TEST_BASE_URL },

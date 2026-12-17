@@ -1815,6 +1815,17 @@ ph2_project/
   - ปุ่ม ✎ (`openEditForm` ใน `DocumentsPage.vue`): แถวในแท็บ `incoming` / `incoming_reg` ที่ `doc_type=outgoing` และ
     `sender_type=school` → เปิด `openIncomingForm(row)` (`▼ ลงทะเบียนรับหนังสือ`) แทน `openOutgoingForm(row)`
   - เทสต์: `frontend/scripts/check-form-wiring.mjs` หัวข้อ [70]
+- **ลบหนังสือแยกฝั่งต้นทาง/ปลายทาง** (ผู้ใช้สั่ง 17 ธ.ค. 2569)
+  - ตาราง `document_hides` (`document_id`, `side`, `party`, `created_by`, FK `ON DELETE CASCADE`)
+    · ต้นทางลบ → `side = 'sender'`, `party = ''` · ปลายทางลบ → `side = 'recipient'`, `party = 'office'` หรือ `'school:<รหัส>'`
+  - `DELETE /documents/:id?side=sender|recipient` → `INSERT IGNORE` ลง `document_hides` **ไม่ลบแถว documents/ไฟล์/ผู้รับ**
+    · ไม่ส่ง `side` = ลบจริงเหมือนเดิม (เอกสารคำสั่ง/รับรอง/เกียรติบัตร)
+  - หน้าเว็บ `removeDoc()`: แท็บ `outgoing`/`outgoing_reg` → `?side=sender` · `incoming`/`incoming_reg` → `?side=recipient`
+  - กรองรายการที่ซ่อนแล้ว: `/documents?doc_type=outgoing` · `/my-outgoing-registered` (sender)
+    · `/my-incoming` · `/my-incoming-registered` (recipient ตาม `docRecipientParty(req.user)`)
+    · `/doc-badges` (`incoming`, `incoming_reg`, `outgoing`) · `/my-pending` (`documentsUnread`, `docReturned`)
+  - เทสต์: `backend/scripts/test-doc-delete-sides.js` (21 ข้อ · อยู่ใน `npm run verify`)
+    + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [71]
 - **หน้าข้อมูลพื้นฐาน สพป. — เลื่อนหัวข้อขึ้น/ลงได้อิสระ** (ผู้ใช้สั่ง 8 ธ.ค. 2569)
   - โหมด "✎ แก้ไขข้อมูล" แต่ละหัวข้อมีปุ่ม **↑ ขึ้น / ↓ ลง** (`moveSection(i, ±1)`)
     · ปุ่ม "↑" ปิดที่หัวข้อแรก · "↓" ปิดที่หัวข้อสุดท้าย

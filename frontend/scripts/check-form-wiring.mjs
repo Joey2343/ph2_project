@@ -1991,6 +1991,29 @@ check(/currentType\.value === 'incoming' \|\| currentType\.value === 'incoming_r
   /String\(row\.sender_type \|\| ''\) === 'school'[\s\S]{0,80}?openIncomingForm\(row\)/.test(docsPageBtnsSrc),
   'ปุ่ม ✎ ของหนังสือจากโรงเรียนในแท็บหนังสือรับ/ทะเบียนหนังสือรับ → เปิดฟอร์ม ▼ ลงทะเบียนรับหนังสือ');
 
+/* ── [71] ลบหนังสือแยกฝั่งต้นทาง/ปลายทาง — อีกฝ่ายยังเห็นรายการเหมือนเดิม (ผู้ใช้สั่ง 17 ธ.ค. 2569) ── */
+console.log('\n[71] ลบหนังสือแยกฝั่งต้นทาง/ปลายทาง (document_hides)');
+
+const dbHideSrc = readFileSync(join(ROOT, '..', 'backend', 'db.js'), 'utf8');
+check(/document_hides/.test(dbHideSrc) && /side/.test(dbHideSrc) && /party/.test(dbHideSrc),
+  'ฐานข้อมูล: มีตาราง document_hides เก็บการลบแยกฝั่ง (sender / recipient)');
+
+const adminHideSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'admin.js'), 'utf8');
+check(/function docRecipientParty\(user\)/.test(adminHideSrc) &&
+  /INSERT IGNORE INTO document_hides \(document_id, side, party, created_by\)/.test(adminHideSrc),
+  'เซิร์ฟเวอร์: DELETE /documents/:id?side=sender|recipient บันทึกการซ่อนแทนการลบแถวจริง');
+check((adminHideSrc.match(/FROM document_hides h WHERE h\.document_id = d\.id AND h\.side = 'sender'/g) || []).length >= 2 &&
+  (adminHideSrc.match(/FROM document_hides h WHERE h\.document_id = d\.id AND h\.side = 'recipient'/g) || []).length >= 3,
+  'เซิร์ฟเวอร์: กรองรายการที่ถูกซ่อนในหนังสือส่ง/หนังสือรับ/ทะเบียนหนังสือรับและ badge');
+
+const opsHideSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'ops.js'), 'utf8');
+check(/FROM document_hides h WHERE h\.document_id = d\.id AND h\.side = 'recipient'/.test(opsHideSrc),
+  'เซิร์ฟเวอร์: นับหนังสือยังไม่อ่านหน้าแรก (documentsUnread) ไม่รวมรายการที่ปลายทางลบแล้ว');
+
+const docsPageHideSrc = readFileSync(join(ROOT, 'src', 'pages', 'DocumentsPage.vue'), 'utf8');
+check(/const side = \(t === 'outgoing' \|\| t === 'outgoing_reg'\) \? 'sender'/.test(docsPageHideSrc) &&
+  /\?side=' \+ side/.test(docsPageHideSrc),
+  'หน้าเว็บ: ปุ่มลบส่ง side=sender (หนังสือส่ง) / side=recipient (หนังสือรับ) ให้เซิร์ฟเวอร์');
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);

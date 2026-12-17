@@ -689,7 +689,17 @@ async function removeDoc(r) {
   const ok = await UI.confirm(`ต้องการลบหนังสือ "${r.title}" ใช่หรือไม่?`, { danger: true, okText: 'ลบ' });
   if (!ok) return;
   try {
-    const res = await api.del('/documents/' + r.id);
+    /*
+     * บอกฝั่งที่กำลังลบ — ผู้ใช้สั่ง 17 ธ.ค. 2569
+     *   · หนังสือส่ง/ทะเบียนหนังสือส่ง (outgoing/outgoing_reg) → side=sender (ลบเฉพาะฝั่งต้นทาง)
+     *   · หนังสือรับ/ทะเบียนหนังสือรับ (incoming/incoming_reg)       → side=recipient (ลบเฉพาะฝั่งผู้รับ)
+     *   · เอกสารอื่น (คำสั่ง/รับรอง/เกียรติบัตร) → ลบจริงเหมือนเดิม (ไม่ส่ง side)
+     */
+    const t = currentType.value;
+    const side = (t === 'outgoing' || t === 'outgoing_reg') ? 'sender'
+      : (t === 'incoming' || t === 'incoming_reg') ? 'recipient' : '';
+    const url = '/documents/' + r.id + (side ? '?side=' + side : '');
+    const res = await api.del(url);
     UI.toast(res.message);
     // เอาแถวออกทันที ตารางไม่ต้องหายไปทั้งหน้า
     if (!removeRow(docs.value, r.id)) load();

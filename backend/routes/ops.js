@@ -13,6 +13,7 @@ const cleanup = require('../lib/cleanup');
 const staffSort = require('../lib/staff-sort');
 const userSnapshot = require('../lib/user-snapshot');
 const { uploadVehicles, uploadErrorHandler, deleteUploadedFile } = require('../lib/uploads');
+const { schoolCodeOf } = require('../lib/school-code');
 
 const router = express.Router();
 
@@ -880,11 +881,20 @@ router.get('/my-pending', auth.requireAuth, async (req, res) => {
    */
   // หนังสือที่ส่งมาให้ฉันแล้วยังไม่ได้เปิดอ่าน
   //   · หนังสือที่ "ฉันเป็นคนส่ง" ถือว่าอ่านแล้ว (ตรงกับ CASE is_read ของ /my-incoming)
+  // ฝ่ายผู้รับสำหรับ document_hides (ต้องตรงกับ docRecipientParty ใน routes/admin.js)
+  const docParty = String((req.user && req.user.user_group) || '') === 'school'
+    ? 'school:' + ((() => {
+        let code = String((req.user && req.user.current_school) || '').trim().split(' ')[0];
+        if (!/^\d{7,8}$/.test(code)) code = schoolCodeOf(req.user);
+        return code || '';
+      })())
+    : 'office';
   const documentsUnread = (await db.prepare(`SELECT COUNT(*) c FROM document_recipients dr
     JOIN documents d ON d.id = dr.document_id
     WHERE dr.user_id = ? AND dr.is_read = 0
       AND d.doc_type NOT IN ('honor','order','certificate')
-      AND NOT (d.sender_type = 'office' AND d.created_by = ?)`).get(uid, uid)).c;
+      AND NOT (d.sender_type = 'office' AND d.created_by = ?)
+      AND NOT EXISTS (SELECT 1 FROM document_hides h WHERE h.document_id = d.id AND h.side = 'recipient' AND h.party = ?)`).get(uid, uid, docParty)).c;
   // สมาชิกใหม่ที่รออนุมัติ (admin เท่านั้น)
   const pendingUsers = req.user.role === 'admin'
     ? (await db.prepare("SELECT COUNT(*) c FROM users WHERE status = 'pending'").get()).c
@@ -903,8 +913,9 @@ router.get('/my-pending', auth.requireAuth, async (req, res) => {
   const [memo, memoReturned, docReturned] = await Promise.all([
     count("SELECT COUNT(*) c FROM memos WHERE user_id = ? AND status = 'submitted'"),
     count("SELECT COUNT(*) c FROM memos WHERE user_id = ? AND status = 'returned'"),
-    // หนังสือของผู้ใช้ที่ สพป. ส่งกลับมาให้แก้ไข (เฉพาะหนังสือที่ตัวผู้ใช้เป็นผู้สร้าง)
-    count("SELECT COUNT(*) c FROM documents WHERE created_by = ? AND status = 'returned'"),
+    // หนังสือของผู้ใช้ที่ สพป. ส่งกลับมาให้แก้ไข (เฉพาะหนังสือที่ตัวผู้ใช้เป็นผู้สร้าง — ไม่นับที่ต้นทางลบแล้ว)
+    count("SELECT COUNT(*) c FROM documents d WHERE d.created_by = ? AND d.status = 'returned'"
+      + " AND NOT EXISTS (SELECT 1 FROM document_hides h WHERE h.document_id = d.id AND h.side = 'sender')"),
   ]);
 
   res.json({

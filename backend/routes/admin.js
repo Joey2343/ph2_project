@@ -510,6 +510,8 @@ router.get('/documents', auth.requireAuth, async (req, res) => {
     args.push(doc_type);
     // For outgoing documents, only show documents created by current user
     if (doc_type === 'outgoing') {
+      // ต้นทางลบออกจากรายการของตัวเองแล้ว → ไม่แสดงใน "หนังสือส่ง" (ปลายทางยังเห็นผ่าน /my-incoming)
+      sql += " AND NOT EXISTS (SELECT 1 FROM document_hides h WHERE h.document_id = d.id AND h.side = 'sender')";
       sql += ' AND (d.sender_type IS NULL OR d.sender_type != ?)';
       args.push('registered');
       if (req.user.user_group === 'school') {
@@ -679,10 +681,23 @@ router.get('/doc-subjects', auth.requireAuth, async (req, res) => {
  *   outgoing_reg / order / honor   ไม่มีรายการค้าง (คืน 0)
  *   certificate     หนังสือรับรองที่ยังไม่เสร็จ (admin/เจ้าหน้าที่หนังสือรับรอง)
  */
+/**
+ * ฝ่าย "ปลายทาง" ของผู้ใช้สำหรับ document_hides: 'office' หรือ 'school:<รหัสโรงเรียน>'
+ *   ใช้ active school เดียวกับ /my-incoming (current_school ก่อน แล้วค่อย schoolCodeOf)
+ */
+function docRecipientParty(user) {
+  const isSchool = String((user && user.user_group) || '') === 'school';
+  if (!isSchool) return 'office';
+  let code = String((user && user.current_school) || '').trim().split(' ')[0];
+  if (!/^\d{7,8}$/.test(code)) code = schoolCodeOf(user);
+  return 'school:' + (code || '');
+}
+
 router.get('/doc-badges', auth.requireAuth, async (req, res) => {
   const uid = Number(req.user.id);
   const isSchool = req.user.user_group === 'school';
   const isAdmin = req.user.role === 'admin';
+  const docParty = docRecipientParty(req.user);
   const zero = {
     incoming: 0, incoming_school: 0, incoming_office: 0,
     outgoing: 0, incoming_reg: 0, outgoing_reg: 0, order: 0, certificate: 0, honor: 0,
@@ -704,7 +719,9 @@ router.get('/doc-badges', auth.requireAuth, async (req, res) => {
         * หนังสือที่ "ฉันเป็นคนส่ง" ถือว่าอ่านแล้ว (ตรงกับ CASE is_read ของ /my-incoming)
         *   ไม่งั้นป้ายจะนับเพิ่มทั้งที่ในลิสต์แสดง "อ่านแล้ว" (ผู้ใช้แจ้ง 9 ธ.ค. 2569: ป้าย 2 แต่เห็น 1)
         */
-       AND NOT (d.sender_type = 'office' AND d.created_by = ?)`).get(uid, uid);
+       AND NOT (d.sender_type = 'office' AND d.created_by = ?)
+       /* ซ่อนหนังสือที่ปลายทางฝ่ายนี้ลบออกจากกล่องรับแล้ว (document_hides) — ผู้ใช้สั่ง 17 ธ.ค. 2569 */
+       AND NOT EXISTS (SELECT 1 FROM document_hides h WHERE h.document_id = d.id AND h.side = 'recipient' AND h.party = ?)`).get(uid, uid, docParty);
   const schoolC = Number(unread && unread.school_c) || 0;
   const officeC = Number(unread && unread.office_c) || 0;
   out.incoming_school = schoolC;
@@ -712,8 +729,9 @@ router.get('/doc-badges', auth.requireAuth, async (req, res) => {
   // incoming = จำนวนแถวผู้รับที่ยังไม่อ่านทั้งหมด (ตรงกับ documentsUnread ของหน้าแรกเสมอ)
   out.incoming = Number(unread && unread.total_c) || 0;
 
-  // ② หนังสือส่งที่ถูกส่งกลับมาให้แก้ไข (ของฉัน)
-  const ret = await db.prepare("SELECT COUNT(*) c FROM documents WHERE created_by = ? AND status = 'returned'").get(uid);
+  // ② หนังสือส่งที่ถูกส่งกลับมาให้แก้ไข (ของฉัน) — ไม่นับที่ต้นทางลบออกจากรายการแล้ว
+  const ret = await db.prepare("SELECT COUNT(*) c FROM documents d WHERE d.created_by = ? AND d.status = 'returned'"
+    + " AND NOT EXISTS (SELECT 1 FROM document_hides h WHERE h.document_id = d.id AND h.side = 'sender')").get(uid);
   out.outgoing = Number(ret && ret.c) || 0;
 
   // ③ ทะเบียนหนังสือรับ: หนังสือจากโรงเรียนที่ยังไม่ลงทะเบียน **และอยู่ในกล่องรับของฉัน**
@@ -722,7 +740,8 @@ router.get('/doc-badges', auth.requireAuth, async (req, res) => {
   if (!isSchool && (isAdmin || await isOfficeDocStaff(req.user))) {
     const reg = await db.prepare(`SELECT COUNT(*) c FROM documents d
        WHERE d.sender_type = 'school' AND d.doc_type = 'outgoing' AND COALESCE(d.is_registered, 0) = 0
-         AND EXISTS (SELECT 1 FROM document_recipients r WHERE r.document_id = d.id AND r.user_id = ?)`).get(uid);
+         AND EXISTS (SELECT 1 FROM document_recipients r WHERE r.document_id = d.id AND r.user_id = ?)
+         AND NOT EXISTS (SELECT 1 FROM document_hides h WHERE h.document_id = d.id AND h.side = 'recipient' AND h.party = ?)`).get(uid, docParty);
     out.incoming_reg = Number(reg && reg.c) || 0;
   }
 
@@ -1438,6 +1457,20 @@ router.delete('/documents/:id', auth.requireAuth, async (req, res) => {
     if (!isOfficeClerk && row.created_by !== req.user.id && !isSchoolClerkOfDoc) {
       return res.status(403).json({ error: 'ไม่มีสิทธิ์ลบหนังสือนี้' });
     }
+  }
+  /*
+   * ลบ "เฉพาะฝั่งของตัวเอง" (ผู้ใช้สั่ง 17 ธ.ค. 2569)
+   *   frontend ส่ง ?side=sender (ต้นทาง/หนังสือส่ง) หรือ ?side=recipient (ปลายทาง/หนังสือรับ)
+   *   · ต้นทางลบ → ซ่อนจากรายการฝั่งต้นทาง/หนังสือส่ง (ผู้รับยังเห็นหนังสือเดิมครบ)
+   *   · ปลายทางลบ → ซ่อนจากกล่องรับ/ทะเบียนฝั่งผู้รับ (ต้นทางยังเห็นหนังสือเดิมครบ)
+   *   ไม่ลบแถว documents/ไฟล์/ผู้รับ → อีกฝ่ายไม่ได้รับผลกระทบ
+   */
+  const side = String((req.query && req.query.side) || (req.body && req.body.side) || '').trim();
+  if (side === 'sender' || side === 'recipient') {
+    const party = side === 'recipient' ? docRecipientParty(req.user) : '';
+    await db.prepare('INSERT IGNORE INTO document_hides (document_id, side, party, created_by) VALUES (?,?,?,?)')
+      .run(row.id, side, party, req.user.id);
+    return res.json({ ok: true, message: 'ลบหนังสือเรียบร้อย' });
   }
   if (row.file) deleteUploadedFile(row.file);
   if (row.honor_saved_file) deleteUploadedFile(row.honor_saved_file); // ลบไฟล์เกียรติบัตรที่บันทึกไว้ด้วย
@@ -2497,6 +2530,9 @@ router.get('/my-incoming', auth.requireAuth, async (req, res) => {
       params.push(activeCode, activeCode + '%');
     }
   }
+  // ซ่อนรายการที่ "ปลายทางฝ่ายนี้" ลบออกจากกล่องรับแล้ว (document_hides) — ผู้ใช้สั่ง 17 ธ.ค. 2569
+  sql += " AND NOT EXISTS (SELECT 1 FROM document_hides h WHERE h.document_id = d.id AND h.side = 'recipient' AND h.party = ?)";
+  params.push(docRecipientParty(req.user));
   /*
    * ผู้ใช้สั่ง 1 ธ.ค. 2569: "หนังสือที่ส่งไปสถานศึกษา → ทุกคนในสถานศึกษาได้รับหนังสือ"
    *   → ไม่กรองด้วยวันที่สมัครของผู้ใช้ในหน้านี้ (เดิมบัญชีที่สมัครหลังหนังสือมาถึงจะไม่เห็น)
@@ -2754,6 +2790,9 @@ router.get('/my-incoming-registered', auth.requireAuth, async (req, res) => {
   const wg1 = (req.query.workgroup || '').trim();
   if (wg1) { const sf = sangkadFilter(wg1); sql += sf.clause; params.push(...sf.args); }
   if (q) { sql += ` AND (d.title LIKE ? OR d.doc_no LIKE ? OR d.from_org LIKE ? OR d.to_org LIKE ?)`; const like = '%' + q + '%'; params.push(like, like, like, like); }
+  // ซ่อนรายการที่ปลายทางฝ่ายนี้ลบออกจากทะเบียนแล้ว (document_hides) — ผู้ใช้สั่ง 17 ธ.ค. 2569
+  sql += " AND NOT EXISTS (SELECT 1 FROM document_hides h WHERE h.document_id = d.id AND h.side = 'recipient' AND h.party = ?)";
+  params.push(docRecipientParty(req.user));
   /*
    * เรียงตาม "เลขหนังสือรับ" ล่าสุด (ค่าตัวเลขมากสุด) ขึ้นบนสุด — ผู้ใช้สั่ง 17 ธ.ค. 2569
    *   เดิมเรียงตาม d.id DESC ทำให้เลข 16199 (บันทึกก่อน) จมอยู่ใต้ 16197/16198 ที่บันทึกทีหลัง
@@ -2805,6 +2844,8 @@ router.get('/my-outgoing-registered', auth.requireAuth, async (req, res) => {
   const wg2 = (req.query.workgroup || '').trim();
   if (wg2) { const sf = sangkadFilter(wg2); sql += sf.clause; params.push(...sf.args); }
   if (q) { sql += ' AND (d.title LIKE ? OR d.doc_no LIKE ? OR d.from_org LIKE ? OR d.to_org LIKE ?)'; const like = '%' + q + '%'; params.push(like, like, like, like); }
+  // ซ่อนรายการที่ต้นทางลบออกจากรายการแล้ว (document_hides side=sender) — ผู้ใช้สั่ง 17 ธ.ค. 2569
+  sql += " AND NOT EXISTS (SELECT 1 FROM document_hides h WHERE h.document_id = d.id AND h.side = 'sender' AND h.party = '')";
   sql += ' ORDER BY d.id DESC';
   const docs = await db.prepare(sql).all(...params);
   res.json({ documents: await prepareDocRows(docs, req) });

@@ -232,6 +232,25 @@ CREATE TABLE IF NOT EXISTS \`document_school_targets\` (
  * ตอนนี้ย้ายมาเก็บที่ตารางนี้ → ตั้งครั้งเดียวใช้ได้ตลอด แม้เปลี่ยนคน
  * (ยังเขียนสำเนาลง document_staff.doc_prefix เพื่อความเข้ากันได้กับโค้ดเดิม)
  */
+/*
+ * การลบหนังสือ "เฉพาะฝั่งของตัวเอง" (ผู้ใช้สั่ง 17 ธ.ค. 2569)
+ *   · ต้นทางลบ → side='sender' (party = '')
+ *   · ปลายทางลบ → side='recipient' (party = 'office' หรือ 'school:<รหัสโรงเรียน>')
+ *   ไม่ลบแถว documents จริง → อีกฝ่ายยังเห็นหนังสือ/ไฟล์แนบครบเหมือนเดิม
+ *   (รายการที่ซ่อนแล้วจะถูกกรองออกจากรายการ/ป้ายแจ้งเตือนเฉพาะฝ่ายนั้น)
+ */
+CREATE TABLE IF NOT EXISTS \`document_hides\` (
+  \`id\` int(11) NOT NULL AUTO_INCREMENT,
+  \`document_id\` int(11) NOT NULL,
+  \`side\` varchar(16) COLLATE utf8mb4_bin NOT NULL,
+  \`party\` varchar(64) COLLATE utf8mb4_bin NOT NULL DEFAULT '',
+  \`created_by\` int(11) DEFAULT NULL,
+  \`created_at\` varchar(30) NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (\`id\`),
+  UNIQUE KEY \`doc_side_party\` (\`document_id\`,\`side\`,\`party\`),
+  CONSTRAINT \`document_hides_ibfk_1\` FOREIGN KEY (\`document_id\`) REFERENCES \`documents\` (\`id\`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
 CREATE TABLE IF NOT EXISTS \`school_doc_prefix\` (
   \`school_code\` varchar(20) NOT NULL,
   \`doc_prefix\` varchar(255) COLLATE utf8mb4_bin DEFAULT '',
