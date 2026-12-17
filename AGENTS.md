@@ -1826,6 +1826,11 @@ ph2_project/
     · `/doc-badges` (`incoming`, `incoming_reg`, `outgoing`) · `/my-pending` (`documentsUnread`, `docReturned`)
   - เทสต์: `backend/scripts/test-doc-delete-sides.js` (21 ข้อ · อยู่ใน `npm run verify`)
     + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [71]
+- **แบบฟอร์มบันทึกข้อความ (`MemoDoc.vue`): วันที่กึ่งกลางหัวเรื่อง + เอาเส้นใต้ส่วน "เรียน" ออก** (ผู้ใช้สั่ง 17 ธ.ค. 2569)
+  - `วันที่` ในบรรทัด "ที่ / วันที่" ถูกวางด้วย `.memo-date-center` (`position:absolute; left:0; right:72px; text-align:center`)
+    → กึ่งกลางตรงกับ `บันทึกข้อความ` (`.memo-doc-head` มี `padding-right:72px`) · ไม่กระทบ `ที่` ด้านซ้าย
+  - ลบ `<div class="memo-divider"></div>` (เส้นคั่น/เส้นใต้ใต้ "เรียน") ออก — คลาสใน theme.css ไม่ได้แก้
+  - เทสต์: `frontend/scripts/check-form-wiring.mjs` หัวข้อ [72]
 - **หน้าข้อมูลพื้นฐาน สพป. — เลื่อนหัวข้อขึ้น/ลงได้อิสระ** (ผู้ใช้สั่ง 8 ธ.ค. 2569)
   - โหมด "✎ แก้ไขข้อมูล" แต่ละหัวข้อมีปุ่ม **↑ ขึ้น / ↓ ลง** (`moveSection(i, ±1)`)
     · ปุ่ม "↑" ปิดที่หัวข้อแรก · "↓" ปิดที่หัวข้อสุดท้าย

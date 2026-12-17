@@ -147,12 +147,18 @@ const cols = computed(() => ({
       <span>{{ officeLine }}</span>
     </div>
 
-    <!-- บรรทัดที่ 2: ที่ + วันที่ -->
-    <div class="memo-line">
+    <!--
+      บรรทัดที่ 2: ที่ + วันที่
+      ผู้ใช้สั่ง 17 ธ.ค. 2569: ย้าย "วันที่" มากึ่งกลางตรงกับข้อความส่วนหัว "บันทึกข้อความ"
+      (หัวใช้ padding-right 72px → วันที่ใช้ right: 72px และ text-align: center ให้ศูนย์กลางตรงกัน)
+    -->
+    <div class="memo-line memo-meta-line">
       <span class="memo-label">ที่ </span>
       <span>{{ m.doc_no || '' }}</span>
-      <span class="memo-label" style="margin-left: 50px">วันที่ </span>
-      <span>{{ UI.thaiDate(m.date) }}</span>
+      <span class="memo-date-center">
+        <span class="memo-label">วันที่ </span>
+        <span>{{ UI.thaiDate(m.date) }}</span>
+      </span>
     </div>
 
     <!-- บรรทัดที่ 3: เรื่อง -->
@@ -166,7 +172,7 @@ const cols = computed(() => ({
       <span>{{ m.to_text || 'ผู้อำนวยการสำนักงานเขตพื้นที่การศึกษาประถมศึกษาแพร่ เขต 2' }}</span>
     </div>
 
-    <div class="memo-divider"></div>
+    <!-- ผู้ใช้สั่ง 17 ธ.ค. 2569: นำเส้นใต้ส่วน "เรียน" (memo-divider) ออก -->
 
     <div class="memo-content" v-html="m.content || '-'"></div>
 
@@ -218,4 +224,16 @@ const cols = computed(() => ({
 
 <style scoped>
 /* ใช้คลาสจาก theme.css ของเดิมทั้งหมด */
+
+/* วันที่บรรทัด "ที่ / วันที่" — จัดกึ่งกลางให้ตรงกับหัวเรื่อง "บันทึกข้อความ" (ผู้ใช้สั่ง 17 ธ.ค. 2569) */
+.memo-meta-line { position: relative; }
+.memo-date-center {
+  position: absolute;
+  left: 0;
+  right: 72px; /* เท่ากับ padding-right ของ .memo-doc-head ใน theme.css */
+  top: 0;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
 </style>

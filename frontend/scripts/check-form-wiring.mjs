@@ -2014,6 +2014,15 @@ const docsPageHideSrc = readFileSync(join(ROOT, 'src', 'pages', 'DocumentsPage.v
 check(/const side = \(t === 'outgoing' \|\| t === 'outgoing_reg'\) \? 'sender'/.test(docsPageHideSrc) &&
   /\?side=' \+ side/.test(docsPageHideSrc),
   'หน้าเว็บ: ปุ่มลบส่ง side=sender (หนังสือส่ง) / side=recipient (หนังสือรับ) ให้เซิร์ฟเวอร์');
+/* ── [72] แบบฟอร์มบันทึกข้อความ: วันที่กึ่งกลางหัวเรื่อง + เอาเส้นใต้ส่วนเรียนออก (ผู้ใช้สั่ง 17 ธ.ค. 2569) ── */
+console.log('\n[72] บันทึกข้อความ: วันที่กึ่งกลาง "บันทึกข้อความ" + เอาเส้นใต้ส่วนเรียนออก');
+
+const memoDocLayoutSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'MemoDoc.vue'), 'utf8');
+check(/class="memo-date-center"/.test(memoDocLayoutSrc) &&
+  /\.memo-date-center \{[\s\S]{0,260}?position: absolute;[\s\S]{0,200}?right: 72px;[\s\S]{0,120}?text-align: center;/.test(memoDocLayoutSrc),
+  'วันที่ถูกจัดกึ่งกลางตรงกับข้อความส่วนหัว "บันทึกข้อความ" (right: 72px = padding-right ของหัว)');
+check(!/class="memo-divider"/.test(memoDocLayoutSrc),
+  'นำเส้นใต้ (memo-divider) ใต้ส่วน "เรียน" ออกแล้ว');
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);
