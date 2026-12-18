@@ -7,19 +7,14 @@
  * ต่างจาก TravelDecide.vue: ขั้นนี้ไม่มีตัวเลือก checkbox แต่มีช่องข้อความอิสระ
  * ค่าเริ่มต้น "เห็นควรอนุญาต" และผู้อนุมัติแก้ได้ทั้งหมด
  *
- * ผู้ใช้สั่ง 12 พ.ย. 2569: แท็บ "ลาป่วย ลากิจ ลาคลอด (สถานศึกษา)"
- *   → เพิ่มส่วน "ตัวเลือกตำแหน่ง" **ก่อน** ส่วน "ความเห็นผู้บังคับบัญชา"
- *
  * ผู้ใช้สั่ง 18 ธ.ค. 2569:
- *   · ทั้งสาย สพป. และสถานศึกษา → มีตัวเลือกตำแหน่งก่อนความเห็น
  *   · เพิ่มส่วน "เลือกผู้อนุมัติ" (คอลัมน์ ❸ ผู้อนุมัติ ของหน้าตั้งค่าตามกลุ่มผู้ขอ)
  *     คนที่เลือกจะกลายเป็นผู้อนุมัติขั้นสุดท้ายของคำขอใบนั้น
+ *   · เอาส่วน "กรุณาเลือกตำแหน่งที่จะอนุมัติ/อนุญาต" ออก (ไม่ต้องเลือกตำแหน่งในขั้นนี้)
  */
 import { ref, computed, watch } from 'vue';
 import api from '../../api/client.js';
 import { UI } from '../../ui/ui.js';
-import { Auth } from '../../stores/auth.js';
-import { approvePositionOptions } from '../../lib/approve-position.js';
 import AppModal from './AppModal.vue';
 
 const props = defineProps({
@@ -32,10 +27,6 @@ const emit = defineEmits(['close', 'confirm']);
 
 const DEFAULT_NOTE = 'เห็นควรอนุญาต';
 const note = ref(DEFAULT_NOTE);
-const position = ref('');
-
-/** ตัวเลือกตำแหน่ง — ใช้ชุดเดียวกับหน้าอนุมัติไปราชการ (รอง ผอ.สพป. 3 ตัวเลือก) */
-const posOptions = computed(() => approvePositionOptions(Auth.user && Auth.user.position));
 
 /*
  * เลือกผู้อนุมัติ (คอลัมน์ ❸ ผู้อนุมัติ ของหน้า ⊛ เจ้าหน้าที่การลา (3 ลำดับ))
@@ -64,12 +55,11 @@ async function loadFinalApprovers() {
   }
 }
 
-// เปิดใหม่ทุกครั้งที่เปลี่ยน record/scope — ไม่อีกข้อความ/ตำแหน่ง/ผู้อนุมัติเดิมค้างมาจากรายการก่อน
+// เปิดใหม่ทุกครั้งที่เปลี่ยน record/scope — ไม่อีกข้อความ/ผู้อนุมัติเดิมค้างมาจากรายการก่อน
 watch(
   () => [props.record, props.scope],
   () => {
     note.value = DEFAULT_NOTE;
-    position.value = posOptions.value[0] || '';
     finalApproverId.value = '';
     loadFinalApprovers();
   },
@@ -84,7 +74,6 @@ function confirm() {
   }
   emit('confirm', {
     note: note.value,
-    position: position.value,
     chosen_level3_id: Number(finalApproverId.value) || 0,
   });
 }
@@ -96,16 +85,6 @@ function confirm() {
       <div style="margin-bottom: 15px">
         ต้องการอนุมัติขั้นต้นคำขอลา {{ record.leave_type }} ของ {{ UI.personName(record) }} ใช่หรือไม่?
       </div>
-
-      <!-- ---------- ตัวเลือกตำแหน่ง (ก่อนความเห็น — ทั้งสาย สพป. และสถานศึกษา) ---------- -->
-      <label style="font-weight: 700; display: block; margin-bottom: 5px">กรุณาเลือกตำแหน่งที่จะอนุมัติ/อนุญาต</label>
-      <select
-        id="lv-level1-position"
-        v-model="position"
-        style="width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; margin-bottom: 15px; box-sizing: border-box"
-      >
-        <option v-for="p in posOptions" :key="p" :value="p">{{ p }}</option>
-      </select>
 
       <!-- ---------- เลือกผู้อนุมัติ (คอลัมน์ ❸ ของหน้าตั้งค่าเจ้าหน้าที่การลา) ---------- -->
       <label style="font-weight: 700; display: block; margin-bottom: 5px">เลือกผู้อนุมัติ</label>

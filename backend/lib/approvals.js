@@ -145,12 +145,15 @@ async function leaveApproverCandidates(scope, level) {
  * เลือกผู้อนุมัติไว้ (chosen_level2_id / chosen_level3_id)
  *   · ถ้าไม่ได้เลือก → ใช้สายตามที่ตั้งไว้รายคนเหมือนเดิม
  *   · เลือกแล้วแต่สายที่ตั้งไว้ไม่มีขั้นนั้น → เพิ่มขั้นนั้นเข้าไป (เหมือนระบบไปราชการ)
+ *   · skip_level2 = 1 (ข้ามผู้อนุมัติขั้นต้น — คำขอลาพักผ่อน) → ตัดขั้น 2 ออกจากสาย
+ *     แล้วส่งต่อไปยังขั้น 3 (ผู้อนุมัติ) ที่เลือกไว้เลย
  */
 async function leaveLevelsForRequest(row) {
   if (!row) return [1, 2, 3];
   const base = await leaveChainLevels(row.user_id);
   let levels = base.slice();
-  if (Number(row.chosen_level2_id) && !levels.includes(2)) levels.push(2);
+  if (Number(row.skip_level2)) levels = levels.filter((lv) => Number(lv) !== 2);
+  if (Number(row.chosen_level2_id) && !Number(row.skip_level2) && !levels.includes(2)) levels.push(2);
   if (Number(row.chosen_level3_id) && !levels.includes(3)) levels.push(3);
   return levels.sort((a, b) => a - b);
 }
@@ -158,11 +161,13 @@ async function leaveLevelsForRequest(row) {
 /**
  * ผู้อนุมัติของคำขอใบนั้น ณ ขั้น level
  *   · ถ้าขั้นนั้นมีคนที่เลือกไว้ (chosen_level2_id / chosen_level3_id) → เฉพาะคนนั้น
+ *   · ขั้น 2 ที่ถูกข้าม (skip_level2) → ไม่มีผู้อนุมัติ
  *   · ไม่งั้นใช้ค่าตั้งรายคน/รายชื่อรวมตามเดิม
  * @returns {Promise<number[]>}
  */
 async function leaveApproverIdsForRequest(row, level) {
   const lv = Number(level);
+  if (row && lv === 2 && Number(row.skip_level2)) return [];
   if (row && lv === 2 && Number(row.chosen_level2_id)) return [Number(row.chosen_level2_id)];
   if (row && lv === 3 && Number(row.chosen_level3_id)) return [Number(row.chosen_level3_id)];
   return await leaveApproverIdsFor(row ? row.user_id : 0, lv);

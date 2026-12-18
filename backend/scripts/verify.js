@@ -585,6 +585,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบตรวจสอบคำขอลาพักผ่อน: ข้ามผู้อนุมัติขั้นต้น → ส่งถึงผู้อนุมัติทันที]');
+  results.push(run('test-leave-vacation-skip-level2', [path.join(__dirname, 'test-leave-vacation-skip-level2.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   // บั๊กชนิดเดียวกัน: approval_travel เป็นค่ากลาง ทำให้คอลัมน์ "ผู้อนุมัติ" ที่ตั้งไว้ไม่เคยถูกใช้
   console.log('\n[ทดสอบสายอนุมัติไปราชการ: จำนวนขั้นต้องมาจากคอลัมน์ที่ตั้งรายคน]');
   results.push(run('test-travel-chain', [path.join(__dirname, 'test-travel-chain.js')], {

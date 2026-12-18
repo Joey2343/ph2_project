@@ -1500,12 +1500,34 @@ router.put('/leaves/:id/review', auth.requireAuth, async (req, res) => {
   if (!isAdmin && !isInspector) return res.status(403).json({ error: 'คุณไม่มีสิทธิ์ตรวจสอบคำขอนี้' });
 
   /*
-   * ผู้ตรวจสอบเลือก "ผู้อนุมัติขั้นต้น" (คอลัมน์ ❷ ของหน้าตั้งค่าตามกลุ่มผู้ขอ)
-   *   → คนที่เลือกกลายเป็นผู้อนุมัติขั้นต้นของคำขอใบนั้น (chosen_level2_id)
-   *   ไม่เลือก = ใช้สายตามที่ตั้งไว้รายคนเหมือนเดิม
+   * ตัวเลือกของหน้าตรวจสอบ:
+   *   · ปกติ → เลือก "ผู้อนุมัติขั้นต้น" (คอลัมน์ ❷ → chosen_level2_id)
+   *   · คำขอลาพักผ่อน + ติ๊ก "ข้ามผู้อนุมัติขั้นต้น" → เลือก "ผู้อนุมัติ" (คอลัมน์ ❸ → chosen_level3_id)
+   *     และบันทึก skip_level2 = 1 เพื่อให้สายของคำขอเป็น [1,3] (ส่งถึงผู้อนุมัติเลย)
    */
-  const chosenLevel2Id = Number((req.body || {}).chosen_level2_id) || 0;
-  if (chosenLevel2Id) {
+  const b = req.body || {};
+  const skipLevel2 = b.skip_level2 === true || b.skip_level2 === 1 || b.skip_level2 === '1' || b.skip_level2 === 'true';
+  const chosenLevel2Id = Number(b.chosen_level2_id) || 0;
+  const chosenLevel3Id = Number(b.chosen_level3_id) || 0;
+  if (skipLevel2) {
+    if (row.leave_type !== 'ลาพักผ่อน') {
+      return res.status(400).json({ error: 'ข้ามผู้อนุมัติขั้นต้นใช้ได้เฉพาะคำขอลาพักผ่อนเท่านั้น' });
+    }
+    if (!chosenLevel3Id) {
+      return res.status(400).json({ error: 'กรุณาเลือกผู้อนุมัติเมื่อข้ามผู้อนุมัติขั้นต้น' });
+    }
+    const key = await requesterApproverKey(row.user_id);
+    const scope = key === 'leave_approvers_school' ? 'school' : 'office';
+    const candidates = await approvals.leaveApproverCandidates(scope, 3);
+    if (!candidates.some((c) => Number(c.id) === chosenLevel3Id)) {
+      return res.status(400).json({ error: 'ผู้อนุมัติที่เลือกไม่ได้อยู่ในรายชื่อที่กำหนดไว้' });
+    }
+    await db.prepare('UPDATE leave_requests SET skip_level2 = 1, chosen_level2_id = NULL, chosen_level3_id = ? WHERE id = ?')
+      .run(chosenLevel3Id, id);
+    row.skip_level2 = 1;
+    row.chosen_level2_id = null;
+    row.chosen_level3_id = chosenLevel3Id;
+  } else if (chosenLevel2Id) {
     const key = await requesterApproverKey(row.user_id);
     const scope = key === 'leave_approvers_school' ? 'school' : 'office';
     const candidates = await approvals.leaveApproverCandidates(scope, 2);
@@ -1516,7 +1538,7 @@ router.put('/leaves/:id/review', auth.requireAuth, async (req, res) => {
     row.chosen_level2_id = chosenLevel2Id;
   }
 
-  // สายจริงของผู้ขอคนนี้ (ตั้งไว้ในหน้าเจ้าหน้าที่การลา + ผู้อนุมัติขั้นต้นที่เลือก)
+  // สายจริงของผู้ขอคนนี้ (ตั้งไว้ในหน้าเจ้าหน้าที่การลา + ผู้อนุมัติที่เลือก/ข้ามขั้นต้น)
   const chain = await approvals.leaveLevelsForRequest(row);
   // ตั้งไว้แค่ขั้นเดียว (❶ ผู้ตรวจสอบ) → ไม่ต้องส่งต่อ ให้จบที่ตรวจสอบเลย
   // ไม่งั้นคำขาจะค้างเป็น pending เพราะไม่มีขั้นที่สองให้กด
@@ -1562,6 +1584,7 @@ router.put('/leaves/:id/review', auth.requireAuth, async (req, res) => {
         chain,
         chosen_level2_id: Number(row.chosen_level2_id) || null,
         chosen_level3_id: Number(row.chosen_level3_id) || null,
+        skip_level2: Number(row.skip_level2) || 0,
         decided_by: req.user.id,
         decided_at: decidedAt,
       },
@@ -1587,6 +1610,7 @@ router.put('/leaves/:id/review', auth.requireAuth, async (req, res) => {
       chain,
       chosen_level2_id: Number(row.chosen_level2_id) || null,
       chosen_level3_id: Number(row.chosen_level3_id) || null,
+      skip_level2: Number(row.skip_level2) || 0,
     },
     message: next === 3
       ? '✅ ตรวจสอบแล้ว ส่งต่อผู้อนุมัติเรียบร้อย'
@@ -1659,6 +1683,7 @@ router.put('/leaves/:id/approve', auth.requireAuth, async (req, res) => {
     result.row.chain = chain;
     result.row.chosen_level2_id = Number(row.chosen_level2_id) || null;
     result.row.chosen_level3_id = Number(row.chosen_level3_id) || null;
+    result.row.skip_level2 = Number(row.skip_level2) || 0;
   }
   if (result.approved) {
     // อนุมัติครบทุกขั้น → แจ้ง Telegram กลับผู้ขอ (สีเขียว 🟢)

@@ -313,6 +313,7 @@ CREATE TABLE IF NOT EXISTS \`leave_requests\` (
   \`cancel_status\` varchar(255) DEFAULT '',
   \`chosen_level2_id\` int(11) DEFAULT NULL,
   \`chosen_level3_id\` int(11) DEFAULT NULL,
+  \`skip_level2\` int(11) NOT NULL DEFAULT 0,
   \`requester_snapshot\` mediumtext DEFAULT NULL,
   PRIMARY KEY (\`id\`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
@@ -607,6 +608,8 @@ const COLUMN_MIGRATIONS = [
   ['leave_requests', 'cancel_status', "cancel_status VARCHAR(1000) COLLATE utf8mb4_bin DEFAULT ''"],
   ['leave_requests', 'chosen_level2_id', 'chosen_level2_id INT DEFAULT NULL'],
   ['leave_requests', 'chosen_level3_id', 'chosen_level3_id INT DEFAULT NULL'],
+  // ข้ามผู้อนุมัติขั้นต้น (ใช้กับคำขอลาพักผ่อน) → ส่งจากผู้ตรวจสอบไปยังผู้อนุมัติขั้นสุดท้ายเลย
+  ['leave_requests', 'skip_level2', 'skip_level2 INT NOT NULL DEFAULT 0'],
   ['documents', 'reg_no', "reg_no VARCHAR(1000) COLLATE utf8mb4_bin DEFAULT \"\""],
   // วันที่ออกเลขหนังสือของหน่วยงานต้นเรื่อง (แยกจาก date = วันที่รับ) — ISO YYYY-MM-DD
   ['documents', 'letter_date', "letter_date VARCHAR(1000) COLLATE utf8mb4_bin DEFAULT \"\""],

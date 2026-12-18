@@ -187,18 +187,12 @@ const leaveNote = readFileSync(join(ROOT, 'src', 'components', 'ui', 'LeaveAppro
   .replace(/^\s*\/\/.*$/gm, '');
 check(/scope: \{ type: String, default: 'office' \}/.test(leaveNote),
   'LeaveApproveNote: รับ prop scope (office | school)');
-check(/<label[^>]*>กรุณาเลือกตำแหน่งที่จะอนุมัติ\/อนุญาต<\/label>\s*<select\s+id="lv-level1-position"/.test(leaveNote) &&
-  !/v-if="scope === 'school'"/.test(leaveNote),
-  'LeaveApproveNote: แสดงตัวเลือกตำแหน่งทั้งสาย สพป. และสถานศึกษา');
-{
-  const posAt = leaveNote.indexOf('lv-level1-position');
-  const noteAt = leaveNote.indexOf('ความเห็นผู้บังคับบัญชา');
-  check(posAt > -1 && noteAt > -1 && posAt < noteAt,
-    'LeaveApproveNote: ตัวเลือกตำแหน่งอยู่ "ก่อน" ความเห็นผู้บังคับบัญชา',
-    'ผู้ใช้สั่ง: เพิ่มส่วนตัวเลือกตำแหน่งไว้ก่อนส่วนความเห็นผู้บังคับบัญชา');
-}
+check(!/กรุณาเลือกตำแหน่งที่จะอนุมัติ\/อนุญาต/.test(leaveNote) &&
+  !/lv-level1-position/.test(leaveNote) &&
+  !/approvePositionOptions/.test(leaveNote),
+  'LeaveApproveNote: เอาส่วน "กรุณาเลือกตำแหน่งที่จะอนุมัติ/อนุญาต" ออกแล้ว');
 check(/emit\('confirm', \{\s*\n\s*note: note\.value,/.test(leaveNote),
-  'LeaveApproveNote: ส่ง note + position กลับไป');
+  'LeaveApproveNote: ส่ง note กลับไป');
 
 const leavePageSrc = readFileSync(join(ROOT, 'src', 'pages', 'LeavePage.vue'), 'utf8')
   .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -215,8 +209,6 @@ check(/if \(position\) body\.position = position/.test(leavePageSrc),
     'approve-position.js: มี 3 ตัวเลือกของรอง ผอ.สพป.');
   check(/approvePositionOptions\(Auth\.user\?\.position\)/.test(travelDecide),
     'TravelDecide: ใช้ตัวช่วยกลาง approvePositionOptions()');
-  check(/approvePositionOptions\(Auth\.user/.test(leaveNote),
-    'LeaveApproveNote: ใช้ตัวช่วยกลาง approvePositionOptions()');
   check(/approvePositionOptions\(Auth\.user\?\.position\)/.test(leavePageSrc),
     'LeavePage: ใช้ตัวช่วยกลาง approvePositionOptions()');
 
@@ -2076,9 +2068,9 @@ check(/leaveApproverIdsForRequest\(r, next\)/.test(opsChooseSrc) &&
 const leaveReviewChooseSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'LeaveReview.vue'), 'utf8');
 check(/id="lv-level2-approver"/.test(leaveReviewChooseSrc) &&
   /\/leave\/approver-candidates\?scope=/.test(leaveReviewChooseSrc) &&
-  /body\.chosen_level2_id = Number\(chosenLevel2Id\.value\)/.test(leaveReviewChooseSrc),
+  /body\.chosen_level2_id = Number\(chosenApproverId\.value\)/.test(leaveReviewChooseSrc),
   'หน้าตรวจสอบคำขอลา: มีส่วน "เลือกผู้อนุมัติขั้นต้น" (#lv-level2-approver) ส่ง chosen_level2_id');
-check(/level2Approvers\.value\.length && !chosenLevel2Id\.value/.test(leaveReviewChooseSrc),
+check(/!skipLevel2\.value && approvers\.value\.length && !chosenApproverId\.value/.test(leaveReviewChooseSrc),
   'หน้าตรวจสอบคำขอลา: ต้องเลือกผู้อนุมัติขั้นต้นก่อนยืนยัน (เมื่อมีรายชื่อ)');
 
 const leaveApproveChooseSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'LeaveApproveNote.vue'), 'utf8');
@@ -2088,15 +2080,15 @@ check(/id="lv-final-approver"/.test(leaveApproveChooseSrc) &&
   'หน้าอนุมัติขั้นต้น: มีส่วน "เลือกผู้อนุมัติ" (#lv-final-approver) ส่ง chosen_level3_id');
 check(/finalApprovers\.value\.length && !finalApproverId\.value/.test(leaveApproveChooseSrc),
   'หน้าอนุมัติขั้นต้น: ต้องเลือกผู้อนุมัติก่อนยืนยัน (เมื่อมีรายชื่อ)');
-check(/position: position\.value/.test(leaveApproveChooseSrc) &&
-  /id="lv-level1-position"/.test(leaveApproveChooseSrc),
-  'หน้าอนุมัติขั้นต้น: ส่งตำแหน่งที่เลือกไปด้วยทั้ง สพป. และสถานศึกษา');
+check(!/position: position\.value/.test(leaveApproveChooseSrc) &&
+  !/id="lv-level1-position"/.test(leaveApproveChooseSrc),
+  'หน้าอนุมัติขั้นต้น: ไม่มีตัวเลือกตำแหน่งแล้ว');
 
 const leavePageChooseSrc = readFileSync(join(ROOT, 'src', 'pages', 'LeavePage.vue'), 'utf8');
 check(/<LeaveReview[\s\S]{0,200}?:scope="current === 'general-school' \? 'school' : 'office'"/.test(leavePageChooseSrc),
   'LeavePage: ส่ง scope ให้หน้าตรวจสอบตามแท็บ (office/school)');
 check(/if \(chosenLevel3Id\) body\.chosen_level3_id = chosenLevel3Id/.test(leavePageChooseSrc) &&
-  /if \(Number\(chosenLevel2Id\.value\)\)/.test(leaveReviewChooseSrc),
+  /if \(Number\(chosenApproverId\.value\)\)/.test(leaveReviewChooseSrc),
   'LeavePage: ส่ง chosen_level3_id ไปกับ PUT /leaves/:id/approve');
 check(/hasChosenApprover\(r, lvl\)/.test(leavePageChooseSrc) &&
   /isChosenApprover\(r, lvl\)/.test(leavePageChooseSrc) &&
@@ -2140,6 +2132,44 @@ check(/time_records'[\s\S]{0,900}?work_site/.test(dbClockEditSrc) && /'time_reco
 const clockGeoSrc = readFileSync(join(ROOT, 'src', 'lib', 'clock-geo.js'), 'utf8');
 check(/export const WORK_SITE_NAMES/.test(clockGeoSrc) && /WORK_SITE_NAMES\.find/.test(clockGeoSrc),
   'clock-geo.js: ตัวเลือกชื่อสถานที่ทำงานใช้ชุดเดียวกับ workSiteLabel()');
+
+/* ── [76] ตรวจสอบคำขอลาพักผ่อน: ข้ามผู้อนุมัติขั้นต้น + เอาตัวเลือกตำแหน่งในหน้าอนุมัติขั้นต้นออก (ผู้ใช้สั่ง 18 ธ.ค. 2569) ── */
+console.log('\n[76] ตรวจสอบคำขอลาพักผ่อน: ข้ามผู้อนุมัติขั้นต้น → ส่งถึงผู้อนุมัติทันที + เอาตัวเลือกตำแหน่งออกจากอนุมัติขั้นต้น');
+
+const reqSkipSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'requests.js'), 'utf8');
+const approvalsSkipSrc = readFileSync(join(ROOT, '..', 'backend', 'lib', 'approvals.js'), 'utf8');
+const dbSkipSrc = readFileSync(join(ROOT, '..', 'backend', 'db.js'), 'utf8');
+check((dbSkipSrc.match(/skip_level2/g) || []).length >= 2 &&
+  /'leave_requests', 'skip_level2', 'skip_level2 INT NOT NULL DEFAULT 0'/.test(dbSkipSrc),
+  'ฐานข้อมูล: leave_requests มีคอลัมน์ skip_level2 + migration');
+check(/if \(Number\(row\.skip_level2\)\) levels = levels\.filter\(\(lv\) => Number\(lv\) !== 2\)/.test(approvalsSkipSrc) &&
+  /if \(row && lv === 2 && Number\(row\.skip_level2\)\) return \[\]/.test(approvalsSkipSrc),
+  'approvals: skip_level2 ตัดขั้น 2 ออกจากสายและไม่มีผู้อนุมัติขั้น 2');
+check(/const skipLevel2 = b\.skip_level2 === true/.test(reqSkipSrc) &&
+  /row\.leave_type !== 'ลาพักผ่อน'/.test(reqSkipSrc) &&
+  /UPDATE leave_requests SET skip_level2 = 1, chosen_level2_id = NULL, chosen_level3_id = \?/.test(reqSkipSrc) &&
+  /leaveApproverCandidates\(scope, 3\)/.test(reqSkipSrc),
+  'เซิร์ฟเวอร์: PUT /leaves/:id/review รับ skip_level2 + chosen_level3_id (เฉพาะลาพักผ่อน)');
+check(/skip_level2: Number\(row\.skip_level2\) \|\| 0/.test(reqSkipSrc),
+  'เซิร์ฟเวอร์: คืน skip_level2 ใน row ของ review/approve');
+
+check(/v-if="isVacation"[\s\S]{0,500}?id="lv-skip-level2"/.test(leaveReviewChooseSrc) &&
+  /ข้ามผู้อนุมัติขั้นต้น/.test(leaveReviewChooseSrc),
+  'หน้าตรวจสอบคำขอลาพักผ่อน: มีส่วน "ข้ามผู้อนุมัติขั้นต้น" (#lv-skip-level2 เฉพาะลาพักผ่อน)');
+check(/skipLevel2\.value \? 'เลือกผู้อนุมัติ' : 'เลือกผู้อนุมัติขั้นต้น'/.test(leaveReviewChooseSrc) &&
+  /skipLevel2\.value \? 3 : 2/.test(leaveReviewChooseSrc),
+  'หน้าตรวจสอบคำขอลาพักผ่อน: ติ๊กแล้วเปลี่ยนหัวข้อเป็น "เลือกผู้อนุมัติ" และดึงรายชื่อคอลัมน์ ❸');
+check(/body\.skip_level2 = true;[\s\S]{0,120}?body\.chosen_level3_id = Number\(chosenApproverId\.value\)/.test(leaveReviewChooseSrc) &&
+  /watch\(skipLevel2, \(\) => \{[\s\S]{0,120}?loadApprovers\(\);/.test(leaveReviewChooseSrc),
+  'หน้าตรวจสอบคำขอลาพักผ่อน: ส่ง skip_level2 + chosen_level3_id และโหลดรายชื่อใหม่เมื่อเปลี่ยนติ๊ก');
+const leaveApproveClean = leaveApproveChooseSrc
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .replace(/<!--[\s\S]*?-->/g, '')
+  .replace(/^\s*\/\/.*$/gm, '');
+check(!/กรุณาเลือกตำแหน่งที่จะอนุมัติ\/อนุญาต/.test(leaveApproveClean) &&
+  !/id="lv-level1-position"/.test(leaveApproveClean) &&
+  !/position: position\.value/.test(leaveApproveClean),
+  'หน้าอนุมัติขั้นต้น: ไม่มีส่วน "กรุณาเลือกตำแหน่งที่จะอนุมัติ/อนุญาต" แล้ว');
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);

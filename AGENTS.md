@@ -1036,6 +1036,30 @@ ph2_project/
     · `/time/report` (`buildReportRows`) ดึง `t.work_site, t.note` มาด้วย — หน้า/Excel รายงานแสดงสถานที่ที่แก้
   - เทสต์: `backend/scripts/test-clock-edit-site-note.js` (17 ข้อ · อยู่ใน `npm run verify`)
     + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [75]
+- **ตรวจสอบคำขอลาพักผ่อน: ข้ามผู้อนุมัติขั้นต้น + เอาตัวเลือกตำแหน่งออกจากหน้าอนุมัติขั้นต้น** (ผู้ใช้สั่ง 18 ธ.ค. 2569)
+  - **หน้าตรวจสอบคำขอลาพักผ่อน (`LeaveReview.vue` · `leave_type = 'ลาพักผ่อน'`)**
+    · เพิ่มส่วน **ข้ามผู้อนุมัติขั้นต้น** (`#lv-skip-level2` checkbox · แสดงเฉพาะ `isVacation`)
+    · ติ๊กแล้วส่วนเลือกจะเปลี่ยนหัวข้อจาก **เลือกผู้อนุมัติขั้นต้น** เป็น **เลือกผู้อนุมัติ**
+      และดึงรายชื่อจากคอลัมน์ **❸ ผู้อนุมัติ** (level=3) แทนคอลัมน์ ❷ (level=2)
+    · กด **● ตรวจสอบแล้ว** → ส่ง `skip_level2: true` + `chosen_level3_id` ไปกับ `PUT /leaves/:id/review`
+      → ส่งคำขอไปยัง **ผู้อนุมัติ (ขั้น 3)** ที่เลือกทันที (ข้ามอนุมัติขั้นต้น)
+    · ต้องเลือกผู้อนุมัติเสมอเมื่อติ๊กข้ามขั้นต้น · ถ้าเปลี่ยนติ๊กจะล้างค่าที่เลือกและโหลดรายชื่อใหม่
+  - **ฐานข้อมูล/เซิร์ฟเวอร์**
+    · `leave_requests.skip_level2` (`INT NOT NULL DEFAULT 0` · `SCHEMA_SQL` + `COLUMN_MIGRATIONS`)
+    · `leaveLevelsForRequest()`: ถ้า `skip_level2 = 1` → ตัดขั้น 2 ออกจากสาย แล้วเติมขั้น 3 ตาม `chosen_level3_id`
+      → สายเป็น `[1,3]` (แม้ค่าตั้งรายคนจะเป็น `[1,2,3]` หรือ `[1]`)
+    · `leaveApproverIdsForRequest()`: ขั้น 2 ที่ถูกข้าม = ไม่มีผู้อนุมัติ · ขั้น 3 = เฉพาะคนที่เลือก
+    · `PUT /leaves/:id/review`: รับ `skip_level2` + `chosen_level3_id`
+      · ใช้ได้เฉพาะ `leave_type = 'ลาพักผ่อน'` (อื่น ๆ → 400) · ต้องเลือกและต้องอยู่ในคอลัมน์ ❸ (ไม่งั้น 400)
+      · บันทึก `skip_level2 = 1, chosen_level2_id = NULL, chosen_level3_id = ...`
+      · `row` ที่คืนมี `skip_level2`, `chosen_level3_id`, `chain = [1,3]`
+    · `/my-pending`, Telegram (`notifyLeaveNextLevel`), การ์ด/ปุ่มในหน้า `#/leave` ใช้สาย `[1,3]` ตามเดิม
+  - **หน้าอนุมัติขั้นต้น (`LeaveApproveNote.vue`)**
+    · **เอาส่วน "กรุณาเลือกตำแหน่งที่จะอนุมัติ/อนุญาต" (`#lv-level1-position`) ออกแล้ว**
+      · ไม่มี `approvePositionOptions` / `position` ในหน้าต่างนี้ · `emit('confirm')` ส่ง `{ note, chosen_level3_id }`
+      · (การส่ง `position` ไปกับ `PUT /leaves/:id/approve` จากหน้าอื่นยังทำงานเหมือนเดิม)
+  - เทสต์: `backend/scripts/test-leave-vacation-skip-level2.js` (19 ข้อ · อยู่ใน `npm run verify`)
+    + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [76]
 - **ส่งต่อคำขอลาไปยังผู้อนุมัติที่เลือกได้** (ผู้ใช้สั่ง 18 ธ.ค. 2569)
   - **หน้าตรวจสอบคำขอลา (`LeaveReview.vue`)** — ปุ่ม `▭ ตรวจสอบ` ของทั้งแท็บ
     `🤒 ขออนุญาตลาป่วย ลากิจ ลาคลอด` · `🏖️ ขออนุญาตลาพักผ่อน` (สพป.) และ
@@ -1052,7 +1076,7 @@ ph2_project/
     · เพิ่มส่วน **เลือกผู้อนุมัติ** (`#lv-final-approver`) รายชื่อจาก
       `GET /leave/approver-candidates?...&level=3` = คอลัมน์ **❸ ผู้อนุมัติ** ของหน้าเดียวกัน
       (ตามกลุ่มผู้ขอ)
-    · **เพิ่มตัวเลือกตำแหน่ง** (`#lv-level1-position`) ให้สาย สพป. ด้วย (เดิมมีเฉพาะสถานศึกษา)
+    · ~~เพิ่มตัวเลือกตำแหน่ง (`#lv-level1-position`)~~ → **เอาออกแล้ว 18 ธ.ค. 2569** (ดูหัวข้อล่าสุด)
     · เลือกแล้วส่ง `chosen_level3_id` + `position` ไปกับ `PUT /leaves/:id/approve` →
       บันทึก `leave_requests.chosen_level3_id` → คนที่เลือกเป็น **ผู้อนุมัติขั้นสุดท้าย (ขั้น 3)**
       · ถ้าสายที่ตั้งไว้มีแค่ [1,2] → เลือกผู้อนุมัติแล้วเพิ่มขั้น 3 → สายเป็น [1,2,3]
