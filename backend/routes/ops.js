@@ -116,7 +116,9 @@ function siteNameFromSrc(src) {
 
 function withWorkSite(row) {
   if (!row) return row;
-  return { ...row, work_site: siteNameFromSrc(row.clock_in_src) };
+  // ค่าที่แก้ไขเองในหน้า ✎ แก้ไขเวลาลงเวลา มาก่อนชื่อสถานที่จากพิกัด GPS เดิม
+  const manual = String(row.work_site || '').trim();
+  return { ...row, work_site: manual || siteNameFromSrc(row.clock_in_src) };
 }
 
 /**
@@ -469,14 +471,26 @@ router.put('/time/:id', auth.requireAuth, async (req, res) => {
   if (!await isTimeEditor(req.user)) {
     return res.status(403).json({ error: 'คุณไม่มีสิทธิ์แก้ไขบันทึกเวลาในหน้านี้' });
   }
-  const { clock_in, clock_out } = req.body || {};
+  const { clock_in, clock_out, work_site, note } = req.body || {};
   const timeRe = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
   const clean = (v) => (v === undefined || v === null || String(v).trim() === '' ? null : String(v).trim());
   const ci = clean(clock_in);
   const co = clean(clock_out);
   if (ci !== null && !timeRe.test(ci)) return res.status(400).json({ error: 'รูปแบบเวลาเข้างานไม่ถูกต้อง (HH:MM)' });
   if (co !== null && !timeRe.test(co)) return res.status(400).json({ error: 'รูปแบบเวลาออกงานไม่ถูกต้อง (HH:MM)' });
-  await db.prepare('UPDATE time_records SET clock_in = ?, clock_out = ? WHERE id = ?').run(ci, co, id);
+  /*
+   * สถานที่ทำงาน + หมายเหตุ (แก้ไขได้จากหน้าต่าง ✎ แก้ไขเวลาลงเวลา)
+   *   · ไม่ส่งฟิลด์มา (undefined) = คงค่าเดิม (รองรับการเรียกแบบเดิมที่ส่งแค่เวลา)
+   *   · ส่งค่าว่าง/null มา = ล้างค่า (work_site ว่าง → กลับไปใช้ชื่อจากพิกัด GPS เดิม)
+   */
+  const siteVal = work_site === undefined
+    ? (String(row.work_site || '').trim() || null)
+    : (String(work_site || '').trim().slice(0, 500) || null);
+  const noteVal = note === undefined
+    ? row.note
+    : String(note || '').trim().slice(0, 500);
+  await db.prepare('UPDATE time_records SET clock_in = ?, clock_out = ?, work_site = ?, note = ? WHERE id = ?')
+    .run(ci, co, siteVal, noteVal, id);
   res.json({ ok: true, message: 'บันทึกเวลาเรียบร้อย' });
 });
 
@@ -818,23 +832,21 @@ router.get('/my-pending', auth.requireAuth, async (req, res) => {
    */
   const leavePending = (async () => {
     const out = { byLevel: {}, split: {}, general: 0, vacation: 0, group: '', tabs: {} };
-    const rows = await db.prepare(`SELECT l.user_id, l.approval_level, l.leave_type, u.user_group
+    const rows = await db.prepare(`SELECT l.user_id, l.approval_level, l.approval_data, l.leave_type,
+             l.chosen_level2_id, l.chosen_level3_id, u.user_group
       FROM leave_requests l JOIN users u ON u.id = l.user_id
       WHERE l.status = 'pending'`).all();
     if (!rows.length) return out;
     const isAdmin = req.user.role === 'admin';
-    const chainCache = new Map();
     for (const r of rows) {
-      if (!chainCache.has(r.user_id)) {
-        chainCache.set(r.user_id, await approvals.leaveChainLevels(r.user_id));
-      }
-      const chain = chainCache.get(r.user_id);
-      const done = Number(r.approval_level) || 0;
+      // สายจริงของคำขอใบนี้ (รวมผู้อนุมัติขั้นต้น/ผู้อนุมัติที่ถูกเลือกไว้)
+      const chain = await approvals.leaveLevelsForRequest(r);
+      const done = approvals.parseApprovals(r.approval_data).length;
       const next = chain[done];
       if (!next) continue; // สายจบแล้วไม่ต้องรอใคร
       let mine = isAdmin;
       if (!mine) {
-        const ids = await approvals.leaveApproverIdsFor(r.user_id, next);
+        const ids = await approvals.leaveApproverIdsForRequest(r, next);
         mine = ids.includes(req.user.id);
       }
       if (!mine) continue;
@@ -1538,7 +1550,7 @@ async function addNonWorkingReportRows(records, start, end) {
 /** แถวรายงานทั้งหมด (บันทึกเวลา + ไปราชการ + ลา) เรียงเหมือนหน้ารายการ */
 async function buildReportRows(range) {
   const rows = await db.prepare(`SELECT t.id, t.user_id, t.date, t.clock_in, t.clock_out, t.clock_in_src,
-      t.ot_in, t.ot_out,
+      t.work_site, t.note, t.ot_in, t.ot_out,
       u.title, u.full_name, u.first_name, u.last_name, u.username, u.position, u.workplace
     FROM time_records t LEFT JOIN users u ON u.id = t.user_id
     WHERE t.date BETWEEN ? AND ?`).all(range.start, range.end);

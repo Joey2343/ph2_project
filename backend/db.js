@@ -311,6 +311,8 @@ CREATE TABLE IF NOT EXISTS \`leave_requests\` (
   \`reviewed\` int(11) NOT NULL DEFAULT 0,
   \`reviewed_stats\` mediumtext DEFAULT NULL,
   \`cancel_status\` varchar(255) DEFAULT '',
+  \`chosen_level2_id\` int(11) DEFAULT NULL,
+  \`chosen_level3_id\` int(11) DEFAULT NULL,
   \`requester_snapshot\` mediumtext DEFAULT NULL,
   PRIMARY KEY (\`id\`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
@@ -428,6 +430,7 @@ CREATE TABLE IF NOT EXISTS \`time_records\` (
   \`note\` mediumtext DEFAULT NULL,
   \`clock_in_src\` mediumtext DEFAULT NULL,
   \`clock_out_src\` mediumtext DEFAULT NULL,
+  \`work_site\` mediumtext DEFAULT NULL,
   \`ot_in\` mediumtext DEFAULT NULL,
   \`ot_out\` mediumtext DEFAULT NULL,
   \`ot_in_src\` mediumtext DEFAULT NULL,
@@ -602,6 +605,8 @@ const COLUMN_MIGRATIONS = [
   ['leave_requests', 'reviewed', "reviewed INT NOT NULL DEFAULT 0"],
   ['leave_requests', 'reviewed_stats', "reviewed_stats VARCHAR(2000) COLLATE utf8mb4_bin"],
   ['leave_requests', 'cancel_status', "cancel_status VARCHAR(1000) COLLATE utf8mb4_bin DEFAULT ''"],
+  ['leave_requests', 'chosen_level2_id', 'chosen_level2_id INT DEFAULT NULL'],
+  ['leave_requests', 'chosen_level3_id', 'chosen_level3_id INT DEFAULT NULL'],
   ['documents', 'reg_no', "reg_no VARCHAR(1000) COLLATE utf8mb4_bin DEFAULT \"\""],
   // วันที่ออกเลขหนังสือของหน่วยงานต้นเรื่อง (แยกจาก date = วันที่รับ) — ISO YYYY-MM-DD
   ['documents', 'letter_date', "letter_date VARCHAR(1000) COLLATE utf8mb4_bin DEFAULT \"\""],
@@ -652,6 +657,8 @@ const COLUMN_MIGRATIONS = [
   ['document_recipients', 'as_school', "as_school VARCHAR(1000) COLLATE utf8mb4_bin DEFAULT \"\""],
   ['time_records', 'clock_in_src', "clock_in_src VARCHAR(2000) COLLATE utf8mb4_bin"],
   ['time_records', 'clock_out_src', "clock_out_src VARCHAR(2000) COLLATE utf8mb4_bin"],
+  // สถานที่ทำงานที่แก้ไขเองจากหน้าต่าง ✎ แก้ไขเวลาลงเวลา (ว่าง = ใช้ชื่อจากพิกัด GPS ใน clock_in_src)
+  ['time_records', 'work_site', 'work_site MEDIUMTEXT COLLATE utf8mb4_bin'],
   ['time_records', 'ot_in', "ot_in VARCHAR(2000) COLLATE utf8mb4_bin"],
   ['time_records', 'ot_out', "ot_out VARCHAR(2000) COLLATE utf8mb4_bin"],
   ['time_records', 'ot_in_src', "ot_in_src VARCHAR(2000) COLLATE utf8mb4_bin"],

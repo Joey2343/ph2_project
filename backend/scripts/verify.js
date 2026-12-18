@@ -377,6 +377,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบหน้า ✎ แก้ไขเวลาลงเวลา: สถานที่ทำงาน + หมายเหตุ]');
+  results.push(run('test-clock-edit-site-note', [path.join(__dirname, 'test-clock-edit-site-note.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบผู้อนุมัติจองห้องประชุมลบ/ยกเลิกรายการได้]');
   results.push(run('test-room-approver-delete', [path.join(__dirname, 'test-room-approver-delete.js')], {
     env: { TEST_BASE_URL },
@@ -572,6 +577,11 @@ async function main() {
   // ยังไม่เคยกดอนุมัติต่อ — พอดีกับจุดที่พังจริง
   console.log('\n[ทดสอบสายอนุมัติการลา: จำนวนขั้นต้องมาจากที่ตั้งรายคน]');
   results.push(run('test-leave-chain', [path.join(__dirname, 'test-leave-chain.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
+  console.log('\n[ทดสอบส่งต่อคำขอลาไปยังผู้อนุมัติที่เลือกได้ — ผู้ตรวจสอบเลือกขั้นต้น + ขั้นต้นเลือกผู้อนุมัติ]');
+  results.push(run('test-leave-choose-approver', [path.join(__dirname, 'test-leave-choose-approver.js')], {
     env: { TEST_BASE_URL },
   }));
 

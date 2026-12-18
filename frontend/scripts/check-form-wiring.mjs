@@ -187,8 +187,9 @@ const leaveNote = readFileSync(join(ROOT, 'src', 'components', 'ui', 'LeaveAppro
   .replace(/^\s*\/\/.*$/gm, '');
 check(/scope: \{ type: String, default: 'office' \}/.test(leaveNote),
   'LeaveApproveNote: รับ prop scope (office | school)');
-check(/scope === 'school'/.test(leaveNote),
-  'LeaveApproveNote: แสดงตัวเลือกตำแหน่งเฉพาะสายสถานศึกษา');
+check(/<label[^>]*>กรุณาเลือกตำแหน่งที่จะอนุมัติ\/อนุญาต<\/label>\s*<select\s+id="lv-level1-position"/.test(leaveNote) &&
+  !/v-if="scope === 'school'"/.test(leaveNote),
+  'LeaveApproveNote: แสดงตัวเลือกตำแหน่งทั้งสาย สพป. และสถานศึกษา');
 {
   const posAt = leaveNote.indexOf('lv-level1-position');
   const noteAt = leaveNote.indexOf('ความเห็นผู้บังคับบัญชา');
@@ -2042,6 +2043,103 @@ check(/router\.post\('\/staff\/:id\/test-telegram', auth\.requireAdmin/.test(adm
   /telegram\.sendTelegram\(\{ token, chatId, text \}\)/.test(adminStaffTgSrc) &&
   /String\(b\.telegram_token \|\| row\.telegram_token/.test(adminStaffTgSrc),
   'เซิร์ฟเวอร์: POST /staff/:id/test-telegram (admin) ใช้ค่าจากฟอร์มก่อน แล้ว fallback ค่าที่บันทึกไว้');
+
+/* ── [74] ส่งต่อคำขอลาไปยังผู้อนุมัติที่เลือกได้ (ผู้ใช้สั่ง 18 ธ.ค. 2569) ── */
+console.log('\n[74] ส่งต่อคำขอลาไปยังผู้อนุมัติที่เลือกได้ (เลือกผู้อนุมัติขั้นต้น / เลือกผู้อนุมัติ)');
+
+const reqChooseSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'requests.js'), 'utf8');
+const approvalsChooseSrc = readFileSync(join(ROOT, '..', 'backend', 'lib', 'approvals.js'), 'utf8');
+const dbChooseSrc = readFileSync(join(ROOT, '..', 'backend', 'db.js'), 'utf8');
+const telegramChooseSrc = readFileSync(join(ROOT, '..', 'backend', 'lib', 'telegram.js'), 'utf8');
+const opsChooseSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'ops.js'), 'utf8');
+check(/router\.get\('\/leave\/approver-candidates', auth\.requireAuth/.test(reqChooseSrc) &&
+  /leaveApproverCandidates\(scope, 2\)/.test(reqChooseSrc) &&
+  /leaveApproverCandidates\(scope, 3\)/.test(reqChooseSrc),
+  'เซิร์ฟเวอร์: มี GET /leave/approver-candidates แยก scope office/school และ level 2/3');
+check(/leaveApproverCandidates\(scope, level\)/.test(approvalsChooseSrc) &&
+  /leaveLevelsForRequest\(row\)/.test(approvalsChooseSrc) &&
+  /leaveApproverIdsForRequest\(row, level\)/.test(approvalsChooseSrc),
+  'approvals: รายชื่อตัวเลือกจากคอลัมน์ ❷/❸ + สายของคำขอรองรับผู้อนุมัติที่ถูกเลือก');
+check(/chosen_level2_id/.test(dbChooseSrc) && /chosen_level3_id/.test(dbChooseSrc),
+  'ฐานข้อมูล: leave_requests มีคอลัมน์ chosen_level2_id / chosen_level3_id');
+check(/UPDATE leave_requests SET chosen_level2_id = \?/.test(reqChooseSrc) &&
+  /UPDATE leave_requests SET chosen_level3_id = \?/.test(reqChooseSrc) &&
+  /Number\(\(req\.body \|\| \{\}\)\.chosen_level3_id\) \|\| 0/.test(reqChooseSrc),
+  'เซิร์ฟเวอร์: บันทึกผู้อนุมัติขั้นต้นตอนตรวจสอบ และผู้อนุมัติตอนอนุมัติขั้นต้น');
+check(/Number\(b\.chosen_level3_id\)/.test(telegramChooseSrc) &&
+  /Number\(b\.chosen_level2_id\)/.test(telegramChooseSrc),
+  'Telegram: แจ้งเตือนขั้นถัดไปถึงคนที่ถูกเลือก');
+check(/leaveApproverIdsForRequest\(r, next\)/.test(opsChooseSrc) &&
+  /leaveLevelsForRequest\(r\)/.test(opsChooseSrc),
+  'ป้าย /my-pending นับตามสายของคำขอ + ผู้อนุมัติที่ถูกเลือก');
+
+const leaveReviewChooseSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'LeaveReview.vue'), 'utf8');
+check(/id="lv-level2-approver"/.test(leaveReviewChooseSrc) &&
+  /\/leave\/approver-candidates\?scope=/.test(leaveReviewChooseSrc) &&
+  /body\.chosen_level2_id = Number\(chosenLevel2Id\.value\)/.test(leaveReviewChooseSrc),
+  'หน้าตรวจสอบคำขอลา: มีส่วน "เลือกผู้อนุมัติขั้นต้น" (#lv-level2-approver) ส่ง chosen_level2_id');
+check(/level2Approvers\.value\.length && !chosenLevel2Id\.value/.test(leaveReviewChooseSrc),
+  'หน้าตรวจสอบคำขอลา: ต้องเลือกผู้อนุมัติขั้นต้นก่อนยืนยัน (เมื่อมีรายชื่อ)');
+
+const leaveApproveChooseSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'LeaveApproveNote.vue'), 'utf8');
+check(/id="lv-final-approver"/.test(leaveApproveChooseSrc) &&
+  /\/leave\/approver-candidates\?scope=/.test(leaveApproveChooseSrc) &&
+  /chosen_level3_id: Number\(finalApproverId\.value\) \|\| 0/.test(leaveApproveChooseSrc),
+  'หน้าอนุมัติขั้นต้น: มีส่วน "เลือกผู้อนุมัติ" (#lv-final-approver) ส่ง chosen_level3_id');
+check(/finalApprovers\.value\.length && !finalApproverId\.value/.test(leaveApproveChooseSrc),
+  'หน้าอนุมัติขั้นต้น: ต้องเลือกผู้อนุมัติก่อนยืนยัน (เมื่อมีรายชื่อ)');
+check(/position: position\.value/.test(leaveApproveChooseSrc) &&
+  /id="lv-level1-position"/.test(leaveApproveChooseSrc),
+  'หน้าอนุมัติขั้นต้น: ส่งตำแหน่งที่เลือกไปด้วยทั้ง สพป. และสถานศึกษา');
+
+const leavePageChooseSrc = readFileSync(join(ROOT, 'src', 'pages', 'LeavePage.vue'), 'utf8');
+check(/<LeaveReview[\s\S]{0,200}?:scope="current === 'general-school' \? 'school' : 'office'"/.test(leavePageChooseSrc),
+  'LeavePage: ส่ง scope ให้หน้าตรวจสอบตามแท็บ (office/school)');
+check(/if \(chosenLevel3Id\) body\.chosen_level3_id = chosenLevel3Id/.test(leavePageChooseSrc) &&
+  /if \(Number\(chosenLevel2Id\.value\)\)/.test(leaveReviewChooseSrc),
+  'LeavePage: ส่ง chosen_level3_id ไปกับ PUT /leaves/:id/approve');
+check(/hasChosenApprover\(r, lvl\)/.test(leavePageChooseSrc) &&
+  /isChosenApprover\(r, lvl\)/.test(leavePageChooseSrc) &&
+  /Number\(r\.chosen_level2_id\) === Number\(Auth\.user\.id\)/.test(leavePageChooseSrc),
+  'LeavePage: ปุ่มอนุมัติ/ตัวกรองรายการเป็นของคนที่ถูกเลือกเท่านั้น');
+
+/* ── [75] หน้า ✎ แก้ไขเวลาลงเวลา: สถานที่ทำงาน + หมายเหตุ (ผู้ใช้สั่ง 18 ธ.ค. 2569) ── */
+console.log('\n[75] หน้า ✎ แก้ไขเวลาลงเวลา: เพิ่มส่วนสถานที่ทำงาน + หมายเหตุ');
+
+const clockEditSrc = readFileSync(join(ROOT, 'src', 'pages', 'ClockPage.vue'), 'utf8');
+check(/id="tt-site"/.test(clockEditSrc) && /id="tt-site-list"/.test(clockEditSrc) &&
+  /list="tt-site-list"/.test(clockEditSrc) && /workSiteLabel\(r\)/.test(clockEditSrc),
+  'ClockPage: หน้าต่างแก้ไขเวลามีช่อง "สถานที่ทำงาน" (#tt-site) พร้อมตัวเลือกสถานที่');
+check(/id="tt-note"/.test(clockEditSrc) && /v-model="editNote"/.test(clockEditSrc) &&
+  /rows="3"/.test(clockEditSrc),
+  'ClockPage: หน้าต่างแก้ไขเวลามีช่อง "หมายเหตุ" (#tt-note)');
+check(/work_site: editSite\.value\.trim\(\) \|\| null/.test(clockEditSrc) &&
+  /note: editNote\.value\.trim\(\)/.test(clockEditSrc),
+  'ClockPage: ส่ง work_site + note ไปกับ PUT /time/:id');
+{
+  const siteAt = clockEditSrc.indexOf('id="tt-site"');
+  const noteAt = clockEditSrc.indexOf('id="tt-note"');
+  const editModalAt = clockEditSrc.indexOf('title="✎ แก้ไขเวลาลงเวลา"');
+  check(editModalAt > -1 && siteAt > editModalAt && noteAt > editModalAt,
+    'ClockPage: ช่องสถานที่ทำงาน + หมายเหตุอยู่ในหน้าต่าง ✎ แก้ไขเวลาลงเวลา');
+}
+
+const opsEditSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'ops.js'), 'utf8');
+check(/const \{ clock_in, clock_out, work_site, note \} = req\.body \|\| \{\}/.test(opsEditSrc) &&
+  /SET clock_in = \?, clock_out = \?, work_site = \?, note = \? WHERE id = \?/.test(opsEditSrc),
+  'เซิร์ฟเวอร์: PUT /time/:id บันทึก work_site + note (ไม่ส่ง = คงค่าเดิม)');
+check(/const manual = String\(row\.work_site \|\| ''\)\.trim\(\);[\s\S]{0,120}?work_site: manual \|\| siteNameFromSrc\(row\.clock_in_src\)/.test(opsEditSrc),
+  'เซิร์ฟเวอร์: withWorkSite ใช้ค่าที่แก้ก่อน แล้ว fallback ชื่อจากพิกัด GPS เดิม');
+check(/t\.work_site, t\.note/.test(opsEditSrc),
+  'เซิร์ฟเวอร์: รายงาน /time/report ดึง work_site + note มาด้วย');
+
+const dbClockEditSrc = readFileSync(join(ROOT, '..', 'backend', 'db.js'), 'utf8');
+check(/time_records'[\s\S]{0,900}?work_site/.test(dbClockEditSrc) && /'time_records', 'work_site'/.test(dbClockEditSrc),
+  'ฐานข้อมูล: time_records มีคอลัมน์ work_site + migration');
+
+const clockGeoSrc = readFileSync(join(ROOT, 'src', 'lib', 'clock-geo.js'), 'utf8');
+check(/export const WORK_SITE_NAMES/.test(clockGeoSrc) && /WORK_SITE_NAMES\.find/.test(clockGeoSrc),
+  'clock-geo.js: ตัวเลือกชื่อสถานที่ทำงานใช้ชุดเดียวกับ workSiteLabel()');
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);

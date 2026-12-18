@@ -1020,6 +1020,61 @@ ph2_project/
   - `hasDataAny` คิดจากรายชื่อที่แสดง (เจ้าหน้าที่ สพป.) เท่านั้น
   - `LeaveStats` / `LeaveStatsExport` กรองฝั่งหน้าเว็บอยู่แล้ว → ผลตรงกัน
   - เทสต์เพิ่มใน `backend/scripts/test-leave-balance-staff.js` (สร้างบัญชีสถานศึกษาแล้วตรวจว่าไม่โผล่)
+- **หน้า ✎ แก้ไขเวลาลงเวลา: เพิ่มส่วน "สถานที่ทำงาน" และ "หมายเหตุ"** (ผู้ใช้สั่ง 18 ธ.ค. 2569)
+  - หน้า `#/clock` หน้าต่าง **"✎ แก้ไขเวลาลงเวลา"** (`ClockPage.vue`) เพิ่ม 2 ช่องต่อจากเวลาเข้า/ออก:
+    · **สถานที่ทำงาน** (`#tt-site` input + `<datalist id="tt-site-list">`
+      แนะนำชื่อสถานที่ 2 แห่งจาก `WORK_SITE_NAMES` ใน `src/lib/clock-geo.js` · พิมพ์เองได้)
+      · เติมค่าเริ่มต้นจาก `workSiteLabel(r)` (ค่าที่แก้ไว้ หรือชื่อจากพิกัด GPS เดิม)
+    · **หมายเหตุ** (`#tt-note` textarea `rows=3` `maxlength=500` · เติมจาก `r.note`)
+  - `saveEdit()` ส่ง `work_site` + `note` ไปกับ `PUT /time/:id`
+  - เซิร์ฟเวอร์ (`routes/ops.js`):
+    · `PUT /time/:id` รับ `work_site`, `note` — **ไม่ส่งฟิลด์มา = คงค่าเดิม** (รองรับการเรียกแบบเดิม)
+      · ส่งค่าว่าง/null = ล้างค่า · ตัดความยาวไม่เกิน 500 ตัวอักษร
+    · ตาราง `time_records` มีคอลัมน์ **`work_site`** (`MEDIUMTEXT utf8mb4_bin` · `SCHEMA_SQL` + `COLUMN_MIGRATIONS`)
+      · `withWorkSite(row)` ใช้ `work_site` ที่แก้ไว้ก่อน แล้วจึง fallback `siteNameFromSrc(clock_in_src)`
+        → ล้าง `work_site` แล้วกลับไปแสดงชื่อสถานที่จาก GPS เดิม
+    · `/time/report` (`buildReportRows`) ดึง `t.work_site, t.note` มาด้วย — หน้า/Excel รายงานแสดงสถานที่ที่แก้
+  - เทสต์: `backend/scripts/test-clock-edit-site-note.js` (17 ข้อ · อยู่ใน `npm run verify`)
+    + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [75]
+- **ส่งต่อคำขอลาไปยังผู้อนุมัติที่เลือกได้** (ผู้ใช้สั่ง 18 ธ.ค. 2569)
+  - **หน้าตรวจสอบคำขอลา (`LeaveReview.vue`)** — ปุ่ม `▭ ตรวจสอบ` ของทั้งแท็บ
+    `🤒 ขออนุญาตลาป่วย ลากิจ ลาคลอด` · `🏖️ ขออนุญาตลาพักผ่อน` (สพป.) และ
+    `🏫 ลาป่วย ลากิจ ลาคลอด (สถานศึกษา)`
+    · เพิ่มส่วน **เลือกผู้อนุมัติขั้นต้น** (`#lv-level2-approver`)
+    · รายชื่อจาก `GET /leave/approver-candidates?scope=office|school&level=2`
+      = คอลัมน์ **❷ ผู้อนุมัติขั้นต้น** ของ `⊛ เจ้าหน้าที่การลาของ สพป.แพร่ เขต 2 (3 ลำดับ)`
+      (`leave_approvers`) หรือ `⊛ เจ้าหน้าที่การลาของสถานศึกษา (3 ลำดับ)` (`leave_approvers_school`)
+    · เลือกแล้วส่ง `chosen_level2_id` ไปกับ `PUT /leaves/:id/review` → บันทึกที่
+      `leave_requests.chosen_level2_id` → คนที่เลือกเป็น **ผู้อนุมัติขั้นต้น (ขั้น 2)** ของคำขอใบนั้น
+    · ถ้าสายที่ตั้งไว้ไม่มีขั้น ❷ → `leaveLevelsForRequest()` เพิ่มขั้น 2 ให้อัตโนมัติ
+      (เช่นตั้ง ❶ อย่างเดียว + เลือกผู้อนุมัติขั้นต้น → สายเป็น [1,2])
+  - **หน้าอนุมัติขั้นต้น (`LeaveApproveNote.vue`)** — ปุ่ม `● อนุมัติขั้นต้น` (ขั้น 2)
+    · เพิ่มส่วน **เลือกผู้อนุมัติ** (`#lv-final-approver`) รายชื่อจาก
+      `GET /leave/approver-candidates?...&level=3` = คอลัมน์ **❸ ผู้อนุมัติ** ของหน้าเดียวกัน
+      (ตามกลุ่มผู้ขอ)
+    · **เพิ่มตัวเลือกตำแหน่ง** (`#lv-level1-position`) ให้สาย สพป. ด้วย (เดิมมีเฉพาะสถานศึกษา)
+    · เลือกแล้วส่ง `chosen_level3_id` + `position` ไปกับ `PUT /leaves/:id/approve` →
+      บันทึก `leave_requests.chosen_level3_id` → คนที่เลือกเป็น **ผู้อนุมัติขั้นสุดท้าย (ขั้น 3)**
+      · ถ้าสายที่ตั้งไว้มีแค่ [1,2] → เลือกผู้อนุมัติแล้วเพิ่มขั้น 3 → สายเป็น [1,2,3]
+      · ไม่เลือก = ใช้สายเดิมตามที่ตั้งไว้ (เหมือนเดิม)
+    · ต้องเลือกก่อนยืนยันเมื่อมีรายชื่อให้เลือก (UI.toast เตือน) · ถ้าไม่มีรายชื่อให้เลือกแสดงคำแนะนำให้ไปตั้งค่า
+  - **สิทธิ์/สายของคำขอใบนั้น** (`backend/lib/approvals.js`)
+    · `leaveLevelsForRequest(row)` = สายตั้งไว้รายคน + ขั้นที่ถูกเลือก (`chosen_level2_id`/`chosen_level3_id`)
+    · `leaveApproverIdsForRequest(row, level)` → ขั้นที่มีคนถูกเลือกคืนเฉพาะคนนั้น
+      (คนเดิมในสายกดไม่ได้ → 403) · ไม่งั้นคืนค่าตั้งเดิม `leaveApproverIdsFor`
+    · `leaveApproverCandidates(scope, level)` รวม id จากคอลัมน์ ❷/❸ (unique) เฉพาะผู้ใช้ active
+      เรียงตามชื่อ · ใช้ทั้ง endpoint และตรวจสอบตอนบันทึก (เลือกคนนอก/ผิดกลุ่ม → 400)
+    · ตรวจสิทธิ์ตอน `review` / `approve` / `reject` ใช้ helper เหล่านี้
+    · `GET /leaves` คืน `chain` ตามคำขอใบนั้น + `chosen_level2_id` / `chosen_level3_id`
+    · `/my-pending` (`routes/ops.js`) นับตามสายของคำขอ + ผู้อนุมัติที่ถูกเลือก
+    · `telegram.notifyLeaveNextLevel()` ส่งถึงคนที่ถูกเลือก (ขั้น 2/3)
+  - **หน้าเว็บ `LeavePage.vue`**
+    · `myLevels()` / ตัวกรองรายการ: ถ้าคำขอมี `chosen_level2_id`/`chosen_level3_id`
+      → ปุ่ม/การมองเห็นขั้นนั้นเป็นของคนที่ถูกเลือกเท่านั้น (admin ยังเห็นทั้งหมด)
+    · ส่ง `:scope="current === 'general-school' ? 'school' : 'office'"` ให้ `LeaveReview`
+      และ `LeaveApproveNote` · ส่ง `chosen_level3_id` ไปกับ `PUT /leaves/:id/approve`
+  - เทสต์: `backend/scripts/test-leave-choose-approver.js` (29 ข้อ · อยู่ใน `npm run verify`)
+    + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [74]
 - **snapshot ตัวตนเจ้าหน้าที่ ณ เวลาที่ยื่น/อนุมัติ** (ผู้ใช้สั่ง 15 ธ.ค. 2569)
   - **เปลี่ยนลายเซ็น/ชื่อ/ตำแหน่งภายหลัง → เอกสารเก่าต้องไม่เปลี่ยน**
   - **ลบเจ้าหน้าที่ออกจากระบบ → คำขอ/เอกสารเก่าต้องอยู่ครบ** (ไม่ถูกลบตาม)

@@ -40,6 +40,9 @@ export function geoErrorMessage(e) {
   return 'ไม่สามารถระบุตำแหน่ง GPS ได้ — กรุณาลองใหม่';
 }
 
+/** ชื่อสถานที่ทำงาน 2 แห่งของระบบ (ใช้เป็นตัวเลือกในหน้าต่างแก้ไขเวลาลงเวลา) */
+export const WORK_SITE_NAMES = ['สพป.แพร่ เขต 2 อ.ลอง', 'ศูนย์พัฒนาวิชาการ ร่องกาศ'];
+
 /**
  * ชื่อสถานที่ทำงานของแถวบันทึกเวลา (ตรวจจากพิกัด GPS ตอนลงเวลาเข้างาน)
  *   1. สพป.แพร่ เขต 2 อ.ลอง
@@ -51,8 +54,8 @@ export function workSiteLabel(r) {
   if (r.work_site && String(r.work_site).trim()) return String(r.work_site).trim();
   const s = String(r.clock_in_src || '').trim();
   if (!s) return '-';
-  if (s.includes('สพป.แพร่ เขต 2 อ.ลอง')) return 'สพป.แพร่ เขต 2 อ.ลอง';
-  if (s.includes('ศูนย์พัฒนาวิชาการ ร่องกาศ')) return 'ศูนย์พัฒนาวิชาการ ร่องกาศ';
+  const hit = WORK_SITE_NAMES.find((n) => s.includes(n));
+  if (hit) return hit;
   const m = s.match(/·\s*(.+?)(?:\s*\(\d+\s*ม\.\))?$/);
   return m ? m[1].trim() : '-';
 }

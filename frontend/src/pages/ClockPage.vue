@@ -21,7 +21,7 @@ import { Auth } from '../stores/auth.js';
 import AppModal from '../components/ui/AppModal.vue';
 import ThaiDateField from '../components/ui/ThaiDateField.vue';
 // ขอตำแหน่ง GPS + แปลงชื่อสถานที่ทำงาน — ใช้ร่วมกับการ์ดลงเวลาหน้าแรก (src/lib/clock-geo.js)
-import { getPosition, geoErrorMessage, workSiteLabel } from '../lib/clock-geo.js';
+import { getPosition, geoErrorMessage, workSiteLabel, WORK_SITE_NAMES } from '../lib/clock-geo.js';
 
 /* ---------- สิทธิ์ ---------- */
 const canViewAll = computed(() => Auth.isAdmin() || !!(Auth.user && Auth.user.is_time_editor));
@@ -281,12 +281,20 @@ const editOpen = ref(false);
 const editing = ref(null);
 const editIn = ref('');
 const editOut = ref('');
+const editSite = ref('');
+const editNote = ref('');
 const editSaving = ref(false);
+/** ตัวเลือกสถานที่ทำงาน (2 แห่งของระบบ — พิมพ์ค่าเองได้ด้วย) */
+const editSiteOptions = WORK_SITE_NAMES;
 
 function openEdit(r) {
   editing.value = r;
   editIn.value = r.clock_in ? String(r.clock_in).slice(0, 5) : '';
   editOut.value = r.clock_out ? String(r.clock_out).slice(0, 5) : '';
+  // API ส่ง work_site ที่แก้ไขไว้ (หรือชื่อจากพิกัด GPS เดิม) มาให้แล้ว
+  const siteLabel = workSiteLabel(r);
+  editSite.value = siteLabel === '-' ? '' : siteLabel;
+  editNote.value = r.note || '';
   editOpen.value = true;
 }
 
@@ -297,6 +305,8 @@ async function saveEdit() {
     const res = await api.put(`/time/${editing.value.id}`, {
       clock_in: editIn.value || null,
       clock_out: editOut.value || null,
+      work_site: editSite.value.trim() || null,
+      note: editNote.value.trim(),
     });
     UI.toast(res.message);
     editOpen.value = false;
@@ -1030,6 +1040,35 @@ onBeforeUnmount(() => {
         <label>เวลาออกงาน</label>
         <input id="tt-out" v-model="editOut" type="time" />
       </div>
+    </div>
+
+    <!-- สถานที่ทำงาน + หมายเหตุ (ผู้ใช้สั่ง 18 ธ.ค. 2569) -->
+    <div class="form-row" style="margin-top: 10px">
+      <div class="form-group" style="flex: 1">
+        <label>สถานที่ทำงาน</label>
+        <input
+          id="tt-site"
+          v-model="editSite"
+          type="text"
+          list="tt-site-list"
+          autocomplete="off"
+          placeholder="เช่น สพป.แพร่ เขต 2 อ.ลอง"
+        />
+        <datalist id="tt-site-list">
+          <option v-for="s in editSiteOptions" :key="s" :value="s"></option>
+        </datalist>
+      </div>
+    </div>
+    <div class="form-group" style="margin-top: 10px">
+      <label>หมายเหตุ</label>
+      <textarea
+        id="tt-note"
+        v-model="editNote"
+        rows="3"
+        maxlength="500"
+        placeholder="หมายเหตุการเข้างาน/ลงเวลา (ไม่บังคับ)"
+        style="width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 14px; border-radius: 6px; border: 1px solid #e2e8f0; resize: vertical"
+      ></textarea>
     </div>
 
     <template #footer>

@@ -1150,7 +1150,15 @@ async function notifyLeaveNextLevel(id, deciderName, nextLevel = 3, doneLevel = 
   try {
     const b = await fetchLeaveRow(id);
     if (!b) return;
-    const ids = await leaveApproverIds(await leaveApproverKeyOf(b.user_id), nextLevel, b.user_id);
+    // ผู้อนุมัติที่ถูกเลือกไว้ของคำขอใบนี้ (ขั้น 2 = ผู้อนุมัติขั้นต้น · ขั้น 3 = ผู้อนุมัติ)
+    let ids = [];
+    if (Number(nextLevel) === 2 && Number(b.chosen_level2_id)) {
+      ids = [Number(b.chosen_level2_id)];
+    } else if (Number(nextLevel) === 3 && Number(b.chosen_level3_id)) {
+      ids = [Number(b.chosen_level3_id)];
+    } else {
+      ids = await leaveApproverIds(await leaveApproverKeyOf(b.user_id), nextLevel, b.user_id);
+    }
     if (!ids.length) return;
     const users = await db.prepare(`SELECT id, telegram_token, telegram_chat_id FROM users WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids);
     const text = leaveNextLevelText(b, deciderName, doneLevel);

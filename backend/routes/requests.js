@@ -1297,7 +1297,8 @@ router.get('/leaves', auth.requireAuth, async (req, res) => {
     // ลบเจ้าหน้าที่ออกจากระบบแล้ว คำขอยังอยู่ (LEFT JOIN) — ใช้ snapshot แทนข้อมูล users ที่หายไป
     userSnapshot.applyRequesterSnapshot(r);
     userSnapshot.applyDelegateSnapshot(r);
-    const chain = await approvals.leaveChainLevels(r.user_id);
+    // สายจริงของคำขอใบนี้ (รวมผู้อนุมัติขั้นต้น/ผู้อนุมัติที่ถูกเลือกไว้)
+    const chain = await approvals.leaveLevelsForRequest(r);
     out.push({
       ...r,
       chain,
@@ -1368,6 +1369,19 @@ router.get('/leave-approvers-public', auth.requireAuth, async (req, res) => {
     }
   }
   res.json({ approvers: result, perPerson, schoolApprovers });
+});
+
+/**
+ * รายชื่อตัวเลือก "ผู้อนุมัติขั้นต้น" (level 2) / "ผู้อนุมัติ" (level 3)
+ *   ดึงจากคอลัมน์ ❷ / ❸ ของหน้า ⊛ เจ้าหน้าที่การลา (3 ลำดับ)
+ *   scope=office → leave_approvers · scope=school → leave_approvers_school
+ *   ใช้ในหน้าต่าง "ตรวจสอบ" และ "อนุมัติขั้นต้น" ของเมนูขออนุญาตลา
+ */
+router.get('/leave/approver-candidates', auth.requireAuth, async (req, res) => {
+  const scope = req.query.scope === 'school' ? 'school' : 'office';
+  const level = Number(req.query.level) === 3 ? 3 : 2;
+  const approvers = await approvals.leaveApproverCandidates(scope, level);
+  res.json({ approvers });
 });
 
 // ดึงข้อมูลเจ้าหน้าที่ (สำหรับ user ทุกคน)
@@ -1485,8 +1499,25 @@ router.put('/leaves/:id/review', auth.requireAuth, async (req, res) => {
   } catch (e) { /* ignore */ }
   if (!isAdmin && !isInspector) return res.status(403).json({ error: 'คุณไม่มีสิทธิ์ตรวจสอบคำขอนี้' });
 
-  // สายจริงของผู้ขอคนนี้ (ตั้งไว้ในหน้าเจ้าหน้าที่การลา)
-  const chain = await approvals.leaveChainLevels(row.user_id);
+  /*
+   * ผู้ตรวจสอบเลือก "ผู้อนุมัติขั้นต้น" (คอลัมน์ ❷ ของหน้าตั้งค่าตามกลุ่มผู้ขอ)
+   *   → คนที่เลือกกลายเป็นผู้อนุมัติขั้นต้นของคำขอใบนั้น (chosen_level2_id)
+   *   ไม่เลือก = ใช้สายตามที่ตั้งไว้รายคนเหมือนเดิม
+   */
+  const chosenLevel2Id = Number((req.body || {}).chosen_level2_id) || 0;
+  if (chosenLevel2Id) {
+    const key = await requesterApproverKey(row.user_id);
+    const scope = key === 'leave_approvers_school' ? 'school' : 'office';
+    const candidates = await approvals.leaveApproverCandidates(scope, 2);
+    if (!candidates.some((c) => Number(c.id) === chosenLevel2Id)) {
+      return res.status(400).json({ error: 'ผู้อนุมัติขั้นต้นที่เลือกไม่ได้อยู่ในรายชื่อที่กำหนดไว้' });
+    }
+    await db.prepare('UPDATE leave_requests SET chosen_level2_id = ? WHERE id = ?').run(chosenLevel2Id, id);
+    row.chosen_level2_id = chosenLevel2Id;
+  }
+
+  // สายจริงของผู้ขอคนนี้ (ตั้งไว้ในหน้าเจ้าหน้าที่การลา + ผู้อนุมัติขั้นต้นที่เลือก)
+  const chain = await approvals.leaveLevelsForRequest(row);
   // ตั้งไว้แค่ขั้นเดียว (❶ ผู้ตรวจสอบ) → ไม่ต้องส่งต่อ ให้จบที่ตรวจสอบเลย
   // ไม่งั้นคำขาจะค้างเป็น pending เพราะไม่มีขั้นที่สองให้กด
   const reviewOnly = chain.length <= 1;
@@ -1529,6 +1560,8 @@ router.put('/leaves/:id/review', auth.requireAuth, async (req, res) => {
         status: 'approved',
         required_levels: chain.length,
         chain,
+        chosen_level2_id: Number(row.chosen_level2_id) || null,
+        chosen_level3_id: Number(row.chosen_level3_id) || null,
         decided_by: req.user.id,
         decided_at: decidedAt,
       },
@@ -1552,6 +1585,8 @@ router.put('/leaves/:id/review', auth.requireAuth, async (req, res) => {
       status: 'pending',
       required_levels: chain.length,
       chain,
+      chosen_level2_id: Number(row.chosen_level2_id) || null,
+      chosen_level3_id: Number(row.chosen_level3_id) || null,
     },
     message: next === 3
       ? '✅ ตรวจสอบแล้ว ส่งต่อผู้อนุมัติเรียบร้อย'
@@ -1568,45 +1603,70 @@ router.put('/leaves/:id/approve', auth.requireAuth, async (req, res) => {
    */
   const approver = position ? Object.assign({}, req.user, { position: String(position) }) : req.user;
   const id = Number(req.params.id);
-  // ตรวจสอบว่าผู้ใช้มีสิทธิ์อนุมัติขั้นนี้จริง (ใช้ leave_approvers)
+  // ตรวจสอบว่าผู้ใช้มีสิทธิ์อนุมัติขั้นนี้จริง (ใช้สายของคำขอใบนี้ + ผู้อนุมัติที่ถูกเลือก)
   const row = await db.prepare('SELECT * FROM leave_requests WHERE id = ?').get(id);
   if (!row) return res.status(404).json({ error: 'ไม่พบรายการ' });
+  if (row.status !== 'pending') return res.status(400).json({ error: 'รายการนี้ไม่รอการอนุมัติแล้ว' });
   const approvalsData = approvals.parseApprovals(row.approval_data);
-  // สายอนุมัติจริงของผู้ขอคนนี้ = ขั้นที่ตั้งไว้ในหน้าเจ้าหน้าที่การลา
+  // สายอนุมัติจริงของคำขอใบนี้ = ขั้นที่ตั้งไว้ในหน้าเจ้าหน้าที่การลา
+  //   + ขั้นที่ถูกเพิ่มเพราะมีการเลือกผู้อนุมัติเอง (chosen_level2_id / chosen_level3_id)
   //   เช่น [1,2,3] = ตรวจสอบ→ขั้นต้น→อนุมัติ | [1,3] = ตรวจสอบ→อนุมัติ (ข้าม ❷)
-  const chain = await approvals.leaveChainLevels(row.user_id);
+  let chain = await approvals.leaveLevelsForRequest(row);
   const nextLevel = chain[approvalsData.length];
   if (!nextLevel) return res.status(400).json({ error: 'รายการนี้ได้รับการอนุมัติครบทุกขั้นแล้ว' });
   const isAdmin = req.user.role === 'admin';
-  let canDo = false;
-  if (isAdmin) { canDo = true; } else {
-    // Helper: check per-person approver for a requester at a given level (ใช้ชุดตั้งค่าตามกลุ่มของผู้ขอ)
-    const checkPerLevel = async (lv, requesterId, userId) => {
-      const laRow = await db.prepare('SELECT value FROM settings WHERE `key` = ?').get(await requesterApproverKey(requesterId));
-      try {
-        const la = JSON.parse(laRow ? laRow.value : '{}');
-        const lvData = la[String(lv)] || {};
-        if (Array.isArray(lvData)) return lvData.map(Number).includes(userId);
-        if (typeof lvData === 'object') return Number(lvData[String(requesterId)]) === userId;
-      } catch (e) { /* ignore */ }
-      return false;
-    };
-    canDo = await checkPerLevel(nextLevel, row.user_id, req.user.id);
+  let canDo = isAdmin;
+  if (!canDo) {
+    const ids = await approvals.leaveApproverIdsForRequest(row, nextLevel);
+    canDo = ids.includes(Number(req.user.id));
   }
   if (!canDo) return res.status(403).json({ error: 'คุณไม่มีสิทธิ์อนุมัติขั้นนี้' });
+
+  /*
+   * ผู้อนุมัติขั้นต้นเลือก "ผู้อนุมัติ" เองได้ (คอลัมน์ ❸ ของหน้าตั้งค่าตามกลุ่มผู้ขอ)
+   *   → คนที่เลือกกลายเป็นผู้อนุมัติขั้นสุดท้ายของคำขอใบนั้น (chosen_level3_id)
+   *   ส่งมาได้เฉพาะตอนขั้นปัจจุบันเป็นขั้นอนุมัติขั้นต้น (ขั้น 2) และยังไม่เคยเลือก
+   */
+  const chosenLevel3Id = Number((req.body || {}).chosen_level3_id) || 0;
+  if (chosenLevel3Id) {
+    if (Number(nextLevel) !== 2) {
+      return res.status(400).json({ error: 'เลือกผู้อนุมัติได้เฉพาะตอนอนุมัติขั้นต้นเท่านั้น' });
+    }
+    if (Number(row.chosen_level3_id)) {
+      return res.status(400).json({ error: 'คำขอนี้เลือกผู้อนุมัติไว้แล้ว' });
+    }
+    const key = await requesterApproverKey(row.user_id);
+    const scope = key === 'leave_approvers_school' ? 'school' : 'office';
+    const candidates = await approvals.leaveApproverCandidates(scope, 3);
+    if (!candidates.some((c) => Number(c.id) === chosenLevel3Id)) {
+      return res.status(400).json({ error: 'ผู้อนุมัติที่เลือกไม่ได้อยู่ในรายชื่อที่กำหนดไว้' });
+    }
+    await db.prepare('UPDATE leave_requests SET chosen_level3_id = ? WHERE id = ?').run(chosenLevel3Id, id);
+    row.chosen_level3_id = chosenLevel3Id;
+    // เลือกผู้อนุมัติแล้ว → ต้องมีขั้น 3 อยู่ในสายของคำขอใบนี้เสมอ
+    chain = await approvals.leaveLevelsForRequest(row);
+  }
+
   const result = await approvals.approveRequest({ table: 'leave_requests', system: 'leave', id, user: approver, note,
     // ⚠️ ต้องส่งสายจริง ไม่ใช่ค่า approval_leave ตรง ๆ
     //   ระบบลามีขั้น "ตรวจสอบ" แยก และแต่ละคนมีจำนวนขั้นไม่เท่ากัน
     //   นับจาก approval_leave เดิม → คนที่ตั้งครบ 3 ขั้นกด "อนุมัติขั้นต้น"แล้วจบทันที
-    levelsFn: () => approvals.leaveChainLevels(row.user_id),
+    levelsFn: () => chain,
     canApproveFn: () => canDo });
   if (result.error) return res.status(result.code || 400).json({ error: result.error });
+  // ส่งสายจริง + ผู้อนุมัติที่เลือกกลับไปให้หน้าเว็บอัปเดตแถวนี้ได้ทันที
+  if (result.row) {
+    result.row.chain = chain;
+    result.row.chosen_level2_id = Number(row.chosen_level2_id) || null;
+    result.row.chosen_level3_id = Number(row.chosen_level3_id) || null;
+  }
   if (result.approved) {
     // อนุมัติครบทุกขั้น → แจ้ง Telegram กลับผู้ขอ (สีเขียว 🟢)
     await telegram.notifyRequest({ system: 'leave', id, approved: true, deciderName: req.user.full_name, note });
   } else {
-    // ยังไม่ครบทุกขั้น → แจ้ง Telegram ไปยังผู้อนุมัติขั้นถัดไป (ขั้นจริงตามสาย)
-    await telegram.notifyLeaveNextLevel(id, req.user.full_name, chain[approvalsData.length + 1], nextLevel);
+    // ยังไม่ครบทุกขั้น → แจ้ง Telegram ไปยังผู้อนุมัติขั้นถัดไป (ขั้นจริงตามสาย + ผู้อนุมัติที่เลือก)
+    const nextLv = chain[approvalsData.length + 1];
+    if (nextLv) await telegram.notifyLeaveNextLevel(id, req.user.full_name, nextLv, nextLevel);
   }
   res.json(result);
 });
@@ -1620,18 +1680,12 @@ router.put('/leaves/:id/reject', auth.requireAuth, async (req, res) => {
   const isAdmin = req.user.role === 'admin';
   let canDo = false;
   if (isAdmin) { canDo = true; } else {
-    const laRow = await db.prepare('SELECT value FROM settings WHERE `key` = ?').get(await requesterApproverKey(row.user_id));
-    try {
-      const la = JSON.parse(laRow ? laRow.value : '{}');
-      for (const lvl of ['1','2','3']) {
-        const lvData = la[lvl] || {};
-        if (Array.isArray(lvData)) {
-          if (lvData.map(Number).includes(req.user.id)) { canDo = true; break; }
-        } else if (typeof lvData === 'object') {
-          if (Number(lvData[String(row.user_id)]) === req.user.id) { canDo = true; break; }
-        }
-      }
-    } catch (e) { /* ignore */ }
+    // ผู้ที่เกี่ยวข้องกับคำขอใบนี้ (สายตั้งไว้ + ผู้อนุมัติที่ถูกเลือกเอง) เท่านั้นที่ไม่อนุมัติได้
+    for (const lvl of [1, 2, 3]) {
+      const ids = await approvals.leaveApproverIdsForRequest(row, lvl);
+      // loop-exit: ตรงกับขั้นใดขั้นหนึ่งก็ถือว่าพิจารณาได้
+      if (ids.includes(Number(req.user.id))) { canDo = true; break; } // loop-exit
+    }
   }
   if (!canDo) return res.status(403).json({ error: 'คุณไม่มีสิทธิ์พิจารณาคำขอนี้' });
   const result = await approvals.rejectRequest({ table: 'leave_requests', id, user: req.user, note, allowFn: () => true });

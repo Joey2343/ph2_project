@@ -102,6 +102,80 @@ async function leaveApproverIdsFor(requesterId, level) {
   return [];
 }
 
+/**
+ * รายชื่อผู้ที่ถูกกำหนดในคอลัมน์ ❷ (ผู้อนุมัติขั้นต้น) หรือ ❸ (ผู้อนุมัติ) ของหน้า
+ * ⊛ เจ้าหน้าที่การลา (3 ลำดับ) ตามกลุ่มผู้ขอ
+ *   · scope = 'office' → settings.leave_approvers (หน้าเจ้าหน้าที่การลาของ สพป.)
+ *   · scope = 'school' → settings.leave_approvers_school (หน้าของสถานศึกษา)
+ *   ใช้เป็นตัวเลือกในหน้าต่าง "ตรวจสอบ" และ "อนุมัติขั้นต้น"
+ * @returns {Promise<Array<{id:number, name:string, position:string, workplace:string}>>}
+ */
+async function leaveApproverCandidates(scope, level) {
+  const key = scope === 'school' ? 'leave_approvers_school' : 'leave_approvers';
+  const row = await db.prepare('SELECT value FROM settings WHERE `key` = ?').get(key);
+  let obj = {};
+  try {
+    const p = JSON.parse(row ? row.value : '{}');
+    if (p && typeof p === 'object') obj = p;
+  } catch (e) { /* ignore */ }
+  const lvData = obj[String(Number(level) || 0)];
+  const ids = new Set();
+  if (Array.isArray(lvData)) {
+    for (const v of lvData) { const id = Number(v); if (id > 0) ids.add(id); }
+  } else if (lvData && typeof lvData === 'object') {
+    for (const k in lvData) { const id = Number(lvData[k]); if (id > 0) ids.add(id); }
+  }
+  if (!ids.size) return [];
+  const list = [...ids];
+  const rows = await db.prepare(`SELECT id, title, full_name, first_name, last_name, position, workplace
+    FROM users WHERE id IN (${list.map(() => '?').join(',')}) AND status = 'active'`).all(...list);
+  return rows
+    .map((u) => ({
+      id: Number(u.id),
+      title: u.title || '',
+      name: `${u.title || ''}${u.first_name || u.full_name || ''} ${u.last_name || ''}`.trim(),
+      position: u.position || '',
+      workplace: u.workplace || '',
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'th'));
+}
+
+/**
+ * สายอนุมัติของ "คำขอใบนั้น" — เพิ่มขั้น ❷/❸ ให้ด้วยถ้าผู้ตรวจสอบ/ผู้อนุมัติขั้นต้น
+ * เลือกผู้อนุมัติไว้ (chosen_level2_id / chosen_level3_id)
+ *   · ถ้าไม่ได้เลือก → ใช้สายตามที่ตั้งไว้รายคนเหมือนเดิม
+ *   · เลือกแล้วแต่สายที่ตั้งไว้ไม่มีขั้นนั้น → เพิ่มขั้นนั้นเข้าไป (เหมือนระบบไปราชการ)
+ */
+async function leaveLevelsForRequest(row) {
+  if (!row) return [1, 2, 3];
+  const base = await leaveChainLevels(row.user_id);
+  let levels = base.slice();
+  if (Number(row.chosen_level2_id) && !levels.includes(2)) levels.push(2);
+  if (Number(row.chosen_level3_id) && !levels.includes(3)) levels.push(3);
+  return levels.sort((a, b) => a - b);
+}
+
+/**
+ * ผู้อนุมัติของคำขอใบนั้น ณ ขั้น level
+ *   · ถ้าขั้นนั้นมีคนที่เลือกไว้ (chosen_level2_id / chosen_level3_id) → เฉพาะคนนั้น
+ *   · ไม่งั้นใช้ค่าตั้งรายคน/รายชื่อรวมตามเดิม
+ * @returns {Promise<number[]>}
+ */
+async function leaveApproverIdsForRequest(row, level) {
+  const lv = Number(level);
+  if (row && lv === 2 && Number(row.chosen_level2_id)) return [Number(row.chosen_level2_id)];
+  if (row && lv === 3 && Number(row.chosen_level3_id)) return [Number(row.chosen_level3_id)];
+  return await leaveApproverIdsFor(row ? row.user_id : 0, lv);
+}
+
+/** ผู้ใช้มีสิทธิ์อนุมัติขั้น level ของคำขอใบนั้นหรือไม่ (admin ผ่านเสมอ) */
+async function canLeaveApprover(user, level, row) {
+  if (!user || user.status !== 'active') return false;
+  if (user.role === 'admin') return true;
+  const ids = await leaveApproverIdsForRequest(row, level);
+  return ids.includes(Number(user.id));
+}
+
 function parseApprovals(data) {
   try {
     const arr = JSON.parse(data || '[]');
@@ -643,6 +717,7 @@ async function rejectRequest({ table, id, user, note, allowFn }) {
 
 module.exports = {
   APPROVAL_SYSTEMS, LEVEL_NAMES, levelLabel, getRequiredLevels, leaveRequiredLevelsFor, leaveApproverKeyFor, leaveChainLevels, leaveApproverIdsFor, parseApprovals,
+  leaveApproverCandidates, leaveLevelsForRequest, leaveApproverIdsForRequest, canLeaveApprover,
   getSystemApprovers, canApproveSystem, getUserSystemLevels, getLeaveApprovers,
   getMemoApproversPerPerson, getMemoApproverFor, canApproveMemoFor,
   canTravelApprover, isSchoolTravelApprover, sameTravelGroup, userGroupOf, isOfficeUser, getTravelChain, travelChainLevels, travelRequiredLevels, travelLevelLabel,

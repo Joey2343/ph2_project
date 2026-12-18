@@ -319,7 +319,13 @@ async function load() {
       // ผู้ตรวจสอบ/ผู้อนุมัติเห็นเฉพาะรายการที่ตนเกี่ยวข้อง + ของตัวเอง
       list = list.filter((r) => {
         if (r.user_id === Auth.user.id) return true;
+        // ผู้อนุมัติขั้นต้น/ผู้อนุมัติที่ถูกเลือกไว้ของคำขอใบนี้
+        if (Number(r.chosen_level2_id) === Number(Auth.user.id)) return true;
+        if (Number(r.chosen_level3_id) === Number(Auth.user.id)) return true;
         for (const lv of [1, 2, 3]) {
+          // ขั้นที่มีคนถูกเลือกไว้ → คนเดิมในสายไม่ถือว่าเกี่ยวข้องกับขั้นนั้นแล้ว
+          if (lv === 2 && Number(r.chosen_level2_id)) continue;
+          if (lv === 3 && Number(r.chosen_level3_id)) continue;
           // loop-exit: ตรงกับขั้นใดขั้นหนึ่งก็ถือว่าเกี่ยวข้อง ไม่ต้องเช็คขั้นที่เหลือ
           if (Number((perPerson.value[String(lv)] || {})[String(r.user_id)]) === Auth.user.id) return true; // loop-exit
         }
@@ -343,10 +349,28 @@ watch([current, fy, round, status, myOnly], () => {
 });
 
 /* ---------- สิทธิ์กดปุ่ม ---------- */
+/** ผู้อนุมัติที่ถูกเลือกไว้ของคำขอใบนี้ (ขั้น 2 = ผู้อนุมัติขั้นต้น · ขั้น 3 = ผู้อนุมัติ) */
+function hasChosenApprover(r, lvl) {
+  if (lvl === 2) return Number(r.chosen_level2_id) > 0;
+  if (lvl === 3) return Number(r.chosen_level3_id) > 0;
+  return false;
+}
+function isChosenApprover(r, lvl) {
+  if (!Auth.user) return false;
+  if (lvl === 2) return Number(r.chosen_level2_id) === Number(Auth.user.id);
+  if (lvl === 3) return Number(r.chosen_level3_id) === Number(Auth.user.id);
+  return false;
+}
+
 function myLevels(r) {
   const out = [];
   for (const lvl of [1, 2, 3]) {
     if (Auth.isAdmin()) { out.push(lvl); continue; }
+    // มีการเลือกผู้อนุมัติเอง → ขั้นนั้นเป็นของคนที่ถูกเลือกเท่านั้น (คนเดิมในสายกดไม่ได้)
+    if (hasChosenApprover(r, lvl)) {
+      if (isChosenApprover(r, lvl)) out.push(lvl);
+      continue;
+    }
     if (perPerson.value && perPerson.value[String(lvl)]) {
       if (Number((perPerson.value[String(lvl)] || {})[String(r.user_id)]) === Auth.user.id) out.push(lvl);
     } else if (approversData.value) {
@@ -499,13 +523,16 @@ async function sendApproveNote(payload) {
   const r = noteFor.value;
   noteFor.value = null;
   if (!r) return;
-  // รองรับทั้งแบบเดิม (string) และแบบใหม่ { note, position }
+  // รองรับทั้งแบบเดิม (string) และแบบใหม่ { note, position, chosen_level3_id }
   const note = typeof payload === 'string' ? payload : (payload && payload.note) || '';
   const position = payload && typeof payload === 'object' ? (payload.position || '') : '';
+  const chosenLevel3Id = payload && typeof payload === 'object' ? Number(payload.chosen_level3_id) || 0 : 0;
   try {
     const body = { note };
-    // สายสถานศึกษา: บันทึกตำแหน่งที่เลือกไว้ใน approval_data (ผู้ใช้สั่ง 12 พ.ย. 2569)
+    // บันทึกตำแหน่งที่เลือกไว้ใน approval_data (ทั้งสาย สพป. และสถานศึกษา)
     if (position) body.position = position;
+    // ผู้อนุมัติขั้นต้นเลือกผู้อนุมัติขั้นสุดท้ายของคำขอใบนี้
+    if (chosenLevel3Id) body.chosen_level3_id = chosenLevel3Id;
     const res = await api.put(`/leaves/${r.id}/approve`, body);
     UI.toast(res.message);
     applyRow(rows.value, r.id, res, load);
@@ -868,7 +895,13 @@ function statusPill(r) {
 
   <LeaveDoc v-if="detail" :record="detail" @close="detail = null" />
 
-  <LeaveReview v-if="review" :record="review" @close="review = null" @done="afterChange" />
+  <LeaveReview
+    v-if="review"
+    :record="review"
+    :scope="current === 'general-school' ? 'school' : 'office'"
+    @close="review = null"
+    @done="afterChange"
+  />
 
   <LeaveApproveNote
     v-if="noteFor"

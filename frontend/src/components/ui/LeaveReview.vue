@@ -8,7 +8,7 @@
  * ค่าที่แก้จะถูกส่งไปเก็บที่ reviewed_stats แล้วถูกใช้แสดงแทนค่าจาก API
  * (เพราะตอนตรวจสอบอาจไม่ครบทุกประเภท — ดู LeaveDoc.vue)
  */
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import api from '../../api/client.js';
 import { UI } from '../../ui/ui.js';
 import AppModal from './AppModal.vue';
@@ -16,6 +16,8 @@ import ApprovalSteps from './ApprovalSteps.vue';
 
 const props = defineProps({
   record: { type: Object, required: true },
+  /** 'office' | 'school' — เลือกชุดรายชื่อผู้อนุมัติขั้นต้นตามหน้าตั้งค่าของกลุ่มผู้ขอ */
+  scope: { type: String, default: 'office' },
 });
 
 const emit = defineEmits(['close', 'done']);
@@ -25,6 +27,42 @@ const statsData = ref([]);
 
 const r = computed(() => props.record);
 const isVacation = computed(() => r.value.leave_type === 'ลาพักผ่อน');
+
+const approverConfigLabel = computed(() =>
+  props.scope === 'school'
+    ? '⊛ เจ้าหน้าที่การลาของสถานศึกษา (3 ลำดับ)'
+    : '⊛ เจ้าหน้าที่การลาของ สพป.แพร่ เขต 2 (3 ลำดับ)',
+);
+
+/*
+ * เลือกผู้อนุมัติขั้นต้น (คอลัมน์ ❷ ของหน้าตั้งค่าเจ้าหน้าที่การลา)
+ *   คนที่เลือกจะกลายเป็นผู้อนุมัติขั้นต้น (ขั้น 2) ของคำขอใบนี้
+ */
+const level2Approvers = ref([]);
+const chosenLevel2Id = ref('');
+const level2Error = ref('');
+
+async function loadLevel2Approvers() {
+  level2Error.value = '';
+  try {
+    const d = await api.get(
+      '/leave/approver-candidates?scope=' + encodeURIComponent(props.scope) + '&level=2',
+    );
+    level2Approvers.value = d.approvers || [];
+  } catch (e) {
+    level2Approvers.value = [];
+    level2Error.value = e.message || 'โหลดรายชื่อผู้อนุมัติขั้นต้นไม่สำเร็จ';
+  }
+}
+
+watch(
+  () => [props.record, props.scope],
+  () => {
+    chosenLevel2Id.value = '';
+    loadLevel2Approvers();
+  },
+  { immediate: true },
+);
 
 const reviewTitle = computed(() =>
   isVacation.value ? 'ตรวจสอบคำขอลาพักผ่อน' : 'ตรวจสอบคำขอลาป่วย ลากิจ ลาคลอด',
@@ -81,6 +119,11 @@ function headOf(t) {
 
 /* ---------- ส่งผล ---------- */
 async function doReview() {
+  // ต้องเลือกผู้อนุมัติขั้นต้นก่อน (เมื่อมีรายชื่อจากคอลัมน์ ❷ ให้เลือก)
+  if (level2Approvers.value.length && !chosenLevel2Id.value) {
+    UI.toast('กรุณาเลือกผู้อนุมัติขั้นต้นของคำขอนี้', 'error');
+    return;
+  }
   const ok = await UI.confirm(
     `ตรวจสอบคำขอลา ${r.value.leave_type} ของ ${UI.personName(r.value)} แล้ว ยืนยันส่งต่อผู้อนุมัติขั้นต้น?`,
     { okText: '● ตรวจสอบแล้ว' },
@@ -90,7 +133,10 @@ async function doReview() {
   try {
     const stats = {};
     for (const t of TYPES.value) stats[t] = { used: Number(usedMap.value[t]) || 0 };
-    const res = await api.put(`/leaves/${r.value.id}/review`, { reviewed_stats: stats });
+    const body = { reviewed_stats: stats };
+    // ส่งผู้อนุมัติขั้นต้นที่เลือกไปด้วย (ถ้าเลือกไว้)
+    if (Number(chosenLevel2Id.value)) body.chosen_level2_id = Number(chosenLevel2Id.value);
+    const res = await api.put(`/leaves/${r.value.id}/review`, body);
     UI.toast(res.message);
     // ส่งต่อ id + ค่าที่ backend บันทึกจริง ให้หน้าหลักอัปเดตเฉพาะแถวนี้
     // (สายที่ตั้งไว้มีแค่ขั้นตรวจสอบ → สถานะเปลี่ยนเป็น "อนุมัติ" ทันที backend จึงคืน row มาให้)
@@ -253,6 +299,30 @@ async function doReject() {
       <div class="form-group full">
         <label style="font-weight: 700">ผู้ยื่นคำขอ</label>
         <div style="padding: 4px 0">{{ UI.personName(r) }} ({{ r.position || '-' }})</div>
+      </div>
+
+      <!-- ---------- เลือกผู้อนุมัติขั้นต้น (คอลัมน์ ❷ ของหน้าตั้งค่าเจ้าหน้าที่การลา) ---------- -->
+      <div class="form-group full" id="lv-review-level2-section">
+        <label style="font-weight: 700; display: block; margin-bottom: 5px">เลือกผู้อนุมัติขั้นต้น</label>
+        <select
+          id="lv-level2-approver"
+          v-model="chosenLevel2Id"
+          style="width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; box-sizing: border-box"
+        >
+          <option value="">— เลือกผู้อนุมัติขั้นต้น —</option>
+          <option v-for="a in level2Approvers" :key="a.id" :value="String(a.id)">
+            {{ a.name }}{{ a.position ? ' · ' + a.position : '' }}
+          </option>
+        </select>
+        <div v-if="level2Error" class="hint" style="color: #dc2626; margin-top: 6px">
+          {{ level2Error }}
+        </div>
+        <div v-else-if="!level2Approvers.length" class="hint" style="color: #b45309; margin-top: 6px">
+          ยังไม่มีรายชื่อผู้อนุมัติขั้นต้น — กำหนดได้ที่แท็บ "{{ approverConfigLabel }}" (คอลัมน์ ❷ ผู้อนุมัติขั้นต้น)
+        </div>
+        <div v-else class="hint" style="margin-top: 6px">
+          คนที่เลือกจะกลายเป็นผู้อนุมัติขั้นต้นของคำขอนี้
+        </div>
       </div>
 
       <div class="form-group full">
