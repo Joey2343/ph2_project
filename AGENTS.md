@@ -66,7 +66,10 @@
     ยกเว้น `.htaccess`, `.well-known`)
   · `.htaccess` มีบล็อก `# >>> P2-SMART security headers >>>` (CSP/headers/HSTS) อยู่ในบล็อก
     cache markers เดิม (ลบ/ใส่ใหม่ได้ idempotent)
-  · หลัง deploy รัน `security-check.sh --url http://127.0.0.1:3000` (ไม่ผ่าน = exit 1)
+  · หลัง deploy รัน `security-check.sh --url http://127.0.0.1:3000` แล้วเก็บผลไว้ที่
+    `$BACKUP_ROOT/last-security-check.txt` + ต่อท้ายใน `deploy-report.txt` (advisory)
+    · ถ้าพบคำเตือน/ปัญหา **ไม่หยุด deploy** (ระบบใหม่ทำงานต่อ) — ให้ admin เปิดดูในแท็บ
+      "🛡️ ความปลอดภัย & สำรองข้อมูล" หรือดูรายงาน deploy
 - **`.github/workflows/deploy.yml`**: ก่อนอัปเดตโค้ด บันทึก `git rev-parse HEAD` เดิม
   ลง `$HOME/p2-backups/.prev-deploy-sha` (ให้ backup เก็บโค้ดเวอร์ชันก่อน deploy);
   ตอน clone ใหม่ลบไฟล์นี้ออก

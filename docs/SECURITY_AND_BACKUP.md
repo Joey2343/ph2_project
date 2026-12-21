@@ -157,7 +157,7 @@ bash scripts/security-check.sh --url https://p2-smart.phrae2.go.th
 7. แจ้งเตือน `crontab` และ `~/.ssh/authorized_keys`
 8. ถ้าใส่ `--url` จะตรวจ response headers จริง (CSP, nosniff, X-Frame-Options, Referrer-Policy)
 
--Deploy script รัน `security-check.sh --url http://127.0.0.1:3000` หลัง deploy ทุกครั้ง และหยุดแจ้งเตือนถ้าพบปัญหา
+- Deploy script รัน `security-check.sh --url http://127.0.0.1:3000` หลัง deploy ทุกครั้ง แล้วเก็บผลไว้ที่ `~/p2-backups/last-security-check.txt` และต่อท้ายใน `~/p2-backups/deploy-report.txt` (แสดงในหน้าผู้ดูแลระบบ) — ถ้าพบคำเตือนจะไม่หยุด deploy แต่ให้ admin เข้าไปตรวจในแท็บ "🛡️ ความปลอดภัย & สำรองข้อมูล"
 
 ---
 

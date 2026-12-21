@@ -336,15 +336,20 @@ for f in p2diag.txt p2discover.txt p2deploy-log.txt p2deploy-report.txt p2backup
   fi
 done
 echo ">>> 9.4 ตรวจความปลอดภัย/ความถูกต้องของไฟล์หลัง deploy"
+# ตรวจและ 기록ผลไว้ในรายงาน (และ last-security-check.txt) แต่ไม่หยุด deploy
+# เพื่อไม่ให้ระบบใหม่ที่ deploy สำเร็จแล้วถูกทิ้งค้างเพราะคำเตือนของ script ตรวจสอบ
 if [ -f "$APP_DIR/scripts/security-check.sh" ]; then
+  CHECK_LOG="$BACKUP_ROOT/last-security-check.txt"
   if P2_APP_DIR="$APP_DIR" P2_WEB_DIR="$WEB_DIR" P2_BACKUP_ROOT="$BACKUP_ROOT" \
-       bash "$APP_DIR/scripts/security-check.sh" --url http://127.0.0.1:3000; then
+       bash "$APP_DIR/scripts/security-check.sh" --url http://127.0.0.1:3000 > "$CHECK_LOG" 2>&1; then
     echo "security_check: OK" >> "$REPORT"
+    echo "    ✅ security-check ผ่าน"
   else
-    echo "!! security-check พบปัญหา — ตรวจสอบก่อนใช้งาน" >&2
-    echo "security_check: FAILED" >> "$REPORT"
-    exit 1
+    echo "    ⚠ security-check พบสิ่งที่ควรตรวจสอบ — deploy ยังทำงานต่อ (ดูรายละเอียดในรายงาน)"
+    echo "security_check: WARNINGS (ตรวจดูในหน้า admin → ความปลอดภัย & สำรองข้อมูล)" >> "$REPORT"
+    tail -n 25 "$CHECK_LOG" | sed 's/^/    /' || true
   fi
+  chmod 600 "$CHECK_LOG" 2>/dev/null || true
 else
   echo "    ⚠ ไม่พบ scripts/security-check.sh — ข้ามการตรวจ"
 fi
@@ -365,6 +370,13 @@ echo ">>> 9.5 สรุปสถานะหลัง deploy"
   echo "== นับไฟล์ใน public_html =="
   ls "$WEB_DIR" | head -20
 } > "$REPORT" 2>&1 || true
+if [ -f "$BACKUP_ROOT/last-security-check.txt" ]; then
+  {
+    echo ""
+    echo "== security-check (ท้ายสุด) =="
+    tail -n 60 "$BACKUP_ROOT/last-security-check.txt"
+  } >> "$REPORT" 2>/dev/null || true
+fi
 chmod 600 "$REPORT" 2>/dev/null || true
 echo "    เขียนสรุปที่ $REPORT"
 
