@@ -59,8 +59,8 @@ function postalFileDisplayName(given, path) {
   if (!name) return base;
   return /\.[A-Za-z0-9]+$/.test(name) ? name : name + ext;
 }
-/** ดาวน์โหลดไฟล์แนบของหนังสือกลับมาเป็น File object (หน้าส่งไปรษณีย์รับได้เฉพาะ File) */
-async function loadDocAttachmentsAsFiles(row) {
+/** ดาวน์โหลดไฟล์แนบของหนังสือกลับมาเป็น File object + ชื่อที่ผู้ใช้ตั้งไว้ */
+async function loadDocAttachmentEntries(row) {
   const paths = docAttachmentPaths(row);
   const names = docAttachmentNames(row);
   const out = [];
@@ -71,16 +71,27 @@ async function loadDocAttachmentsAsFiles(row) {
       const res = await fetch('/uploads/' + UI.encodePath(p));
       if (!res.ok) continue;
       const blob = await res.blob();
-      out.push(new File([blob], postalFileDisplayName(names[i], p), { type: blob.type || 'application/octet-stream' }));
+      out.push({
+        file: new File([blob], postalFileDisplayName(names[i], p), { type: blob.type || 'application/octet-stream' }),
+        givenName: String(names[i] || '').trim(),
+      });
     } catch (_e) { /* ข้ามไฟล์ที่โหลดไม่ได้ */ }
   }
   return out;
 }
+/** ดาวน์โหลดไฟล์แนบของหนังสือกลับมาเป็น File object (หน้าส่งไปรษณีย์รับได้เฉพาะ File) */
+async function loadDocAttachmentsAsFiles(row) {
+  const entries = await loadDocAttachmentEntries(row);
+  return entries.map(function (e) { return e.file; });
+}
 
 export const DocumentsView = {
-  async openSendForm(senderType) {
+  async openSendForm(senderType, prefill) {
+    const pre = prefill || {};
     const isSchool = senderType === 'school' || senderType === 'school_to_school';
     const isSchoolToSchool = senderType === 'school_to_school';
+    const prePriority = ['normal', 'urgent', 'very_urgent', 'most_urgent'].includes(String(pre.priority || ''))
+      ? String(pre.priority) : 'normal';
     const title = isSchoolToSchool ? '▲ ส่งหนังสือไปสถานศึกษาในสังกัด' : (isSchool ? '▲ ส่งหนังสือไป สพป.แพร่ เขต 2' : '▲ ส่งหนังสือไปสถานศึกษา');
     const u = Auth.user || {};
     // สถานศึกษาที่ใช้ = สถานศึกษาที่เลือกตอนลงชื่อเข้า (current_school) ไม่ใช่สถานศึกษาหลักในโปรไฟล์
@@ -184,21 +195,22 @@ export const DocumentsView = {
       UI.h('label', { style: { fontSize: '13.5px', fontWeight: '600', color: '#334155', display: 'block', marginBottom: '4px' } }, 'ระดับความสำคัญ'),
       UI.h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' } },
         [{ value: 'normal', label: 'ปกติ' }, { value: 'urgent', label: 'ด่วน' }, { value: 'very_urgent', label: 'ด่วนมาก' }, { value: 'most_urgent', label: 'ด่วนที่สุด' }].map(function(p) {
-          var isSelected = p.value === 'normal';
+          var isSelected = p.value === prePriority;
           var bg = isSelected ? priorityColors[p.value] : '#f1f5f9';
           var fg = isSelected ? '#fff' : '#334155';
           var bdr = priorityColors[p.value];
           var btn = UI.h('button', {
             type: 'button',
-            className: 'send-priority-btn',
+            className: 'send-priority-btn' + (isSelected ? ' send-priority-active' : ''),
             'data-value': p.value,
             style: { padding: '6px 16px', borderRadius: '6px', border: '2px solid ' + bdr, background: bg, color: fg, cursor: 'pointer', fontSize: '13px', fontWeight: '600', transition: 'all 0.2s' },
             onclick: function() {
               document.querySelectorAll('.send-priority-btn').forEach(function(b) {
-                var bv = b.getAttribute('data-value');
+                b.classList.remove('send-priority-active');
                 b.style.background = '#f1f5f9';
                 b.style.color = '#334155';
               });
+              btn.classList.add('send-priority-active');
               btn.style.background = priorityColors[p.value];
               btn.style.color = '#fff';
             }
@@ -214,7 +226,7 @@ export const DocumentsView = {
       UI.h('div', { style: { flex: 1 } }, UI.h('label', {}, 'เลขที่หนังสือ'),
         UI.h('input', { id: 'send-doc-no', value: 'ที่ ศธ 04110/', placeholder: 'เช่น ที่ ศธ 04110/001' })),
       UI.h('div', { style: { flex: 1 } }, UI.h('label', {}, 'วันที่', UI.h('span', { className: 'req' }, ' *')),
-        UI.thaiDatePicker('send-date')),
+        UI.thaiDatePicker('send-date', { value: pre.date || UI.today() })),
     );
 
     // === เรื่อง ===
@@ -463,9 +475,9 @@ export const DocumentsView = {
     fileRow.append(UI.h('datalist', { id: 'send-filename-list' },
       ...fileNameHistory.map(function (n) { return UI.h('option', { value: n }); })));
     const fileListWrap = UI.h('div', { id: 'send-file-list' });
-    function addSendFileRow(val) {
+    function addSendFileRow(val, givenName) {
       var cnt = fileListWrap.querySelectorAll('input[type=file]').length;
-      if (cnt >= 5) { UI.toast('แนบไฟล์ได้สูงสุด 5 ไฟล์', 'error'); return; }
+      if (cnt >= 7) { UI.toast('แนบไฟล์ได้สูงสุด 7 ไฟล์', 'error'); return; }
       var row = UI.h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px', flexWrap: 'wrap' } });
       var inp = UI.h('input', { type: 'file', accept: 'image/*,.pdf,.doc,.docx', style: { fontSize: '13px', flex: '1', minWidth: '180px' } });
       if (val) { var dt = new DataTransfer(); dt.items.add(val); inp.files = dt.files; }
@@ -481,12 +493,20 @@ export const DocumentsView = {
         placeholder: 'ตั้งชื่อไฟล์ (ไม่บังคับ)',
         style: { flex: '1', minWidth: '160px', fontSize: '12px', padding: '4px 8px' },
       });
+      if (givenName) nameInp.value = String(givenName);
       var rmBtn = UI.h('button', { type: 'button', style: { background: '#ef4444', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer', padding: '2px 6px', fontSize: '12px', lineHeight: '1' } }, '✕');
       rmBtn.onclick = function() { row.remove(); };
       row.append(inp, nameInp, rmBtn);
       fileListWrap.append(row);
     }
-    addSendFileRow();
+    if (pre.files && pre.files.length) {
+      fileListWrap.innerHTML = '';
+      pre.files.slice(0, 7).forEach(function (entry) {
+        addSendFileRow(entry.file, entry.givenName);
+      });
+    } else {
+      addSendFileRow();
+    }
     var addFileBtn = UI.h('button', { style: { background: '#2563eb', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer', padding: '4px 14px', fontSize: '13px', marginTop: '4px', display: 'inline-block' } }, 'เพิ่มไฟล์');
     addFileBtn.onclick = function() { addSendFileRow(); };
     fileRow.append(fileListWrap, addFileBtn);
@@ -498,8 +518,17 @@ export const DocumentsView = {
       UI.h('button', { className: 'btn btn-outline', onclick: () => m.close() }, 'ยกเลิก'),
       UI.h('button', { className: 'btn btn-primary', onclick: save }, '▲ ส่งหนังสือ'));
     const m = UI.modal({ title, body, footer: foot, size: 'lg' });
-    document.getElementById('send-date').value = UI.isoToBE(UI.today());
-    document.getElementById('send-doc-no').value = 'ที่ ศธ 04110/';
+    /*
+     * เติมข้อมูลจากรายการต้นทาง (prefill) — ใช้ตอนกดปุ่ม "▲ ส่งหนังสือไปสถานศึกษา"
+     * ในแท็บ ▭ ทะเบียนหนังสือส่ง (ผู้ใช้สั่ง 22 ธ.ค. 2569)
+     */
+    var sendDateEl = document.getElementById('send-date');
+    if (sendDateEl) sendDateEl.value = pre.date ? UI.isoToBE(pre.date) : UI.isoToBE(UI.today());
+    var sendDocNoEl = document.getElementById('send-doc-no');
+    if (sendDocNoEl) sendDocNoEl.value = pre.doc_no ? String(pre.doc_no) : 'ที่ ศธ 04110/';
+    if (pre.title) { var sendTitleEl = document.getElementById('send-title'); if (sendTitleEl) sendTitleEl.value = String(pre.title); }
+    if (pre.body_text) { var sendContentEl = document.getElementById('send-content'); if (sendContentEl) sendContentEl.value = String(pre.body_text); }
+    if (pre.note) { var sendNoteEl = document.getElementById('send-note'); if (sendNoteEl) sendNoteEl.value = String(pre.note); }
     // Scroll modal to top
     var modalEl = document.querySelector('.modal');
     if (modalEl) modalEl.scrollTop = 0;
@@ -569,8 +598,9 @@ export const DocumentsView = {
         sendFileNames.push(ni ? ni.value.trim() : '');
       });
       fd.append('file_names', JSON.stringify(sendFileNames));
-      var priorityBtn = document.querySelector('.send-priority-btn[style*="rgb"]');
-      if (!priorityBtn) priorityBtn = document.querySelector('.send-priority-btn');
+      var priorityBtn = document.querySelector('.send-priority-btn.send-priority-active')
+        || document.querySelector('.send-priority-btn[style*="rgb"]')
+        || document.querySelector('.send-priority-btn');
       fd.append('priority', priorityBtn ? priorityBtn.getAttribute('data-value') : 'normal');
       // หนังสือลับ: ส่งรหัสที่ผู้ส่งกำหนด (backend เก็บเป็น hash) — ผู้รับต้องกรอกก่อนเปิด
       if (secretOn) {
@@ -588,6 +618,29 @@ export const DocumentsView = {
         window.__P2_RERENDER__();
       } catch (e) { UI.toast(e.message, 'error'); }
     }
+  },
+
+  /**
+   * ▲ ส่งหนังสือไปสถานศึกษา — เปิดจากปุ่มในแถวของแท็บ ▭ ทะเบียนหนังสือส่ง
+   *   ดึงข้อมูลจากรายการนั้นมาเติมอัตโนมัติ: เลขที่หนังสือ, วันที่, เรื่อง, ข้อความ,
+   *   หมายเหตุ, ระดับความสำคัญ และไฟล์แนบ (พร้อมชื่อไฟล์ที่ผู้ใช้ตั้งไว้)
+   *   · สพป. → ส่งหนังสือไปสถานศึกษา (sender_type = office)
+   *   · สถานศึกษา → ส่งหนังสือไปสถานศึกษาในสังกัด (sender_type = school_to_school)
+   */
+  async openSendFromRegistry(row) {
+    if (!row) return;
+    const isSchool = String((Auth.user && Auth.user.user_group) || '') === 'school';
+    let files = [];
+    try { files = await loadDocAttachmentEntries(row); } catch (_e) { files = []; }
+    await this.openSendForm(isSchool ? 'school_to_school' : 'office', {
+      doc_no: row.doc_no || '',
+      date: row.date || '',
+      title: row.title || '',
+      body_text: row.body_text || '',
+      note: row.note || '',
+      priority: row.priority || 'normal',
+      files,
+    });
   },
 
   /**

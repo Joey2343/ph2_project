@@ -764,6 +764,16 @@ function openOutgoingForm(row = null) {
 }
 
 /**
+ * เปิดฟอร์ม "▲ ส่งหนังสือไปสถานศึกษา" จากแถวในแท็บ "▭ ทะเบียนหนังสือส่ง"
+ *   ดึงข้อมูลของรายการนั้นมาเติมอัตโนมัติ (เลขที่หนังสือ, วันที่, เรื่อง, ข้อความ,
+ *   หมายเหตุ, ระดับความสำคัญ และไฟล์แนบพร้อมชื่อไฟล์) — ผู้ใช้สั่ง 22 ธ.ค. 2569
+ */
+function sendFromRegistry(r) {
+  if (!r) return;
+  DocumentsView.openSendFromRegistry(r);
+}
+
+/**
  * เปิดฟอร์มแก้ไขหนังสือจากปุ่ม ✎ ในตาราง
  *
  * เลือกฟอร์มตาม doc_type ของรายการ:
@@ -1473,6 +1483,16 @@ function showAllYears() {
                   @click="DocumentsView.openPostalFromRegistry(r)"
                 >
                   ✉️
+                </button>
+
+                <!-- ทะเบียนหนังสือส่ง: ส่งหนังสือไปสถานศึกษา (ดึงข้อมูลจากรายการนี้อัตโนมัติ) — ผู้ใช้สั่ง 22 ธ.ค. 2569 -->
+                <button
+                  v-if="currentType === 'outgoing_reg' && !r.locked"
+                  class="btn btn-xs btn-outline doc-send-from-reg-btn"
+                  title="ส่งหนังสือไปสถานศึกษา (ดึงข้อมูลจากรายการนี้อัตโนมัติ)"
+                  @click="sendFromRegistry(r)"
+                >
+                  ▲ ส่งหนังสือไปสถานศึกษา
                 </button>
               </div>
             </td>

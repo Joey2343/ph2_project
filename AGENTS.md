@@ -2044,6 +2044,16 @@ ph2_project/
   - ปุ่ม ✎ (`openEditForm` ใน `DocumentsPage.vue`): แถวในแท็บ `incoming` / `incoming_reg` ที่ `doc_type=outgoing` และ
     `sender_type=school` → เปิด `openIncomingForm(row)` (`▼ ลงทะเบียนรับหนังสือ`) แทน `openOutgoingForm(row)`
   - เทสต์: `frontend/scripts/check-form-wiring.mjs` หัวข้อ [70]
+- **`▭ ทะเบียนหนังสือส่ง`: ปุ่ม "▲ ส่งหนังสือไปสถานศึกษา" ในคอลัมน์จัดการ + ดึงข้อมูลรายการมาเติมอัตโนมัติ**
+  (ผู้ใช้สั่ง 22 ธ.ค. 2569)
+  - ปุ่ม `.doc-send-from-reg-btn` แสดงทุกแถวเมื่อ `currentType === 'outgoing_reg'` ใน `DocumentsPage.vue` → เรียก `sendFromRegistry(r)` → `DocumentsView.openSendFromRegistry(r)`
+  - `openSendFromRegistry(row)` เลือก `senderType` ตามฝ่ายผู้ใช้ (`school` → `school_to_school`, อื่น ๆ → `office`)
+    แล้วดาวน์โหลดไฟล์แนบของหนังสือ (`file` + `file_names`) ผ่าน `loadDocAttachmentEntries(row)` (รักษาชื่อไฟล์ที่ตั้งไว้ต่อไฟล์)
+  - เรียก `openSendForm(senderType, prefill)` โดยส่ง `doc_no`, `date`, `title`, `body_text`, `note`, `priority`, `files`
+    → ฟอร์ม "▲ ส่งหนังสือไปสถานศึกษา" เติม **เลขที่หนังสือ · วันที่ · เรื่อง · ข้อความ · หมายเหตุ · ระดับความสำคัญ · ไฟล์แนบ + ชื่อไฟล์** อัตโนมัติ
+    (ผู้ใช้ยังต้องเลือก "ส่งถึง" เอง) · ระดับความสำคัญใช้คลาส `send-priority-active` (คลิกเปลี่ยนได้)
+  - ไฟล์แนบในฟอร์มส่งหนังสือเพิ่มเพดานเป็น **7 ไฟล์** ให้ตรงกับ `POST /documents` (`uploadDocDynamic.array('files', 7)`) และจำนวนไฟล์ของหนังสือต้นทาง
+  - เทสต์: `frontend/scripts/check-form-wiring.mjs` หัวข้อ [83]
 - **ลบหนังสือแยกฝั่งต้นทาง/ปลายทาง** (ผู้ใช้สั่ง 17 ธ.ค. 2569)
   - ตาราง `document_hides` (`document_id`, `side`, `party`, `created_by`, FK `ON DELETE CASCADE`)
     · ต้นทางลบ → `side = 'sender'`, `party = ''` · ปลายทางลบ → `side = 'recipient'`, `party = 'office'` หรือ `'school:<รหัส>'`

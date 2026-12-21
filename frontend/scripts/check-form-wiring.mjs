@@ -2436,6 +2436,44 @@ check(/\* @Joey2343 @dan2k/.test(codeownersSrc82) && /\/scripts\/ @Joey2343 @dan
 check(/environment: production/.test(deployWfSrc82),
   'deploy.yml: job Deploy to Server ใช้ environment production (ตั้ง Required reviewer ที่ GitHub เพื่อหยุดรอ admin อนุมัติ)');
 
+/* ── [83] ทะเบียนหนังสือส่ง: ปุ่ม "▲ ส่งหนังสือไปสถานศึกษา" + ดึงข้อมูลรายการมาเติมอัตโนมัติ (ผู้ใช้สั่ง 22 ธ.ค. 2569) ── */
+console.log('\n[83] ทะเบียนหนังสือส่ง: ปุ่มส่งหนังสือไปสถานศึกษา + prefill ข้อมูลจากรายการ');
+
+const docsPageSendRegSrc = readFileSync(join(ROOT, 'src', 'pages', 'DocumentsPage.vue'), 'utf8');
+const docsViewSendRegSrc = readFileSync(join(ROOT, 'src', 'views', 'DocumentsView.js'), 'utf8');
+check(/v-if="currentType === 'outgoing_reg' && !r\.locked"/.test(docsPageSendRegSrc) &&
+  /class="btn btn-xs btn-outline doc-send-from-reg-btn"/.test(docsPageSendRegSrc) &&
+  /@click="sendFromRegistry\(r\)"/.test(docsPageSendRegSrc) &&
+  /ส่งหนังสือไปสถานศึกษา/.test(docsPageSendRegSrc) &&
+  /function sendFromRegistry\(r\)[\s\S]{0,160}?DocumentsView\.openSendFromRegistry\(r\)/.test(docsPageSendRegSrc),
+  'DocumentsPage: แท็บ ▭ ทะเบียนหนังสือส่งมีปุ่ม "▲ ส่งหนังสือไปสถานศึกษา" ในคอลัมน์จัดการครบทุกแถว');
+check(/async openSendFromRegistry\(row\)/.test(docsViewSendRegSrc) &&
+  /loadDocAttachmentEntries\(row\)/.test(docsViewSendRegSrc) &&
+  /await this\.openSendForm\(isSchool \? 'school_to_school' : 'office', \{[\s\S]{0,260}?doc_no: row\.doc_no \|\| ''[\s\S]{0,200}?date: row\.date \|\| ''[\s\S]{0,160}?title: row\.title \|\| ''[\s\S]{0,160}?body_text: row\.body_text \|\| ''[\s\S]{0,160}?note: row\.note \|\| ''[\s\S]{0,160}?priority: row\.priority \|\| 'normal'[\s\S]{0,120}?files,/.test(docsViewSendRegSrc),
+  'openSendFromRegistry: เลือก senderType ตามฝั่งผู้ใช้ + ดึงไฟล์แนบ + ส่ง prefill ครบ (เลขที่/วันที่/เรื่อง/ข้อความ/หมายเหตุ/ระดับความสำคัญ/ไฟล์)');
+check(/async function loadDocAttachmentEntries\(row\)/.test(docsViewSendRegSrc) &&
+  /givenName: String\(names\[i\] \|\| ''\)\.trim\(\)/.test(docsViewSendRegSrc) &&
+  /entries\.map\(function \(e\) \{ return e\.file; \}\)/.test(docsViewSendRegSrc),
+  'loadDocAttachmentEntries: คงชื่อไฟล์ที่ผู้ใช้ตั้งไว้ต่อไฟล์ และยังใช้กับ openPostalFromRegistry เดิมได้');
+check(/async openSendForm\(senderType, prefill\)/.test(docsViewSendRegSrc) &&
+  /const pre = prefill \|\| \{\};/.test(docsViewSendRegSrc) &&
+  /const prePriority = \['normal', 'urgent', 'very_urgent', 'most_urgent'\]/.test(docsViewSendRegSrc) &&
+  /var isSelected = p\.value === prePriority;/.test(docsViewSendRegSrc) &&
+  /send-priority-active/.test(docsViewSendRegSrc),
+  'openSendForm: รับ prefill + ตั้งระดับความสำคัญเริ่มต้นจากรายการ (send-priority-active)');
+check(/value: pre\.date \|\| UI\.today\(\)/.test(docsViewSendRegSrc) &&
+  /sendDateEl\.value = pre\.date \? UI\.isoToBE\(pre\.date\) : UI\.isoToBE\(UI\.today\(\)\)/.test(docsViewSendRegSrc) &&
+  /sendDocNoEl\.value = pre\.doc_no \? String\(pre\.doc_no\) : 'ที่ ศธ 04110\/'/.test(docsViewSendRegSrc) &&
+  /if \(pre\.title\) \{ var sendTitleEl/.test(docsViewSendRegSrc) &&
+  /if \(pre\.body_text\) \{ var sendContentEl/.test(docsViewSendRegSrc) &&
+  /if \(pre\.note\) \{ var sendNoteEl/.test(docsViewSendRegSrc),
+  'openSendForm: เติมวันที่/เลขที่หนังสือ/เรื่อง/ข้อความ/หมายเหตุจากรายการต้นทาง');
+check(/function addSendFileRow\(val, givenName\)/.test(docsViewSendRegSrc) &&
+  /if \(givenName\) nameInp\.value = String\(givenName\);/.test(docsViewSendRegSrc) &&
+  /if \(pre\.files && pre\.files\.length\) \{[\s\S]{0,180}?fileListWrap\.innerHTML = '';[\s\S]{0,160}?pre\.files\.slice\(0, 7\)\.forEach/.test(docsViewSendRegSrc) &&
+  /cnt >= 7/.test(docsViewSendRegSrc),
+  'openSendForm: ดึงไฟล์แนบพร้อมชื่อไฟล์มาใส่ในช่องไฟล์แนบอัตโนมัติ (สูงสุด 7 ไฟล์ตาม backend)');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);
