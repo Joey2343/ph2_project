@@ -2328,6 +2328,49 @@ check(/http-equiv="Content-Security-Policy"/.test(idxHtmlSrc) &&
 check(/http-equiv="Content-Security-Policy"/.test(signHtmlSrc) && /script-src 'self'/.test(signHtmlSrc),
   'frontend/sign-editor.html: มี meta CSP');
 
+/* ── [80] ปุ่มลบชุดสำรองข้อมูลในหน้า admin (ผู้ใช้สั่ง 21 ธ.ค. 2569) ── */
+console.log('\n[80] ปุ่มลบชุดสำรองข้อมูล + กล่องยืนยันก่อนลบ + API ลบอย่างปลอดภัย');
+
+check(/:id="'sec-del-' \+ b\.name"/.test(secPanelSrc) &&
+  /class="btn btn-xs btn-outline danger-btn sec-del-backup"/.test(secPanelSrc) &&
+  /@click="removeBackup\(b\)"/.test(secPanelSrc) && /🗑 ลบ/.test(secPanelSrc),
+  'SecurityAdminPanel: ตารางชุดสำรองมีปุ่ม "🗑 ลบ" ต่อชุด (class sec-del-backup)');
+check(/async function removeBackup\(b\)/.test(secPanelSrc) &&
+  /UI\.confirm\([\s\S]{0,500}?ยืนยันการลบชุดสำรองข้อมูลนี้หรือไม่/.test(secPanelSrc) &&
+  /เมื่อตกลง ไฟล์สำรองทั้งหมดในชุดนี้จะถูกลบออกจากเซิร์ฟเวอร์ทันที/.test(secPanelSrc) &&
+  /api\.del\('\/maintenance\/backups\/' \+ encodeURIComponent\(b\.name\)\)/.test(secPanelSrc),
+  'SecurityAdminPanel: กดลบ → มีข้อความเตือนยืนยัน → เรียก DELETE /maintenance/backups/:name');
+check(/totalBackupBytes/.test(secPanelSrc) && /รวม \{\{ fmtBytes\(totalBackupBytes\) \}\}/.test(secPanelSrc),
+  'SecurityAdminPanel: แสดงพื้นที่รวมของชุดสำรองทั้งหมด');
+
+const adminDelBackupSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'admin.js'), 'utf8');
+check(/router\.delete\('\/maintenance\/backups\/:name', auth\.requireAdmin/.test(adminDelBackupSrc) &&
+  /maintenance\.isValidSnapshotName\(name\) \|\| name === 'latest'/.test(adminDelBackupSrc) &&
+  /maintenance\.deleteBackup\(name\)/.test(adminDelBackupSrc) &&
+  /maintenanceLock\('ลบชุดสำรอง', res\)/.test(adminDelBackupSrc),
+  'admin.js: DELETE /maintenance/backups/:name (admin เท่านั้น, กัน latest, มี lock)');
+const maintDelSrc = readFileSync(join(ROOT, '..', 'backend', 'lib', 'maintenance.js'), 'utf8');
+check(/function deleteBackup\(name, root\)/.test(maintDelSrc) &&
+  /lstatSync\(target\)/.test(maintDelSrc) && /isSymbolicLink\(\) \|\| !st\.isDirectory\(\)/.test(maintDelSrc) &&
+  /fs\.rmSync\(target, \{ recursive: true, force: false \}\)/.test(maintDelSrc) &&
+  /symlinkSync\(remaining\[0\]\.name, latestPath, 'dir'\)/.test(maintDelSrc),
+  'maintenance.js: deleteBackup ลบโฟลเดอร์จริง กัน symlink/path traversal และอัปเดต latest');
+
+/* ── [81] ปุ่มสำรองข้อมูลทันที: แจ้งเตือนยืนยันพร้อมชื่อไฟล์ก่อนสำรอง (ผู้ใช้สั่ง 21 ธ.ค. 2569) ── */
+console.log('\n[81] ปุ่มสำรองข้อมูลทันที: หน้าต่างยืนยัน + รายชื่อไฟล์ที่จะสำรอง');
+
+check(/function backupFolderPreview\(\)/.test(secPanelSrc) &&
+  /return stamp \+ '-manual-ui'/.test(secPanelSrc) &&
+  /function backupFilesPreview\(\)/.test(secPanelSrc),
+  'SecurityAdminPanel: มีตัวสร้างชื่อชุดสำรองและรายชื่อไฟล์ที่จะสำรอง');
+check(/db\.sql\.gz/.test(secPanelSrc) && /uploads\.tar\.gz/.test(secPanelSrc) &&
+  /public_html\.tar\.gz/.test(secPanelSrc) && /backend\.env/.test(secPanelSrc) &&
+  /meta\.env/.test(secPanelSrc) && /SHA256SUMS/.test(secPanelSrc) &&
+  /code-<commit>\.tar\.gz/.test(secPanelSrc),
+  'SecurityAdminPanel: รายชื่อไฟล์ครบ (db/uploads/public_html/.env/meta/SHA256SUMS/code)');
+check(/const ok = await UI\.confirm\([\s\S]{0,700}?ยืนยันการสำรองข้อมูลหรือไม่\?[\s\S]{0,900}?ไฟล์ที่จะสำรองข้อมูล:[\s\S]{0,700}?okText: '💾 ยืนยันสำรองข้อมูล'[\s\S]{0,200}?if \(!ok\) return;[\s\S]{0,300}?api\.post\('\/maintenance\/backup'/.test(secPanelSrc),
+  'SecurityAdminPanel: กดสำรองข้อมูล → มีกล่องยืนยันพร้อมชื่อไฟล์ → ตกลงจึงเรียก API สำรองข้อมูล');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);

@@ -32,6 +32,7 @@ const withEnv = ref(false);
 const confirmed = ref(false);
 
 const backups = computed(() => status.value.backups || []);
+const totalBackupBytes = computed(() => backups.value.reduce((s, b) => s + (Number(b.sizeBytes) || 0), 0));
 const serverBusy = computed(() => !!(status.value && status.value.busy));
 const anyBusy = computed(() => !!busyAction.value || serverBusy.value);
 const noBackups = computed(() => backups.value.length === 0);
@@ -90,8 +91,43 @@ function showResult(title, res) {
   };
 }
 
+/** ชื่อโฟลเดอร์ชุดสำรองตามเวลาที่แสดงในหน้าต่างยืนยัน (รูปแบบเดียวกับ scripts/backup.sh) */
+function backupFolderPreview() {
+  const d = new Date();
+  const p2 = (n) => String(n).padStart(2, '0');
+  const stamp =
+    d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + '-' +
+    p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds());
+  return stamp + '-manual-ui';
+}
+
+/** รายการไฟล์ที่จะถูกสร้างในชุดสำรอง */
+function backupFilesPreview() {
+  return [
+    { name: 'db.sql.gz', desc: 'ฐานข้อมูล MariaDB ทั้งหมด' },
+    { name: 'uploads.tar.gz', desc: 'ไฟล์อัปโหลดทั้งหมด (backend/public/uploads)' },
+    { name: 'public_html.tar.gz', desc: 'ไฟล์เว็บหน้าเว็บ' },
+    { name: 'backend.env', desc: 'สำเนา backend/.env (สิทธิ์ 600)' },
+    { name: 'meta.env', desc: 'ข้อมูลวันที่, label, commit, ชื่อฐานข้อมูล' },
+    { name: 'SHA256SUMS', desc: 'ค่า hash ตรวจสอบไฟล์สำรอง' },
+    { name: 'code-<commit>.tar.gz', desc: 'โค้ด commit ก่อนหน้า (ถ้ามี)' },
+  ];
+}
+
 async function runBackup() {
   if (anyBusy.value) return;
+  const folder = backupFolderPreview();
+  const files = backupFilesPreview();
+  const ok = await UI.confirm(
+    `ยืนยันการสำรองข้อมูลหรือไม่?\n\n` +
+      `📁 ชื่อชุดสำรอง: ${folder}\n` +
+      `📂 เก็บไว้ที่: ~/p2-backups/${folder}/\n\n` +
+      `📄 ไฟล์ที่จะสำรองข้อมูล:\n` +
+      files.map((f) => `• ${f.name} — ${f.desc}`).join('\n') +
+      `\n\nข้อมูลจะถูกสำรองทั้งฐานข้อมูล ไฟล์อัปโหลด ไฟล์เว็บ และค่า config`,
+    { okText: '💾 ยืนยันสำรองข้อมูล' },
+  );
+  if (!ok) return;
   busyAction.value = 'backup';
   try {
     const res = await api.post('/maintenance/backup', {});
@@ -181,6 +217,38 @@ async function runRollback() {
   }
 }
 
+async function removeBackup(b) {
+  if (anyBusy.value || !b || !b.name) return;
+  const ok = await UI.confirm(
+    `ยืนยันการลบชุดสำรองข้อมูลนี้หรือไม่?\n\n` +
+      `${b.name}\n` +
+      `วันที่: ${fmtTime(b.createdAt)} · ขนาด ${fmtBytes(b.sizeBytes)}\n\n` +
+      `เมื่อตกลง ไฟล์สำรองทั้งหมดในชุดนี้จะถูกลบออกจากเซิร์ฟเวอร์ทันที เพื่อคืนพื้นที่ว่าง และไม่สามารถกู้คืนได้`,
+    { danger: true, okText: '🗑 ลบชุดสำรองนี้' },
+  );
+  if (!ok) return;
+  busyAction.value = 'delete-backup';
+  try {
+    const res = await api.del('/maintenance/backups/' + encodeURIComponent(b.name));
+    UI.toast(res.message);
+    showResult('ลบชุดสำรองข้อมูล', {
+      ok: true,
+      message: res.message,
+      result: {
+        stdout: `ลบชุดสำรอง: ${res.deleted || b.name}\nคืนพื้นที่: ${fmtBytes(b.sizeBytes)}\nชุดสำรองล่าสุด: ${res.latestBackup || '-'}`,
+      },
+    });
+    if (snapshot.value === b.name) snapshot.value = res.latestBackup || 'latest';
+    confirmed.value = false;
+    await loadStatus();
+  } catch (e) {
+    showResult('ลบชุดสำรองข้อมูล', { ok: false, message: e.message, result: { stderr: e.message } });
+    UI.toast(e.message, 'error');
+  } finally {
+    busyAction.value = '';
+  }
+}
+
 function pickRollbackSnapshot(name) {
   snapshot.value = name;
   confirmed.value = false;
@@ -225,7 +293,7 @@ const isAdmin = computed(() => Auth.isAdmin());
           <div class="hint" style="line-height: 1.7; margin-bottom: 10px">
             กดปุ่มด้านล่าง ระบบจะรัน <code>scripts/backup.sh</code> เพื่อสำรองฐานข้อมูล ไฟล์อัปโหลด ไฟล์เว็บ
             และ <code>backend/.env</code> เก็บไว้ที่ <code>~/p2-backups</code>
-            (สำรองอัตโนมัติทุกครั้งที่ deploy อยู่แล้ว)
+            (สำรองอัตโนมัติทุกครั้งที่ deploy อยู่แล้ว) — จะมีหน้าต่างยืนยันแสดงชื่อไฟล์ก่อนเริ่มสำรอง
           </div>
           <button id="sec-backup-btn" class="btn btn-primary" :disabled="anyBusy || !status.scripts.backup" @click="runBackup">
             {{ busyAction === 'backup' ? '⏳ กำลังสำรองข้อมูล...' : '💾 สำรองข้อมูลทันที' }}
@@ -263,7 +331,7 @@ const isAdmin = computed(() => Auth.isAdmin());
 
     <!-- ---------- รายการ Backup ---------- -->
     <div class="card">
-      <div class="card-title">💾 ชุดสำรองข้อมูลล่าสุด ({{ backups.length }} ชุด)</div>
+      <div class="card-title">💾 ชุดสำรองข้อมูลล่าสุด ({{ backups.length }} ชุด · รวม {{ fmtBytes(totalBackupBytes) }})</div>
       <div v-if="loading" class="center-load"><span class="spin"></span> กำลังโหลด...</div>
       <div v-else-if="noBackups" class="empty-state">
         <span class="em">💾</span>ยังไม่มีชุดสำรอง — กดปุ่ม "สำรองข้อมูลทันที" ด้านบน
@@ -276,7 +344,7 @@ const isAdmin = computed(() => Auth.isAdmin());
               <th>วันที่สร้าง</th>
               <th>รายละเอียด</th>
               <th class="num">ขนาด</th>
-              <th>ใช้ย้อนกลับ</th>
+              <th>จัดการ</th>
             </tr>
           </thead>
           <tbody>
@@ -300,7 +368,18 @@ const isAdmin = computed(() => Auth.isAdmin());
               </td>
               <td class="num">{{ fmtBytes(b.sizeBytes) }}</td>
               <td>
-                <button class="btn btn-xs btn-outline" :disabled="anyBusy" @click="pickRollbackSnapshot(b.name)">เลือกชุดนี้</button>
+                <div style="display: inline-flex; gap: 6px; flex-wrap: wrap">
+                  <button class="btn btn-xs btn-outline" :disabled="anyBusy" @click="pickRollbackSnapshot(b.name)">เลือกชุดนี้</button>
+                  <button
+                    class="btn btn-xs btn-outline danger-btn sec-del-backup"
+                    :id="'sec-del-' + b.name"
+                    :title="'ลบชุดสำรอง ' + b.name"
+                    :disabled="anyBusy"
+                    @click="removeBackup(b)"
+                  >
+                    🗑 ลบ
+                  </button>
+                </div>
               </td>
             </tr>
           </tbody>

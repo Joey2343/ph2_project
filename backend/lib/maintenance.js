@@ -122,6 +122,49 @@ function listBackups(root) {
   return out;
 }
 
+/**
+ * ลบชุดสำรองข้อมูล 1 ชุด (โฟลเดอร์จริงใน backup root)
+ *   · ปฏิเสธ 'latest' / ชื่อไม่ใช่รูปแบบ timestamp / path traversal / symlink
+ *   · หลังลบจะอัปเดต symlink latest ไปยังชุดที่ใหม่ที่สุดที่ยังเหลือ (หรือลบถ้าไม่เหลือ)
+ */
+function deleteBackup(name, root) {
+  const base = path.resolve(root || backupRoot());
+  const n = String(name || '').trim();
+  if (!isValidSnapshotName(n) || n === 'latest' || !/^\d{8}-\d{6}/.test(n)) {
+    return { ok: false, code: 400, error: 'ชื่อชุดสำรองไม่ถูกต้อง' };
+  }
+  const target = path.resolve(base, n);
+  if (path.dirname(target) !== base) {
+    return { ok: false, code: 400, error: 'ชื่อชุดสำรองไม่ถูกต้อง' };
+  }
+  let st = null;
+  try { st = fs.lstatSync(target); } catch (e) { return { ok: false, code: 404, error: 'ไม่พบชุดสำรองที่เลือก' }; }
+  if (st.isSymbolicLink() || !st.isDirectory()) {
+    return { ok: false, code: 400, error: 'รายการนี้ไม่ใช่โฟลเดอร์ชุดสำรอง' };
+  }
+  try {
+    fs.rmSync(target, { recursive: true, force: false });
+  } catch (e) {
+    return { ok: false, code: 500, error: 'ลบไฟล์ชุดสำรองไม่สำเร็จ: ' + e.message };
+  }
+  const remaining = listBackups(base);
+  const latestPath = path.join(base, 'latest');
+  try {
+    let ls = null;
+    try { ls = fs.lstatSync(latestPath); } catch (e) { ls = null; }
+    if (ls && (ls.isSymbolicLink() || ls.isFile())) fs.unlinkSync(latestPath);
+    if (remaining.length) {
+      try { fs.symlinkSync(remaining[0].name, latestPath, 'dir'); } catch (e) { /* Windows ไม่มีสิทธิ์ symlink */ }
+    }
+  } catch (e) { /* ignore */ }
+  return {
+    ok: true,
+    deleted: n,
+    latestBackup: remaining.length ? remaining[0].name : '',
+    remaining: remaining.length,
+  };
+}
+
 function readDeployReport(root) {
   try {
     const file = path.join(root || backupRoot(), 'deploy-report.txt');
@@ -254,6 +297,7 @@ module.exports = {
   schedulePm2Restart,
   parseMeta,
   listBackups,
+  deleteBackup,
   readDeployReport,
   overview,
   runScript,

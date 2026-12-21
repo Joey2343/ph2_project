@@ -31,6 +31,10 @@ const jpost = async (p, cookie, body) => {
   });
   return { status: res.status, body: await res.json().catch(() => null) };
 };
+const jdel = async (p, cookie) => {
+  const res = await fetch(BASE + p, { method: 'DELETE', headers: cookie ? { Cookie: cookie } : {} });
+  return { status: res.status, body: await res.json().catch(() => null) };
+};
 
 (async () => {
   console.log('');
@@ -66,6 +70,22 @@ const jpost = async (p, cookie, body) => {
       maintenance.normalizeMode('code') === 'code' && maintenance.normalizeMode('drop') === '',
       'normalizeMode: รับเฉพาะ all/data/code');
 
+    // ลบชุดสำรองข้อมูล (deleteBackup)
+    const toDel = mkSnap('20261222-050000-to-delete', { created_at: '2026-12-22T05:00:00+07:00', label: 'old', git_head: 'dddd4444' }, ['db.sql.gz', 'uploads.tar.gz']);
+    check(!maintenance.deleteBackup('latest', tmpRoot).ok &&
+      !maintenance.deleteBackup('../20261222-050000-to-delete', tmpRoot).ok &&
+      !maintenance.deleteBackup('not-a-snapshot', tmpRoot).ok,
+      'deleteBackup: ปฏิเสธ latest/path traversal/ชื่อผิดรูปแบบ');
+    const notFoundDel = maintenance.deleteBackup('20200101-000000-nope', tmpRoot);
+    check(!notFoundDel.ok && notFoundDel.code === 404, 'deleteBackup: ชุดที่ไม่มีอยู่ → 404');
+    const afterDel = maintenance.deleteBackup('20261222-050000-to-delete', tmpRoot);
+    check(afterDel.ok && afterDel.deleted === '20261222-050000-to-delete' && afterDel.remaining === 2 &&
+      !fs.existsSync(toDel) && !fs.existsSync(path.join(toDel, 'db.sql.gz')),
+      'deleteBackup: ลบโฟลเดอร์ชุดสำรองออกจากดิสก์จริง และเหลือชุดอื่นครบ',
+      JSON.stringify(afterDel));
+    check(maintenance.listBackups(tmpRoot).every((x) => x.name !== '20261222-050000-to-delete'),
+      'deleteBackup: รายการหลังลบไม่มีชุดที่ลบแล้ว');
+
     process.env.P2_MAINTENANCE_DRY_RUN = '1';
     const dry = await maintenance.runScript('backup.sh', ['--label', 'test']);
     check(dry.ok && dry.dryRun && dry.stdout.includes('backup.sh') && dry.stdout.includes('--label test'),
@@ -94,6 +114,8 @@ const jpost = async (p, cookie, body) => {
       check(forbidden.status === 403, `GET /maintenance/status ผู้ใช้ทั่วไป → 403 (ได้ ${forbidden.status})`);
       const forbBackup = await jpost('/api/maintenance/backup', normalCookie, {});
       check(forbBackup.status === 403, `POST /maintenance/backup ผู้ใช้ทั่วไป → 403 (ได้ ${forbBackup.status})`);
+      const forbDel = await jdel('/api/maintenance/backups/20261221-030000-manual', normalCookie);
+      check(forbDel.status === 403, `DELETE /maintenance/backups/:name ผู้ใช้ทั่วไป → 403 (ได้ ${forbDel.status})`);
     } else {
       console.log('  – ข้าม: ไม่มีผู้ใช้ทั่วไปในฐานข้อมูล');
     }
@@ -127,6 +149,11 @@ const jpost = async (p, cookie, body) => {
       String(rbOk.body.result && rbOk.body.result.stdout).includes('--all') &&
       String(rbOk.body.result && rbOk.body.result.stdout).includes('--no-restart'),
       'rollback (dry-run) → ส่ง --all --yes --no-restart ให้สคริปต์', JSON.stringify(rbOk.body).slice(0, 260));
+
+    const delLatest = await jdel('/api/maintenance/backups/latest', adminCookie);
+    check(delLatest.status === 400, `DELETE backup latest → 400 (ได้ ${delLatest.status})`, JSON.stringify(delLatest.body));
+    const delMissing = await jdel('/api/maintenance/backups/20200101-000000-nope', adminCookie);
+    check(delMissing.status === 404, `DELETE backup ที่ไม่มีอยู่ → 404 (ได้ ${delMissing.status})`, JSON.stringify(delMissing.body));
 
     // clear-sessions: สร้าง session ของผู้ใช้ทั่วไปแล้วสั่งล้าง (ต้องไม่ลบ session ปัจจุบันของ admin)
     if (normalRow) {

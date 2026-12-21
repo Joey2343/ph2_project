@@ -3035,6 +3035,34 @@ router.post('/maintenance/rollback', auth.requireAdmin, async (req, res) => {
   }
 });
 
+router.delete('/maintenance/backups/:name', auth.requireAdmin, async (req, res) => {
+  const name = String(req.params.name || '').trim();
+  if (!maintenance.isValidSnapshotName(name) || name === 'latest') {
+    return res.status(400).json({ error: 'ชื่อชุดสำรองไม่ถูกต้อง (ไม่สามารถลบ latest ได้)' });
+  }
+  if (!maintenance.listBackups().some((x) => x.name === name)) {
+    return res.status(404).json({ error: 'ไม่พบชุดสำรองที่ต้องการลบ' });
+  }
+  if (!maintenanceLock('ลบชุดสำรอง', res)) return;
+  try {
+    const del = maintenance.deleteBackup(name);
+    if (!del.ok) return res.status(del.code || 400).json({ error: del.error || 'ลบชุดสำรองไม่สำเร็จ' });
+    const ov = maintenanceOverviewSafe();
+    res.json({
+      ok: true,
+      message: `ลบชุดสำรอง ${name} แล้ว (เหลือ ${del.remaining} ชุด)`,
+      deleted: name,
+      latestBackup: del.latestBackup,
+      backups: ov.backups,
+      report: ov.report,
+    });
+  } catch (e) {
+    res.status(500).json({ error: 'ลบชุดสำรองไม่สำเร็จ: ' + e.message });
+  } finally {
+    maintenanceUnlock();
+  }
+});
+
 router.post('/maintenance/clear-sessions', auth.requireAdmin, async (req, res) => {
   try {
     const keep = req.sessionToken || '';

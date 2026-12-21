@@ -1118,7 +1118,10 @@ ph2_project/
   · อยู่เป็นแท็บที่ 7 ในหน้าเมนู `☺ เจ้าหน้าที่ในสำนักงาน` (`StaffPage.vue` · admin เท่านั้น)
     (`tab = 'security'` · URL `#/staff?tab=security`) → component `SecurityAdminPanel.vue`
   · ปุ่ม/ฟังก์ชัน:
-    - **💾 สำรองข้อมูลทันที** (`#sec-backup-btn`) → `POST /maintenance/backup` → `scripts/backup.sh --label manual-ui`
+    - **💾 สำรองข้อมูลทันที** (`#sec-backup-btn`) → ก่อนเรียก API มี `UI.confirm` แจ้งเตือน
+      แสดง **ชื่อชุดสำรอง** (`YYYYMMDD-HHMMSS-manual-ui`) + **รายชื่อไฟล์ที่จะสำรอง**
+      (`db.sql.gz`, `uploads.tar.gz`, `public_html.tar.gz`, `backend.env`, `meta.env`, `SHA256SUMS`,
+      `code-<commit>.tar.gz`) → ตกลงแล้วจึง `POST /maintenance/backup` → `scripts/backup.sh --label manual-ui`
     - **🔎 ตรวจไฟล์ในเซิร์ฟเวอร์** (`#sec-check-offline`) → `POST /maintenance/security-check {online:false}`
     - **🌐 ตรวจเว็บจริง (HTTPS + headers)** (`#sec-check-online`) → `{online:true}` → ใช้ `P2_SITE_URL`
       (ค่าเริ่มต้น `https://p2-smart.phrae2.go.th`)
@@ -1129,6 +1132,10 @@ ph2_project/
       · เรียก `scripts/rollback.sh --snapshot ... --all/--data-only/--code-only --yes --no-restart`
       · หลังตอบ response ถ้าอยู่ใต้ pm2 (`pm_id`/`PM2_HOME`) → `schedulePm2Restart(2500)` สั่ง `pm2 restart ph2-api --update-env`
         (ปิดได้ด้วย `P2_ROLLBACK_RESTART=0`) · หน้าเว็บ reload เองใน ~5 วินาที
+    - **🗑 ลบชุดสำรอง** (`button.sec-del-backup` ต่อแถว) → `DELETE /maintenance/backups/:name`
+      · กดแล้วมี `UI.confirm` เตือนก่อนลบ (ระบุชื่อ/วันที่/ขนาด + แจ้งว่ากู้คืนไม่ได้)
+      · ตกลงแล้วลบโฟลเดอร์ชุดสำรองจริงบนดิสก์ (`fs.rmSync recursive`) + อัปเดต `latest` ไปชุดใหม่สุดที่เหลือ
+      · กัน `latest`/path traversal/symlink · admin เท่านั้น · ใช้ lock เดียวกับงาน maintenance อื่น
     - **🚪 ออกจากระบบทุกเครื่องอื่น** (`#sec-clear-sessions`) → `POST /maintenance/clear-sessions`
       · `DELETE FROM sessions WHERE token <> current` + ล้าง `document_unlocks` อื่น (คง session เครื่องนี้)
     - แสดงตาราง backup (`#sec-backups-table`), กล่องผลลัพธ์ (`#sec-output`), รายงาน deploy ล่าสุด,
@@ -1146,6 +1153,7 @@ ph2_project/
     - `POST /maintenance/backup`
     - `POST /maintenance/security-check`
     - `POST /maintenance/rollback`
+    - `DELETE /maintenance/backups/:name` (ลบชุดสำรอง 1 ชุด; กัน `latest`, ตรวจรูปแบบชื่อ, อัปเดต symlink `latest`)
     - `POST /maintenance/clear-sessions`
     · มี lock `maintenanceBusy` กันรันซ้อน → ตอบ 409 "มีงาน ... กำลังทำงานอยู่"
   · `scripts/rollback.sh` เพิ่ม `--no-restart` (ข้าม pm2 restart + health check — ให้ route เป็นผู้ restart หลังตอบ response)
