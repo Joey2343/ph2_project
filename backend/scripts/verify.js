@@ -45,7 +45,15 @@ async function startTestServer() {
   console.log('\n[เซิร์ฟเวอร์ทดสอบ]');
   const child = spawn(process.execPath, ['server.js'], {
     cwd: BACKEND,
-    env: { ...process.env, PORT: String(TEST_PORT), TELEGRAM_DISABLED: '1', NODE_NO_WARNINGS: '1' },
+    env: {
+      ...process.env,
+      PORT: String(TEST_PORT),
+      TELEGRAM_DISABLED: '1',
+      NODE_NO_WARNINGS: '1',
+      // หน้าผู้ดูแลระบบ "ความปลอดภัย & สำรองข้อมูล" ใช้โหมดจำลองในเซิร์ฟเวอร์ทดสอบ
+      // (ไม่สร้าง backup จริง / ไม่สั่ง rollback จริง)
+      P2_MAINTENANCE_DRY_RUN: '1',
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';
@@ -559,6 +567,16 @@ async function main() {
 
   console.log('\n[ทดสอบว่าชุดทดสอบส่ง Telegram จริงไม่ได้ — TELEGRAM_DISABLED ต้องปิดการส่ง]');
   results.push(run('test-telegram-guard', [path.join(__dirname, 'test-telegram-guard.js')]));
+
+  console.log('\n[ทดสอบมาตรการป้องกันความปลอดภัย — security headers / same-origin / login rate limit / uploads]');
+  results.push(run('test-security-hardening', [path.join(__dirname, 'test-security-hardening.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
+  console.log('\n[ทดสอบหน้าผู้ดูแลระบบ ความปลอดภัย & สำรองข้อมูล — backup/rollback/security-check/clear-sessions]');
+  results.push(run('test-maintenance-api', [path.join(__dirname, 'test-maintenance-api.js')], {
+    env: { TEST_BASE_URL },
+  }));
 
   console.log('\n[ทดสอบสิทธิ์อนุมัติ — callback ต้องถูก await ทุกตัว]');
   results.push(run('test-approval-perm', [path.join(__dirname, 'test-approval-perm.js')]));

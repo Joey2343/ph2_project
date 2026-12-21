@@ -144,8 +144,13 @@ jobs:
             # เมื่อ 21 ต.ค. โฟลเดอร์ app ทั้งโฟลเดอร์หายไปจากเซิร์ฟเวอร์
             # (โค้ด · backend/.env · backend/public/uploads) ทำให้ deploy ทุกครั้ง
             # ล้มเหลวที่ `cd $APP_DIR` และทำให้ /uploads ตอบ 500
+            # เก็บ commit ก่อนหน้าไว้ให้ scripts/backup.sh เก็บโค้ดเวอร์ชันเดิมด้วย
+            mkdir -p "$HOME/p2-backups"
+            chmod 700 "$HOME/p2-backups" 2>/dev/null || true
+
             if [ ! -d "$APP_DIR/backend" ]; then
               echo ">>> 0. ไม่พบ $APP_DIR/backend — สร้างโปรเจกต์ใหม่จาก GitHub"
+              rm -f "$HOME/p2-backups/.prev-deploy-sha"
               if [ -d "$APP_DIR" ] && [ -n "$(ls -A "$APP_DIR" 2>/dev/null)" ]; then
                 KEEP="$APP_DIR.broken-$(date +%Y%m%d%H%M%S)"
                 mv "$APP_DIR" "$KEEP"
@@ -159,6 +164,10 @@ jobs:
 
             echo ">>> 1. ดึงโค้ดล่าสุด"
             cd "$APP_DIR"
+            # บันทึก HEAD เดิมก่อนอัปเดต (ให้ backup เก็บโค้ดเวอร์ชันก่อน deploy)
+            if git rev-parse HEAD >/dev/null 2>&1; then
+              git rev-parse HEAD > "$HOME/p2-backups/.prev-deploy-sha" || true
+            fi
             git reset --hard HEAD
             git pull origin main
 

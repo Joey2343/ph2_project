@@ -2,14 +2,14 @@ set -e
 APP_DIR="${1:?ต้องส่ง APP_DIR เป็นพารามิเตอร์ตัวแรก}"
 WEB_DIR="${2:?ต้องส่ง WEB_DIR เป็นพารามิเตอร์ตัวที่สอง}"
 cd "$APP_DIR"
-REPORT="$WEB_DIR/p2deploy-report.txt"
+# รายงาน deploy เก็บนอก public_html (เดิมเขียนในเว็บรากทำให้เปิดอ่านได้จากอินเทอร์เน็ต)
+BACKUP_ROOT="${P2_BACKUP_ROOT:-$HOME/p2-backups}"
+mkdir -p "$BACKUP_ROOT"
+chmod 700 "$BACKUP_ROOT" 2>/dev/null || true
+REPORT="${P2_DEPLOY_REPORT:-$BACKUP_ROOT/deploy-report.txt}"
 : > "$REPORT" 2>/dev/null || true
 say() { echo "$*"; echo "$*" >> "$REPORT" 2>/dev/null || true; }
 
-# ⚠️ ไม่เก็บ log ทั้งหมดของสคริปต์นี้ลง public_html แล้ว (เดิมเก็บไว้ชั่วคราว
-#    ตอนกู้ระบบ 21–22 ต.ค. เพราะอ่าน log ของ GitHub Actions ไม่ได้)
-#    เหตุผลที่ถอด: ไฟล์ใน public_html เปิดอ่านได้จากอินเทอร์เน็ต
-#    ตอนนี้เหลือแค่สรุปสั้น ๆ ที่ $REPORT ซึ่งไม่มีรหัสผ่าน
 echo "===== deploy start $(date) ====="
 
 echo ">>> 2. ติดตั้ง Backend"
@@ -27,110 +27,37 @@ if [ ! -f "$ENV_FILE" ] && [ -n "$DB_URL_B64" ]; then
   echo "backend/.env: สร้างจาก GitHub Secret PROD_DATABASE_URL" >> "$REPORT"
 fi
 if [ ! -f "$ENV_FILE" ]; then
-  echo "    ไม่พบ .env — ค้นหารหัสผ่านฐานข้อมูลจากหลักฐานในเครื่อง"
-  CANDS="$HOME/.p2-cands"
-  : > "$CANDS"
-  chmod 600 "$CANDS" 2>/dev/null || true
-
-  # (ก) จาก .env อื่นที่ยังเหลือในเครื่อง
-  for f in $(find "$HOME" -maxdepth 6 -type f -name '.env' -not -path '*/node_modules/*' 2>/dev/null | head -20); do
-    sed -n 's/^[[:space:]]*DATABASE_URL[[:space:]]*=[[:space:]]*//p' "$f" 2>/dev/null | head -1 | tr -d '\r' >> "$CANDS"
-  done
-
-  # (ข) จาก ~/.my.cnf
-  for f in "$HOME/.my.cnf" "$HOME/.my.cnf.bak"; do
-    [ -f "$f" ] || continue
-    sed -n 's/^[[:space:]]*password[[:space:]]*=[[:space:]]*//p' "$f" | head -2 >> "$CANDS"
-  done
-
-  # (ค) จาก history ของไคลเอนต์ mysql/mariadb ที่เคยพิมพ์ -p...
-  for f in "$HOME/.mariadb_history" "$HOME/.mysql_history"; do
-    [ -f "$f" ] || continue
-    grep -oE -- '-p[^[:space:]]+' "$f" 2>/dev/null | sed 's/^-p//' >> "$CANDS"
-  done
-
-  # (ง) ค่าเริ่มต้นที่บันทึกไว้ในเอกสารโปรเจกต์
-  echo "admin_ph2pass" >> "$CANDS"
-
-  # (จ) จาก wp-config.php ของเว็บ WordPress บนโฮสต์เดียวกัน
-  #     (ผู้ดูแลมักตั้งรหัสฐานข้อมูลซ้ำกันทุกบริการ)
-  for f in $(find "$HOME/domains" -maxdepth 4 -type f -name 'wp-config.php' 2>/dev/null | head -10); do
-    sed -n "s/.*DB_PASSWORD[^']*'\([^']*\)'.*/\1/p" "$f" 2>/dev/null | head -1 >> "$CANDS"
-  done
-
-  # (ฉ) จาก cron ที่อาจเก็บ -p<รหัส>
-  crontab -l 2>/dev/null | grep -oE -- '-p[^[:space:]]+' | sed 's/^-p//' >> "$CANDS" || true
-
-  # (ช) จากไฟล์ php/sh/conf ที่มี mysql:// อยู่
-  grep -rhoE 'mysql2?://[^[:space:]"'"'"']+' "$HOME/domains" --include='*.php' --include='*.sh' --include='*.conf' --include='*.env' 2>/dev/null | head -20 >> "$CANDS" || true
-
-  # (ซ) รหัสว่าง และชื่อผู้ใช้เป็นรหัส
-  echo "__EMPTY__" >> "$CANDS"
-  echo "admin_ph2" >> "$CANDS"
-
-  TRY="$PWD/.try-env.js"
-  cat > "$TRY" <<'JS'
-const fs = require('fs');
-const mysql = require('mysql2/promise');
-(async () => {
-  const file = process.argv[2];
-  let lines = [];
-  try { lines = fs.readFileSync(file, 'utf8').split(/\r?\n/); } catch (e) {}
-  const seen = new Set();
-  const candidates = [];
-  for (const raw of lines) {
-    const s = raw.trim();
-    if (!s || seen.has(s)) continue;
-    seen.add(s);
-    if (s === '__EMPTY__') {
-      candidates.push({ host: '127.0.0.1', port: 3306, user: 'admin_ph2', password: '', database: 'admin_ph2' });
-    } else if (/^mysql2?:\/\//i.test(s)) {
-      try {
-        const u = new URL(s);
-        candidates.push({
-          host: u.hostname || '127.0.0.1',
-          port: Number(u.port || 3306),
-          user: decodeURIComponent(u.username || 'admin_ph2'),
-          password: decodeURIComponent(u.password || ''),
-          database: decodeURIComponent((u.pathname || '/').replace(/^\//, '')),
-        });
-      } catch (e) {}
-    } else {
-      candidates.push({ host: '127.0.0.1', port: 3306, user: 'admin_ph2', password: s, database: 'admin_ph2' });
-    }
-  }
-  for (const c of candidates) {
-    if (!c.database) continue;
-    try {
-      const conn = await mysql.createConnection(Object.assign({ connectTimeout: 5000 }, c));
-      await conn.query('SELECT 1');
-      await conn.end();
-      process.stdout.write(
-        'mysql://' + encodeURIComponent(c.user) + ':' + encodeURIComponent(c.password) +
-        '@' + c.host + ':' + c.port + '/' + encodeURIComponent(c.database)
-      );
-      process.exit(0);
-    } catch (e) { /* ลองตัวถัดไป */ }
-  }
-  process.exit(2);
-})();
-JS
-  echo "    ลองเชื่อมต่อด้วย $(wc -l < "$CANDS") ตัวเลือก"
-  DB_URL=$(node "$TRY" "$CANDS" 2>/dev/null || true)
-  rm -f "$TRY" "$CANDS"
-  if [ -n "$DB_URL" ]; then
-    printf 'PORT=3000\nDATABASE_URL=%s\nDB_CONNECTION_LIMIT=10\n' "$DB_URL" > "$ENV_FILE"
+  echo "    ไม่พบ .env — ลองคืนจาก backup ล่าสุดก่อน (ไม่ค้นรหัสผ่านจากเว็บอื่นในโฮสต์)"
+  if [ -f "$BACKUP_ROOT/latest/backend.env" ]; then
+    cp "$BACKUP_ROOT/latest/backend.env" "$ENV_FILE"
     chmod 600 "$ENV_FILE"
-    echo "    ✅ สร้าง .env ใหม่ได้ (รหัสผ่านไม่ถูกพิมพ์ลง log)"
-    echo "backend/.env: สร้างใหม่ได้จากหลักฐานในเครื่อง" >> "$REPORT"
+    echo "    ✅ คืน backend/.env จาก backup ล่าสุด"
+    echo "backend/.env: คืนจาก backup ล่าสุด" >> "$REPORT"
   else
-    echo "    ❌ หารหัสผ่านฐานข้อมูลไม่สำเร็จ — ต้องให้ผู้ดูแลระบบระบุรหัส"
-    echo "backend/.env: หาย และหารหัสผ่านไม่ได้ → ต้องระบุรหัสฐานข้อมูล" >> "$REPORT"
+    echo "    ❌ ไม่พบ .env และไม่มี backup — ตั้ง GitHub Secret PROD_DATABASE_URL หรือวาง backend/.env (สิทธิ์ 600) ก่อน deploy" >&2
+    echo "backend/.env: หาย และไม่มี backup/secret → ยกเลิก deploy" >> "$REPORT"
     exit 1
   fi
 else
   echo "    พบ .env อยู่แล้ว"
 fi
+
+echo ">>> 2.8 สำรองข้อมูลก่อน deploy (ฐานข้อมูล + uploads + public_html + .env)"
+if [ ! -f "$APP_DIR/scripts/backup.sh" ]; then
+  echo "    ❌ ไม่พบ scripts/backup.sh — ยกเลิก deploy เพื่อความปลอดภัย" >&2
+  exit 1
+fi
+PREV_COMMIT=""
+if [ -f "$BACKUP_ROOT/.prev-deploy-sha" ]; then
+  PREV_COMMIT="$(tr -d '\r\n' < "$BACKUP_ROOT/.prev-deploy-sha")"
+fi
+if ! P2_APP_DIR="$APP_DIR" P2_WEB_DIR="$WEB_DIR" P2_BACKUP_ROOT="$BACKUP_ROOT" \
+     P2_PREV_COMMIT="$PREV_COMMIT" bash "$APP_DIR/scripts/backup.sh" --label pre-deploy; then
+  echo "    ❌ สำรองข้อมูลก่อน deploy ไม่สำเร็จ — ยกเลิก deploy" >&2
+  echo "backup: FAILED" >> "$REPORT"
+  exit 1
+fi
+say "backup: OK (pre-deploy)"
 
 echo ">>> 3. สร้าง/ปรับ schema + seed ข้อมูลตั้งต้น"
 # server.js ก็เรียก bootstrap() ตอนบูต แต่เรียกตรง ๆ ตรงนี้
@@ -182,6 +109,10 @@ echo ">>> 5.4 Build Frontend"
 cd ../frontend
 npm ci
 npm run build
+# สร้าง manifest SHA256 ของ build ไว้ตรวจไฟล์จริงบนเว็บ (security-check.sh)
+( find dist -type f -print0 | sort -z | xargs -0 sha256sum ) > "$BACKUP_ROOT/deploy-manifest.sha256.tmp"
+mv "$BACKUP_ROOT/deploy-manifest.sha256.tmp" "$BACKUP_ROOT/deploy-manifest.sha256"
+chmod 600 "$BACKUP_ROOT/deploy-manifest.sha256" 2>/dev/null || true
 # กลับมาที่ backend เพื่อให้ขั้น 5.5 รัน `node server.js` ในโฟลเดอร์ที่ถูก
 # (dotenv อ่าน backend/.env จาก cwd)
 cd ../backend
@@ -232,29 +163,40 @@ fi
 pm2 save || true
 
 echo ">>> 8. ซิงค์ไฟล์ Build ไปที่ Web Root (public_html)"
-# คัดลอกเฉพาะไฟล์ที่ build ได้ไปวางที่ public_html โดยไม่ลบ .htaccess
-# cp ทับเฉยๆ จะทำให้ไฟล์รุ่นเก่าไม่ถูกลบออกไปเลย (cp ไม่มีคำสั่งลบ)
-# เว็บยังใช้ได้ตลอด แต่ public_html จะโตขึ้นทุกครั้งที่ deploy
-cd ../frontend
-cp -r dist/* $WEB_DIR/
-
-# ค่อยล้างไฟล์ใน assets ที่ไม่อยู่ใน build ปัจจุบัน
-#   ชื่อไฟล์มี hash จึงเปลี่ยนทุกครั้งที่ build ไฟล์เก่าไม่มีใครอ้างถึง
-#   ข้ามไฟล์ที่ยังไม่เก่า (<7 วัน) ไว้ เผื่อผู้ใช้เปิดหน้าเว็บค้างไว้
-#   แล้วเด้งไปเมนูอื่นที่โหลด chunk เก่า จะได้ไม่เจอรูปเสีย
-DIST_ASSETS="$APP_DIR/frontend/dist/assets"
-if [ -d "$WEB_DIR/assets" ]; then
-  STALE=0
-  for f in "$WEB_DIR/assets"/*; do
-    [ -e "$f" ] || continue
-    name=$(basename "$f")
-    [ -e "$DIST_ASSETS/$name" ] && continue
-    if [ -n "$(find "$f" -maxdepth 0 -mtime +7 2>/dev/null)" ]; then
-      rm -f "$f"
-      STALE=$((STALE + 1))
-    fi
-  done
-  echo "    ล้างไฟล์เก่า $STALE ไฟล์"
+# ซิงค์ให้ตรงกับ build ปัจจุบันแบบเป๊ะ ๆ (ลบไฟล์เก่า/ไฟล์แปลกปลอมออก)
+# ยกเว้น .htaccess และ .well-known (SSL/ACME ของ DirectAdmin)
+cd "$APP_DIR/frontend"
+if command -v rsync >/dev/null 2>&1; then
+  rsync -a --delete --exclude='.htaccess' --exclude='.well-known/' dist/ "$WEB_DIR/"
+  echo "    ซิงค์ด้วย rsync แล้ว"
+else
+  mkdir -p "$WEB_DIR"
+  cp -r dist/. "$WEB_DIR/"
+  P2_DIST_DIR="$APP_DIR/frontend/dist" P2_WEB_DIR="$WEB_DIR" node <<'NODE'
+const fs = require('fs');
+const path = require('path');
+const dist = process.env.P2_DIST_DIR;
+const web = process.env.P2_WEB_DIR;
+const keepTop = new Set(['.htaccess', '.well-known']);
+function prune(dir, rel) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const r = rel ? rel + '/' + e.name : e.name;
+    const full = path.join(dir, e.name);
+    const target = path.join(dist, r);
+    if (!rel && keepTop.has(e.name)) continue;
+    if (e.isDirectory()) {
+      prune(full, r);
+      if (!fs.existsSync(target) || !fs.statSync(target).isDirectory()) {
+        try { fs.rmdirSync(full); } catch (err) { /* not empty */ }
+      }
+    } else if (!fs.existsSync(target)) {
+      fs.unlinkSync(full);
+    }
+  }
+}
+prune(web, '');
+NODE
+  echo "    ซิงค์ด้วย node prune แล้ว"
 fi
 
 echo ">>> 8.1 ตั้งค่า Cache-Control ที่ web root (.htaccess)"
@@ -295,6 +237,19 @@ fi
 cat >> "$HTC_TMP" <<'HTACCESS'
 
 # >>> P2-SMART cache headers >>>
+# >>> P2-SMART security headers >>>
+# ความปลอดภัย: จำกัดสคริปต์/สไตล์/การเชื่อมต่อ และกันถูกฝังใน iframe
+# (ต้องตรงกับ backend/lib/security.js — ค่า geolocation เปิดไว้เพราะระบบลงเวลาต้องใช้ GPS)
+<IfModule mod_headers.c>
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org; connect-src 'self' https://router.project-osrm.org https://fonts.googleapis.com https://fonts.gstatic.com; worker-src 'self' blob:; frame-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "DENY"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "camera=(), microphone=(), payment=(), usb=(), geolocation=(self)"
+  Header always set Cross-Origin-Opener-Policy "same-origin"
+  Header always set Strict-Transport-Security "max-age=31536000"
+</IfModule>
+# <<< P2-SMART security headers <<<
 # index.html ต้องตรวจสอบกับเซิร์ฟเวอร์ทุกครั้ง (ชื่อไฟล์คงที่ แต่เนื้อหาเปลี่ยนทุก deploy)
 # ไฟล์ใน /assets/ มี hash ในชื่อแล้ว จึงแคชได้ยาวและไม่ต้องตรวจซ้ำ
 <IfModule mod_headers.c>
@@ -371,21 +326,33 @@ echo ">>> 9.2 ลบไฟล์วินิจฉัยชั่วคราว
 # ไฟล์เหล่านี้ถูกสร้างตอนกู้ระบบ (21–22 ต.ค.) เพื่ออ่านสถานะเซิร์ฟเวอร์ทางเว็บ
 # ⚠️ เปิดอ่านได้จากอินเทอร์เน็ต — p2discover.txt มีรายการไฟล์/สิทธิ์ในโฮม,
 #    p2deploy-log.txt มีพาธและชื่อฐานข้อมูล จึงต้องลบทิ้งเมื่อกู้เสร็จ
-for f in p2diag.txt p2discover.txt p2deploy-log.txt; do
+for f in p2diag.txt p2discover.txt p2deploy-log.txt p2deploy-report.txt p2backup-report.txt; do
   if [ -f "$WEB_DIR/$f" ]; then
     rm -f "$WEB_DIR/$f" && echo "    ลบ $f แล้ว"
   fi
 done
-# ไฟล์ผู้สมัครรหัสผ่านฐานข้อมูลที่สคริปต์เคยสร้างไว้ (ไม่เกี่ยวกับเว็บ แต่ไม่ควรค้าง)
-rm -f "$HOME/.p2-cands"
+echo ">>> 9.4 ตรวจความปลอดภัย/ความถูกต้องของไฟล์หลัง deploy"
+if [ -f "$APP_DIR/scripts/security-check.sh" ]; then
+  if P2_APP_DIR="$APP_DIR" P2_WEB_DIR="$WEB_DIR" P2_BACKUP_ROOT="$BACKUP_ROOT" \
+       bash "$APP_DIR/scripts/security-check.sh" --url http://127.0.0.1:3000; then
+    echo "security_check: OK" >> "$REPORT"
+  else
+    echo "!! security-check พบปัญหา — ตรวจสอบก่อนใช้งาน" >&2
+    echo "security_check: FAILED" >> "$REPORT"
+    exit 1
+  fi
+else
+  echo "    ⚠ ไม่พบ scripts/security-check.sh — ข้ามการตรวจ"
+fi
 
-echo ">>> 9.3 สรุปสถานะหลัง deploy"
+echo ">>> 9.5 สรุปสถานะหลัง deploy"
 {
   echo "date: $(date)"
   echo "app_dir: $APP_DIR"
   echo "env_exists: $([ -f "$APP_DIR/backend/.env" ] && echo yes || echo no)"
   echo "uploads_files: $(find "$APP_DIR/backend/public/uploads" -type f 2>/dev/null | wc -l)"
   echo "frontend_dist: $([ -f "$APP_DIR/frontend/dist/index.html" ] && echo yes || echo no)"
+  echo "manifest: $([ -f "$BACKUP_ROOT/deploy-manifest.sha256" ] && echo yes || echo no)"
   echo "== uploads probe (ผ่าน Node) =="
   for u in /api/office /uploads/staff/none.jpg; do
     echo -n "$u => "
@@ -394,7 +361,7 @@ echo ">>> 9.3 สรุปสถานะหลัง deploy"
   echo "== นับไฟล์ใน public_html =="
   ls "$WEB_DIR" | head -20
 } > "$REPORT" 2>&1 || true
-chmod 644 "$REPORT" 2>/dev/null || true
+chmod 600 "$REPORT" 2>/dev/null || true
 echo "    เขียนสรุปที่ $REPORT"
 
 echo ">>> Deploy สำเร็จ!"

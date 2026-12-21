@@ -4,6 +4,7 @@ const db = require('../db');
 const auth = require('../lib/auth');
 const { uploadProfile, uploadErrorHandler, deleteUploadedFile, renameAsCitizen } = require('../lib/uploads');
 const telegram = require('../lib/telegram');
+const security = require('../lib/security');
 const { sendTelegram } = telegram;
 const approvals = require('../lib/approvals');
 const { schoolCodeOf } = require('../lib/school-code');
@@ -11,7 +12,7 @@ const { schoolCodeOf } = require('../lib/school-code');
 const router = express.Router();
 
 // สมัครสมาชิกใหม่ (รอ admin อนุมัติ)
-router.post('/register', uploadProfile.fields([
+router.post('/register', security.registerLimiter, uploadProfile.fields([
   { name: 'photo', maxCount: 1 },
   { name: 'signature', maxCount: 1 },
 ]), uploadErrorHandler, async (req, res) => {
@@ -89,10 +90,21 @@ async function publicUserWithFlags(u) {
   return Object.assign(await auth.publicUser(u), { is_school_travel_approver: await approvals.isSchoolTravelApprover(u.id) });
 }
 router.post('/login', async (req, res) => {
-  const { username, password } = req.body || {};
-  const user = await db.prepare('SELECT * FROM users WHERE username = ?').get((username || '').trim());
+  const rawUsername = (req.body && req.body.username) || '';
+  const usernameKey = String(rawUsername).trim().toLowerCase();
+  // กันเดารหัสผ่าน: ล็อกอินผิดติดกันเกินกำหนดจาก IP+ชื่อผู้ใช้เดียวกัน → 429
+  const blocked = security.loginBlocked(req, usernameKey);
+  if (blocked) {
+    res.setHeader('Retry-After', String(blocked.retryAfterSec));
+    return res.status(429).json({
+      error: `เข้าสู่ระบบไม่สำเร็จหลายครั้งเกินไป กรุณาลองใหม่ในอีก ${Math.max(1, Math.ceil(blocked.retryAfterSec / 60))} นาที`,
+    });
+  }
+  const { password } = req.body || {};
+  const user = await db.prepare('SELECT * FROM users WHERE username = ?').get(String(rawUsername).trim());
   // ⚠️ verifyPassword เป็น async ต้อง await (เดิมเป็น bcrypt.compareSync ที่คืนค่าตรง ๆ)
   if (!user || !await auth.verifyPassword(password || '', user.password_hash)) {
+    security.recordLoginFailure(req, usernameKey);
     return res.status(401).json({ error: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' });
   }
   if (user.status === 'pending') {
@@ -104,10 +116,17 @@ router.post('/login', async (req, res) => {
   if (user.status === 'inactive') {
     return res.status(403).json({ error: 'บัญชีของคุณถูกระงับการใช้งาน กรุณาติดต่อผู้ดูแลระบบ' });
   }
+  security.clearLoginFailures(req, usernameKey);
   const token = await auth.newSession(user.id);
   // cookie อายุ 7 วัน (เพดานสูงสุดของเบราว์เซอร์) — ตัวจริงที่ตัดสินคือ expires_at
   // ในตาราง sessions ที่เลื่อนตามการใช้งาน และหมดอายุเองเมื่อไม่แตะเว็บ 1 ชั่วโมง
-  res.cookie('sid', token, { httpOnly: true, sameSite: 'lax', maxAge: 7 * 24 * 3600 * 1000, path: '/' });
+  res.cookie('sid', token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: security.cookieSecure(req),
+    maxAge: 7 * 24 * 3600 * 1000,
+    path: '/',
+  });
   // กวาดเซสชันที่หมดอายุทิ้งทุกครั้งที่มีคนล็อกอิน — กันตารางโต โดยไม่ต้องรอ timer
   auth.purgeExpiredSessions().catch(() => {});
   res.json({ ok: true, user: await publicUserWithFlags(user) });
@@ -130,7 +149,7 @@ router.post('/keepalive', async (req, res) => {
 // ออกจากระบบ
 router.post('/logout', async (req, res) => {
   await auth.destroySession(req.sessionToken);
-  res.clearCookie('sid', { path: '/' });
+  res.clearCookie('sid', { path: '/', sameSite: 'lax', secure: security.cookieSecure(req) });
   res.json({ ok: true });
 });
 
@@ -247,6 +266,8 @@ router.post('/change-password', auth.requireAuth, async (req, res) => {
   const pwErr = auth.validatePasswordStrength(new_password || '');
   if (pwErr) return res.status(400).json({ error: pwErr });
   await db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(await auth.hashPassword(new_password), req.user.id);
+  // เปลี่ยนรหัสผ่านแล้วล้างเซสชันเครื่องอื่นทั้งหมด (คงเซสชันปัจจุบันไว้)
+  await db.prepare('DELETE FROM sessions WHERE user_id = ? AND token <> ?').run(req.user.id, req.sessionToken || '');
   res.json({ ok: true, message: 'เปลี่ยนรหัสผ่านเรียบร้อย' });
 });
 

@@ -1,0 +1,209 @@
+# คู่มือความปลอดภัย · สำรองข้อมูล · ย้อนกลับระบบ (P2-SMART)
+
+อัปเดต: 21 ธ.ค. 2569
+
+ไฟล์ที่เพิ่ม/แก้ในชุดนี้
+
+| ไฟล์ | หน้าที่ |
+|---|---|
+| `backend/lib/security.js` | CSP และ Security Headers, Same-Origin Guard, Login Rate Limit, Register Rate Limit, Cookie Secure, Upload Safety Headers |
+| `backend/server.js` | ติด middleware ทั้งหมด + `trust proxy=loopback` + ปิด `X-Powered-By` |
+| `backend/routes/auth.js` | ใช้ rate limit ล็อกอิน/สมัคร, ตั้ง `Secure` cookie, ล้างเซสชันเครื่องอื่นเมื่อเปลี่ยนรหัสผ่าน |
+| `frontend/src/components/documents/DocumentsCertA4Modal.vue` | เอา inline `onclick` ออกจากป๊อปอัปพิมพ์ (กันถูก CSP บล็อก) |
+| `frontend/src/lib/documents-form.js` | เอา inline `onload` ออกจากป๊อปอัปพิมพ์เกียรติบัตร |
+| `frontend/src/pages/SchoolsPage.vue` | เปลี่ยนรูปความเสียหายในป๊อปอัปแผนที่เป็นลิงก์ `<a target="_blank">` (เอา inline `onclick` ออก) |
+| `scripts/backup.sh` | สำรองฐานข้อมูล + uploads + public_html + .env + manifest |
+| `scripts/rollback.sh` | คืนข้อมูล/โค้ดจาก backup (มี safety backup ก่อนย้อนกลับ) |
+| `scripts/security-check.sh` | ตรวจไฟล์เว็บ/ manifest / .htaccess / uploads / headers |
+| `scripts/deploy-remote.sh` | สำรองก่อน deploy, เก็บ report นอก web root, เพิ่ม CSP ใน `.htaccess`, สร้าง manifest, ตรวจหลัง deploy |
+| `.github/workflows/deploy.yml` | บันทึก commit ก่อนหน้าไว้ให้ backup เก็บโค้ดเวอร์ชันเดิม |
+| `backend/scripts/test-security-hardening.js` | เทสต์ HTTP headers / same-origin / rate limit / uploads |
+| `backend/lib/maintenance.js` | อ่านรายการ backup + รันสคริปต์ใน `scripts/` แบบไม่ผ่าน shell + dry-run + restart pm2 |
+| `backend/routes/admin.js` | API `/maintenance/status`, `/backup`, `/security-check`, `/rollback`, `/clear-sessions` (admin เท่านั้น) |
+| `frontend/src/components/ui/SecurityAdminPanel.vue` | หน้าจอปุ่มเมนูความปลอดภัย & สำรองข้อมูล (แท็บในหน้าเจ้าหน้าที่ admin) |
+| `frontend/src/pages/StaffPage.vue` | เพิ่มแท็บ "🛡️ ความปลอดภัย & สำรองข้อมูล" |
+| `backend/scripts/test-maintenance-api.js` | เทสต์ API หน้าผู้ดูแลระบบ (dry-run) |
+
+---
+
+## 0. ใช้งานผ่านหน้าเว็บ admin (ไม่ต้องพิมพ์คำสั่ง)
+
+1. เข้าระบบด้วยบัญชี **admin**
+2. เปิดเมนู **☺ เจ้าหน้าที่ในสำนักงาน** (`#/staff`)
+3. คลิกแท็บ **🛡️ ความปลอดภัย & สำรองข้อมูล** (แท็บที่ 7 ด้านขวาสุด)
+4. หน้านี้มีปุ่มและคำบรรยายขั้นตอนในตัว แบ่งเป็น 4 ส่วน
+   - **1) สำรองข้อมูลทันที** — ปุ่ม `💾 สำรองข้อมูลทันที` (`#sec-backup-btn`) รัน `scripts/backup.sh --label manual-ui`
+     · รอข้อความ "สำรองข้อมูลเรียบร้อยแล้ว" · ดูประวัติชุดสำรองในตารางด้านล่าง
+   - **2) ตรวจความปลอดภัย** — ปุ่ม `🔎 ตรวจไฟล์ในเซิร์ฟเวอร์` (ไม่ใช้เน็ต) และ `🌐 ตรวจเว็บจริง (HTTPS + headers)`
+     · ผลลัพธ์จะแสดงในกล่องข้อความด้านล่าง (เขียว = ผ่าน, แดง = พบสิ่งที่ต้องแก้)
+   - **3) ฉุกเฉิน: ออกจากระบบทุกเครื่องอื่น** — ปุ่ม `🚪 ออกจากระบบทุกเครื่องอื่น`
+     · ล้าง session ผู้ใช้ทุกคนยกเว้นเครื่องที่กด (ใช้เมื่อสงสัยบัญชีถูกเข้าถึง)
+   - **4) ย้อนกลับระบบ (Rollback)** — เลือกชุดสำรอง → เลือกโหมด (ทั้งหมด / เฉพาะข้อมูล / เฉพาะโค้ด) →
+     ติ๊กยืนยัน → กด `↩ ย้อนกลับระบบตามที่เลือก`
+     · ระบบสำรองสถานะปัจจุบันเป็น `pre-rollback` ก่อนเสมอ · ถ้าอยู่บน pm2 จะรีสตาร์ท backend ให้เองใน ~2 วินาที
+     · ⚠️ อย่าติ๊ก "คืนค่า backend/.env เดิม" ถ้าเพิ่งเปลี่ยนรหัสฐานข้อมูล
+5. ด้านล่างสุดมีรายงาน **deploy ล่าสุด** และผลลัพธ์การทำงานล่าสุด (`#sec-output`) ให้ดูได้เลย
+
+> ปุ่มทั้งหมดเรียก API `/api/maintenance/*` ที่ตรวจสิทธิ์ `admin` ซ้ำที่เซิร์ฟเวอร์
+> และรันสคริปต์แบบ `spawn` โดยไม่ผ่าน shell — ไม่มีช่องโหว่ command injection
+
+---
+
+## 1. Backup (สำรองข้อมูล)
+
+### 1.1 รันด้วยมือทันที
+
+```bash
+cd ~/domains/p2-smart.phrae2.go.th/app
+bash scripts/backup.sh --label manual
+```
+
+ได้โฟลเดอร์ใหม่ที่ `~/p2-backups/YYYYMMDD-HHMMSS-manual/` ประกอบด้วย
+
+| ไฟล์ | รายละเอียด |
+|---|---|
+| `db.sql.gz` | dump ฐานข้อมูลทั้งฐาน (`--single-transaction --routines --triggers --events`) |
+| `uploads.tar.gz` | ไฟล์ผู้ใช้อัปโหลดทั้งหมด (`backend/public/uploads`) |
+| `public_html.tar.gz` | ไฟล์เว็บที่ให้บริการอยู่ |
+| `backend.env` | สำเนา `backend/.env` (สิทธิ์ 600) |
+| `code-<sha>.tar.gz` | โค้ด commit ก่อนหน้า (ถ้ามี `.prev-deploy-sha`) |
+| `meta.env` | วันที่, label, commit ปัจจุบัน/ก่อนหน้า, ชื่อฐานข้อมูล (ไม่เก็บรหัสผ่าน) |
+| `SHA256SUMS` | hash ของไฟล์สำรองทุกไฟล์ |
+
+ค่าเริ่มต้นเก็บย้อนหลัง 14 วัน (ลบชุดเก่าอัตโนมัติ) ปรับได้ด้วย `--keep-days` หรือ `P2_BACKUP_KEEP_DAYS` และไม่ให้ลบด้วย `--no-prune`
+
+### 1.2 สำรองอัตโนมัติทุกครั้งที่ deploy
+
+-Deploy workflow จะเขียน commit ปัจจุบันลง `~/p2-backups/.prev-deploy-sha` ก่อน `git pull`
+- `scripts/deploy-remote.sh` จะเรียก `scripts/backup.sh --label pre-deploy` ก่อน `node db.js --init` และก่อน build/sync เสมอ
+- ถ้า backup ล้มเหลว **deploy จะหยุดทันที** ไม่มีการแก้ฐานข้อมูลหรือไฟล์เว็บ
+
+### 1.3 สำรองออกนอกเซิร์ฟเวอร์ (แนะนำมาก)
+
+ตั้งคำสั่ง offsite ผ่าน env `P2_BACKUP_OFFSITE_CMD` (ตัวแปร `$P2_BACKUP_DIR` คือโฟลเดอร์ backup ล่าสุด) เช่น
+
+```bash
+export P2_BACKUP_OFFSITE_CMD='rclone copy "$P2_BACKUP_DIR" remote:p2-smart-backups/'
+bash scripts/backup.sh --label manual
+```
+
+หรือใช้ cron รายวัน (เวลา 02:00) กับบัญชีผู้ใช้ hosting:
+
+```cron
+0 2 * * * cd $HOME/domains/p2-smart.phrae2.go.th/app && P2_BACKUP_OFFSITE_CMD='rclone copy "$P2_BACKUP_DIR" remote:p2-smart-backups/' bash scripts/backup.sh --label daily >> $HOME/p2-backups/backup.log 2>&1
+```
+
+> ต้องตั้ง `rclone config` หรือคำสั่งคัดลอกอื่นไว้ก่อน และควรเข้ารหัสปลายทางถ้าเป็นไฟล์ข้อมูลสำคัญ
+
+---
+
+## 2. Rollback (ย้อนกลับ)
+
+### 2.1 ดูรายการ backup
+
+```bash
+cd ~/domains/p2-smart.phrae2.go.th/app
+bash scripts/rollback.sh --list
+```
+
+### 2.2 ย้อนกลับทั้งหมด (ข้อมูล + uploads + public_html + โค้ด/build)
+
+```bash
+bash scripts/rollback.sh --snapshot 20261221-020000-pre-deploy --all
+# หรือชุดล่าสุด
+bash scripts/rollback.sh --latest --all
+```
+
+สคริปต์จะถามยืนยัน (พิมพ์ `yes`) และ **สำรองสถานะปัจจุบันก่อน** เป็น `pre-rollback` เสมอ (ยกเว้นใช้ `--skip-safety-backup`)
+
+### 2.3 ย้อนเฉพาะข้อมูล หรือเฉพาะโค้ด
+
+```bash
+# ฐานข้อมูล + uploads + public_html
+bash scripts/rollback.sh --snapshot <ชื่อ> --data-only
+
+# โค้ด: git checkout commit เดิม → npm ci/build → sync public_html
+bash scripts/rollback.sh --snapshot <ชื่อ> --code-only
+
+# คืน backend/.env เดิมด้วย (ระวัง!! ถ้าเพิ่งเปลี่ยนรหัสฐานข้อมูล ห้ามใช้)
+bash scripts/rollback.sh --snapshot <ชื่อ> --all --with-env
+```
+
+### 2.4 ข้อควรรู้
+
+- `--all` จะใช้ `prev_commit` ใน `meta.env` (commit ก่อนหน้า) เป็น commit เป้าหมายของโค้ด
+- หลัง rollback โค้ดบนเซิร์ฟเวอร์จะอยู่ที่ commit เก่าในเครื่อง แต่ **ถ้าต้องการถาวร** ให้ทำ `git revert <commit>` แล้ว push ขึ้น `main` (เพื่อไม่ให้ deploy รอบถัดไปดึงโค้ดใหม่อีก)
+- ห้าม rollback ข้าม schema ที่ไม่เข้ากันโดยไม่มี backup — `db.js --init` มี migration แบบทางเดียว แต่ backup ก่อน deploy ช่วยให้คืนทั้งชุดได้
+- กรณีถูกเจาะ/implant: ให้ rotate รหัสทั้งหมดก่อน แล้วค่อย restore จาก backup **ก่อนเกิดเหตุ** และตรวจ `users`, `sessions`, `settings`, ไฟล์ใน uploads เพิ่มเติม
+
+---
+
+## 3. Security Check (ตรวจไฟล์และ headers)
+
+### 3.1 รันบนเซิร์ฟเวอร์
+
+```bash
+cd ~/domains/p2-smart.phrae2.go.th/app
+bash scripts/security-check.sh --url https://p2-smart.phrae2.go.th
+```
+
+จะตรวจ:
+1. `git status` ต้องสะอาด และ `HEAD` ตรงกับ `origin/main`
+2. `backend/.env` ต้องสิทธิ์ 600
+3. `public_html` ตรงกับ manifest SHA256 (`~/p2-backups/deploy-manifest.sha256`) และไม่มีไฟล์แปลกปลอม/ไฟล์รายงาน/debug
+4. `index.html` ไม่มี `<script src="http...">`, `<base>`, meta refresh
+5. `.htaccess` มี CSP block ของระบบ และไม่มี redirect/rewrite ไปเว็บนอก
+6. `uploads` ไม่มีไฟล์ `.php/.html/.svg/.js/.htaccess`
+7. แจ้งเตือน `crontab` และ `~/.ssh/authorized_keys`
+8. ถ้าใส่ `--url` จะตรวจ response headers จริง (CSP, nosniff, X-Frame-Options, Referrer-Policy)
+
+-Deploy script รัน `security-check.sh --url http://127.0.0.1:3000` หลัง deploy ทุกครั้ง และหยุดแจ้งเตือนถ้าพบปัญหา
+
+---
+
+## 4. Security Headers / CSP ที่ระบบใช้
+
+- `Content-Security-Policy` เข้มงวด: `script-src 'self'` (ห้าม inline script / eval), `object-src 'none'`, `frame-ancestors 'none'`, `form-action 'self'`
+- อนุญาตเฉพาะที่ระบบใช้จริง: Google Fonts, แผนที่ OSM tiles (`*.tile.openstreetmap.org`), OSRM routing (`router.project-osrm.org`), `data:`/`blob:` สำหรับรูป/PDF/worker
+- `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (ปิดกล้อง/ไมค์ แต่เปิด GPS ให้เว็บตัวเอง)
+- `Strict-Transport-Security` เมื่อเข้าเว็บผ่าน HTTPS
+- Same-Origin Guard: คำขอ `POST/PUT/PATCH/DELETE` ที่มี Origin/Referer ต่างเว็บ → 403
+- Login Rate Limit: ผิดติดกัน 8 ครั้งต่อ IP+ชื่อผู้ใช้ ใน 10 นาที → 429 + `Retry-After` (ปรับได้ด้วย `P2_LOGIN_MAX_FAILS`, `P2_LOGIN_WINDOW_MS`)
+- Register Rate Limit: 30 ครั้ง / 15 นาที ต่อ IP (ปรับด้วย `P2_REGISTER_MAX`)
+- Login สำเร็จล้างจำนวนครั้งที่ผิด และ cookie `sid` ใช้ `HttpOnly`, `SameSite=Lax`, `Secure` บน HTTPS
+- เปลี่ยนรหัสผ่าน → ล้าง session เครื่องอื่นทั้งหมด
+- `/uploads`: ไฟล์ `.html/.htm/.svg/.js/.php` ถูกส่งเป็น `application/octet-stream` + `Content-Disposition: attachment` + `nosniff`; PDF/TXT เปิด inline ได้
+
+> ถ้าแก้รหัสผ่าน admin ใหม่แล้ว ให้ล้าง session เก่าทั้งหมดด้วย:
+> `DELETE FROM sessions;` ใน MariaDB (ผู้ใช้ทุกคนจะต้องล็อกอินใหม่)
+
+---
+
+## 5. กรณีฉุกเฉิน (ถูกแก้สคริปต์/ลิงก์เด้งออกเว็บ)
+
+1. หยุด auto deploy ชั่วคราว (หรือจำกัดสิทธิ์ push `main`)
+2. เก็บหลักฐาน: `bash scripts/backup.sh --label incident-forensics` (ก่อนลบอะไร)
+3. ตรวจ `bash scripts/security-check.sh --url https://p2-smart.phrae2.go.th`
+4. ตรวจ `git -C app status`, `git log -5`, `pm2 list`, `crontab -l`, `~/.ssh/authorized_keys`, `public_html/.htaccess`
+5. หมุนรหัส: admin, DB, DirectAdmin, SSH key, GitHub Secrets, Telegram token
+6. ลบไฟล์รายงาน/debug ใน `public_html` (`p2*.txt`)
+7. กู้ระบบจาก backup ที่สะอาด: `bash scripts/rollback.sh --snapshot <ก่อนเกิดเหตุ> --all`
+8. ตรวจ `security-check.sh` + ทดสอบ login/หน้าแรก/ไฟล์แนบ/พิมพ์เอกสาร
+9. ตั้ง `GitHub Branch protection` + 2FA + จำกัดสิทธิ์ Actions Secret
+
+---
+
+## 6. ตัวแปรแวดล้อมที่ปรับได้ (ไม่ต้องแก้โค้ด)
+
+| ตัวแปร | ค่าเริ่มต้น | ความหมาย |
+|---|---|---|
+| `P2_BACKUP_ROOT` | `$HOME/p2-backups` | ที่เก็บ backup |
+| `P2_BACKUP_KEEP_DAYS` | `14` | จำนวนวันเก็บ backup |
+| `P2_PREV_COMMIT` | จาก `.prev-deploy-sha` | commit เดิมสำหรับ `code-<sha>.tar.gz` |
+| `P2_BACKUP_OFFSITE_CMD` | ว่าง | คำสั่งคัดลอก backup ออกนอกเซิร์ฟเวอร์ |
+| `P2_COOKIE_SECURE` | auto | `1` บังคับ Secure, `0` ปิด |
+| `P2_LOGIN_MAX_FAILS` | `8` | จำนวนครั้งที่ล็อกอินผิดก่อน 429 |
+| `P2_LOGIN_WINDOW_MS` | `600000` | ช่วงเวลาล็อกอิน (มิลลิวินาที) |
+| `P2_REGISTER_MAX` | `30` | จำนวนสมัครสูงสุดต่อ IP ใน 15 นาที |
+| `P2_ALLOWED_ORIGINS` | `https://p2-smart.phrae2.go.th` (built-in) | รายการ origin เพิ่มเติม (คั่นด้วย `,`) |
+| `P2_HSTS_DISABLED` | ว่าง | `1` = ไม่ส่ง HSTS |

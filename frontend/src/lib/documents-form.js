@@ -387,6 +387,19 @@ export async function saveHonorCertificate(data) {
   }
 }
 
+/** รอรูปโหลดเสร็จแล้วสั่งพิมพ์ (ไม่ใช้ inline onload เพราะ CSP บล็อก) */
+function printWhenImageReady(w) {
+  try {
+    const img = w.document.querySelector('img');
+    if (!img) return;
+    const go = () => setTimeout(() => { try { w.print(); } catch { /* ปิดหน้าต่างแล้ว */ } }, 300);
+    if (img.complete) go();
+    else img.addEventListener('load', go, { once: true });
+  } catch {
+    /* ปิดหน้าต่างไปแล้ว */
+  }
+}
+
 /** พิมพ์เกียรติบัตรเป็น data URL (ต้องเรียกจากคลิกของผู้ใช้โดยตรง) */
 export async function printHonor(data) {
   const dataUrl = await renderHonorDataUrl(data, 0.92);
@@ -405,10 +418,11 @@ export async function printHonor(data) {
         '</style></head><body>' +
         '<img src="' +
         dataUrl +
-        '" onload="setTimeout(function(){window.print();},300)" />' +
+        '" />' +
         '</body></html>',
     );
     w.document.close();
+    printWhenImageReady(w);
   } catch (e) {
     UI.toast('พิมพ์ไม่สำเร็จ: ' + (e.message || e), 'error');
   }
@@ -432,8 +446,9 @@ export function printHonorFile(filePath) {
       '</style></head><body>' +
       '<img src="' +
       src +
-      '" onload="setTimeout(function(){window.print();},300)" />' +
+      '" />' +
       '</body></html>',
   );
   w.document.close();
+  printWhenImageReady(w);
 }

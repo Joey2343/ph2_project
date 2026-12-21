@@ -108,7 +108,7 @@ function popupHtml(s) {
       ${s.phone ? '📞 ' + UI.esc(s.phone) + '<br>' : ''}
       ${s.level ? '🎓 ' + UI.esc(s.level) : ''}
       ${dTag}
-      ${s.disaster_image ? `<div style="margin-top:6px"><img src="/uploads/${UI.esc(UI.encodePath(s.disaster_image))}" alt="รูปความเสียหาย" style="width:100%;max-width:220px;max-height:150px;object-fit:cover;border-radius:8px;border:1px solid #e2e8f0;cursor:pointer" onclick="window.open(this.src,&#39;_blank&#39;)" title="คลิกเพื่อดูรูปเต็ม"></div>` : ''}
+      ${s.disaster_image ? `<div style="margin-top:6px"><a href="/uploads/${UI.esc(UI.encodePath(s.disaster_image))}" target="_blank" rel="noopener noreferrer" title="คลิกเพื่อดูรูปเต็ม"><img src="/uploads/${UI.esc(UI.encodePath(s.disaster_image))}" alt="รูปความเสียหาย" style="width:100%;max-width:220px;max-height:150px;object-fit:cover;border-radius:8px;border:1px solid #e2e8f0;cursor:pointer" /></a></div>` : ''}
     </div>`;
 }
 

@@ -102,12 +102,21 @@ function print() {
     '<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>หนังสือรับรอง</title>\n<style>\n' +
       CERT_PRINT_CSS +
       '</style></head><body>' +
-      '<div class="toolbar"><button class="btn-close" onclick="window.close()">ปิด</button>' +
-      '<button class="btn-print" onclick="window.print()">⬢ พิมพ์</button></div>\n' +
+      '<div class="toolbar"><button class="btn-close" type="button">ปิด</button>' +
+      '<button class="btn-print" type="button">⬢ พิมพ์</button></div>\n' +
       formHtml.value +
       '\n</body></html>',
   );
   w.document.close();
+  // หลีกเลี่ยง inline event handler (ถูก CSP บล็อก) — ผูก listener ผ่าน DOM แทน
+  try {
+    const closeBtn = w.document.querySelector('.btn-close');
+    const printBtn = w.document.querySelector('.btn-print');
+    if (closeBtn) closeBtn.addEventListener('click', () => w.close());
+    if (printBtn) printBtn.addEventListener('click', () => w.print());
+  } catch {
+    /* popup ถูกปิดไปแล้ว */
+  }
   setTimeout(() => {
     try {
       w.focus();

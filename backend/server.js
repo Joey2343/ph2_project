@@ -19,6 +19,7 @@ const fs = require('fs');
 const express = require('express');
 const db = require('./db');
 const auth = require('./lib/auth');
+const security = require('./lib/security');
 const { wrapHandler } = require('./lib/async-route');
 const clockReminder = require('./lib/clock-reminder');
 const clockAutoOut = require('./lib/clock-autoout');
@@ -42,6 +43,11 @@ process.on('uncaughtException', (err) => {
 });
 
 const app = express();
+app.disable('x-powered-by');
+// อยู่หลัง reverse proxy ของ Apache บนโฮสต์จริง → อ่าน IP ผู้ใช้จาก X-Forwarded-For (เฉพาะ loopback)
+app.set('trust proxy', 'loopback');
+app.use(security.securityHeaders);
+app.use(security.sameOriginGuard);
 // ใช้ PORT จาก environment ถ้าเป็นตัวเลขที่ถูกต้องเท่านั้น (ค่าเริ่มต้น 3000)
 const PORT = Number(process.env.PORT) > 0 ? Number(process.env.PORT) : 3000;
 
@@ -92,6 +98,8 @@ if (FRONTEND_EXISTS) {
 }
 
 // uploads/ และไฟล์อื่นใน backend/public (cache ได้) — ตอนนี้เหลือแค่ uploads
+// ต้องวาง uploadSafetyHeaders ก่อน static เพื่อกันไฟล์ HTML/SVG/JS ถูกเปิดเป็นหน้าเว็บ
+app.use('/uploads', security.uploadSafetyHeaders);
 app.use(
   express.static(BACKEND_PUBLIC, {
     index: false,

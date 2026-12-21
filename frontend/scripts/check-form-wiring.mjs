@@ -2170,6 +2170,141 @@ check(!/กรุณาเลือกตำแหน่งที่จะอน
   !/id="lv-level1-position"/.test(leaveApproveClean) &&
   !/position: position\.value/.test(leaveApproveClean),
   'หน้าอนุมัติขั้นต้น: ไม่มีส่วน "กรุณาเลือกตำแหน่งที่จะอนุมัติ/อนุญาต" แล้ว');
+
+/* ── [77] ความปลอดภัย: security headers/CSP, rate limit, backup/rollback, ตรวจไฟล์ (ผู้ใช้สั่ง 21 ธ.ค. 2569) ── */
+console.log('\n[77] ความปลอดภัย: CSP/headers, same-origin, rate limit, backup/rollback, security-check');
+
+const secLibSrc = readFileSync(join(ROOT, '..', 'backend', 'lib', 'security.js'), 'utf8');
+check(/Content-Security-Policy/.test(secLibSrc) && /frame-ancestors 'none'/.test(secLibSrc) &&
+  /script-src 'self'/.test(secLibSrc) && /tile\.openstreetmap\.org/.test(secLibSrc) &&
+  /router\.project-osrm\.org/.test(secLibSrc),
+  'security.js: CSP เข้มงวด (script เฉพาะตัวเอง) + อนุญาตแผนที่ OSM/OSRM');
+check(/function sameOriginGuard/.test(secLibSrc) && /function uploadSafetyHeaders/.test(secLibSrc) &&
+  /function loginBlocked/.test(secLibSrc) && /function cookieSecure/.test(secLibSrc) &&
+  /function createWindowLimiter/.test(secLibSrc),
+  'security.js: มี same-origin guard, uploads header, login rate limit, secure cookie');
+
+const secServerSrc = readFileSync(join(ROOT, '..', 'backend', 'server.js'), 'utf8');
+check(/app\.disable\('x-powered-by'\)/.test(secServerSrc) &&
+  /app\.use\(security\.securityHeaders\)/.test(secServerSrc) &&
+  /app\.use\(security\.sameOriginGuard\)/.test(secServerSrc) &&
+  /app\.use\('\/uploads', security\.uploadSafetyHeaders\)/.test(secServerSrc) &&
+  /app\.set\('trust proxy', 'loopback'\)/.test(secServerSrc),
+  'server.js: ติด middleware ครบ (headers / same-origin / uploads) และปิด x-powered-by');
+
+const secAuthSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'auth.js'), 'utf8');
+check(/security\.registerLimiter/.test(secAuthSrc) && /security\.loginBlocked/.test(secAuthSrc) &&
+  /security\.recordLoginFailure/.test(secAuthSrc) && /secure: security\.cookieSecure\(req\)/.test(secAuthSrc) &&
+  /DELETE FROM sessions WHERE user_id = \? AND token <> \?/.test(secAuthSrc),
+  'auth.js: rate limit ล็อกอิน/สมัคร, secure cookie, ล้างเซสชันอื่นเมื่อเปลี่ยนรหัสผ่าน');
+
+const certPopupSrc = readFileSync(join(ROOT, 'src', 'components', 'documents', 'DocumentsCertA4Modal.vue'), 'utf8');
+const docFormPopupSrc = readFileSync(join(ROOT, 'src', 'lib', 'documents-form.js'), 'utf8');
+check(!/onclick="/.test(certPopupSrc) && /addEventListener\('click'/.test(certPopupSrc) &&
+  !/onload="/.test(docFormPopupSrc) && /printWhenImageReady/.test(docFormPopupSrc) &&
+  /addEventListener\('load'/.test(docFormPopupSrc),
+  'ป๊อปอัปพิมพ์เอกสาร: ไม่มี inline event handler (เลี่ยง CSP) ใช้ addEventListener');
+
+const schoolsPopupSrc = readFileSync(join(ROOT, 'src', 'pages', 'SchoolsPage.vue'), 'utf8');
+check(!/onclick="/.test(schoolsPopupSrc) &&
+  /target="_blank" rel="noopener noreferrer" title="คลิกเพื่อดูรูปเต็ม"/.test(schoolsPopupSrc),
+  'ป๊อปอัปแผนที่โรงเรียน: ลิงก์ดูรูปความเสียหายใช้ <a target=_blank> ไม่มี inline onclick');
+
+const secDeploySrc = readFileSync(join(ROOT, '..', 'scripts', 'deploy-remote.sh'), 'utf8');
+check(/scripts\/backup\.sh" --label pre-deploy/.test(secDeploySrc) &&
+  secDeploySrc.indexOf('backup.sh" --label pre-deploy') < secDeploySrc.indexOf('node db.js --init'),
+  'deploy-remote.sh: สำรองข้อมูลอัตโนมัติก่อน node db.js --init');
+check(!/wp-config\.php|\.p2-cands|\.mariadb_history|DB_PASSWORD/.test(secDeploySrc),
+  'deploy-remote.sh: ไม่ค้นหารหัสฐานข้อมูลจากเว็บ/ประวัติคำสั่งอื่นในโฮสต์แล้ว');
+check(!/REPORT="\$WEB_DIR\//.test(secDeploySrc) &&
+  /REPORT="\$\{P2_DEPLOY_REPORT:-\$BACKUP_ROOT\/deploy-report\.txt\}"/.test(secDeploySrc) &&
+  /p2deploy-report\.txt/.test(secDeploySrc),
+  'deploy-remote.sh: ย้ายรายงาน deploy ออกจาก public_html + ลบไฟล์รายงานเก่า');
+check(/P2-SMART security headers/.test(secDeploySrc) &&
+  /Header always set Content-Security-Policy/.test(secDeploySrc) &&
+  /deploy-manifest\.sha256/.test(secDeploySrc) &&
+  /security-check\.sh/.test(secDeploySrc) &&
+  /rsync -a --delete/.test(secDeploySrc),
+  'deploy-remote.sh: เพิ่ม CSP ใน .htaccess + manifest + security-check + ซิงค์เว็บแบบ exact');
+
+const backupSrc = readFileSync(join(ROOT, '..', 'scripts', 'backup.sh'), 'utf8');
+const rollbackSrc = readFileSync(join(ROOT, '..', 'scripts', 'rollback.sh'), 'utf8');
+const secCheckSrc = readFileSync(join(ROOT, '..', 'scripts', 'security-check.sh'), 'utf8');
+check(/db\.sql\.gz/.test(backupSrc) && /uploads\.tar\.gz/.test(backupSrc) &&
+  /public_html\.tar\.gz/.test(backupSrc) && /SHA256SUMS/.test(backupSrc) &&
+  /P2_BACKUP_OFFSITE_CMD/.test(backupSrc),
+  'scripts/backup.sh: สำรอง DB + uploads + public_html + .env + SHA256SUMS + offsite hook');
+check(/--snapshot/.test(rollbackSrc) && /--latest/.test(rollbackSrc) &&
+  /--data-only/.test(rollbackSrc) && /--code-only/.test(rollbackSrc) &&
+  /restore_data/.test(rollbackSrc) && /restore_code/.test(rollbackSrc) &&
+  /pre-rollback/.test(rollbackSrc),
+  'scripts/rollback.sh: rollback ได้ทั้งข้อมูล/โค้ด พร้อมสำรองสถานะก่อนย้อนกลับ');
+check(/git -C "\$APP_DIR" status --porcelain/.test(secCheckSrc) &&
+  /deploy-manifest\.sha256/.test(secCheckSrc) && /Content-Security-Policy/.test(secCheckSrc) &&
+  /p2deploy-report\.txt/.test(secCheckSrc) && /uploads/.test(secCheckSrc),
+  'scripts/security-check.sh: ตรวจ git/manifest/ไฟล์แปลกปลอม/.htaccess/uploads/HTTP headers');
+
+const secVerifySrc = readFileSync(join(ROOT, '..', 'backend', 'scripts', 'verify.js'), 'utf8');
+check(/test-security-hardening/.test(secVerifySrc) &&
+  existsSync(join(ROOT, '..', 'backend', 'scripts', 'test-security-hardening.js')),
+  'มีเทสต์ test-security-hardening ใน npm run verify');
+
+const deployWfSrc = readFileSync(join(ROOT, '..', '.github', 'workflows', 'deploy.yml'), 'utf8');
+check(/\.prev-deploy-sha/.test(deployWfSrc) && /git rev-parse HEAD/.test(deployWfSrc),
+  'workflow deploy: บันทึก commit ก่อนหน้าไว้ให้ backup เก็บโค้ดเวอร์ชันเดิม');
+
+/* ── [78] หน้าผู้ดูแลระบบ: ปุ่มความปลอดภัย & สำรองข้อมูล (ผู้ใช้สั่ง 21 ธ.ค. 2569) ── */
+console.log('\n[78] หน้าผู้ดูแลระบบ: แท็บความปลอดภัย & สำรองข้อมูล (ปุ่มสำรอง/ตรวจ/ย้อนกลับ/ล้างเซสชัน)');
+
+const staffSecSrc = readFileSync(join(ROOT, 'src', 'pages', 'StaffPage.vue'), 'utf8');
+check(/key: 'security', label: '🛡️ ความปลอดภัย & สำรองข้อมูล'/.test(staffSecSrc) &&
+  /import SecurityAdminPanel from '\.\.\/components\/ui\/SecurityAdminPanel\.vue'/.test(staffSecSrc) &&
+  /<SecurityAdminPanel v-else-if="tab === 'security'" \/>/.test(staffSecSrc),
+  'StaffPage: มีแท็บ "ความปลอดภัย & สำรองข้อมูล" และแสดง SecurityAdminPanel');
+
+const secPanelSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'SecurityAdminPanel.vue'), 'utf8');
+check(/id="sec-backup-btn"/.test(secPanelSrc) && /api\.post\('\/maintenance\/backup'/.test(secPanelSrc) &&
+  /id="sec-check-offline"/.test(secPanelSrc) && /id="sec-check-online"/.test(secPanelSrc) &&
+  /api\.post\('\/maintenance\/security-check', \{ online: !!online \}\)/.test(secPanelSrc),
+  'SecurityAdminPanel: ปุ่มสำรองข้อมูล + ตรวจไฟล์ + ตรวจเว็บจริง เรียก API ถูกต้อง');
+check(/id="sec-rollback-snapshot"/.test(secPanelSrc) && /id="sec-rollback-mode"/.test(secPanelSrc) &&
+  /id="sec-rollback-env"/.test(secPanelSrc) && /id="sec-rollback-confirm"/.test(secPanelSrc) &&
+  /id="sec-rollback-btn"/.test(secPanelSrc) &&
+  /confirm: 'ROLLBACK'/.test(secPanelSrc) && /:disabled="!canRollback"/.test(secPanelSrc),
+  'SecurityAdminPanel: rollback เลือกชุด/โหมด/ยืนยันก่อนกด (ปุ่มปิดจนกว่าจะยืนยัน)');
+check(/id="sec-clear-sessions"/.test(secPanelSrc) &&
+  /api\.post\('\/maintenance\/clear-sessions'/.test(secPanelSrc) &&
+  /id="sec-output"/.test(secPanelSrc) && /id="sec-backups-table"/.test(secPanelSrc),
+  'SecurityAdminPanel: ปุ่มออกจากระบบทุกเครื่องอื่น + แสดง log ผลลัพธ์ + ตาราง backup');
+check(/ขั้นตอน/.test(secPanelSrc) && /สำรองข้อมูลทันที/.test(secPanelSrc) &&
+  /ย้อนกลับระบบ/.test(secPanelSrc) && /ออกจากระบบทุกเครื่องอื่น/.test(secPanelSrc),
+  'SecurityAdminPanel: มีคำบรรยายขั้นตอนการใช้งานในหน้า');
+
+const maintLibSrc = readFileSync(join(ROOT, '..', 'backend', 'lib', 'maintenance.js'), 'utf8');
+const adminSecSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'admin.js'), 'utf8');
+check(/function listBackups/.test(maintLibSrc) && /function runScript/.test(maintLibSrc) &&
+  /const allowed = \['backup\.sh', 'rollback\.sh', 'security-check\.sh'\]/.test(maintLibSrc) &&
+  /P2_MAINTENANCE_DRY_RUN/.test(maintLibSrc) && /function schedulePm2Restart/.test(maintLibSrc),
+  'maintenance.js: อ่านรายการ backup + รันสคริปต์แบบไม่ผ่าน shell + allowlist + dry-run + restart pm2');
+check(/router\.get\('\/maintenance\/status', auth\.requireAdmin/.test(adminSecSrc) &&
+  /router\.post\('\/maintenance\/backup', auth\.requireAdmin/.test(adminSecSrc) &&
+  /router\.post\('\/maintenance\/security-check', auth\.requireAdmin/.test(adminSecSrc) &&
+  /router\.post\('\/maintenance\/rollback', auth\.requireAdmin/.test(adminSecSrc) &&
+  /router\.post\('\/maintenance\/clear-sessions', auth\.requireAdmin/.test(adminSecSrc),
+  'admin.js: endpoint /maintenance/* ทั้งหมดเป็น admin เท่านั้น');
+check(/maintenance\.isValidSnapshotName\(snapshot\)/.test(adminSecSrc) &&
+  /String\(b\.confirm \|\| ''\) !== 'ROLLBACK'/.test(adminSecSrc) &&
+  /'--no-restart'/.test(adminSecSrc) && /maintenance\.schedulePm2Restart\(2500\)/.test(adminSecSrc),
+  'admin.js: rollback ตรวจชื่อ snapshot + confirm ROLLBACK + ใช้ --no-restart + schedule restart');
+check(/P2_MAINTENANCE_DRY_RUN: '1'/.test(secVerifySrc) &&
+  existsSync(join(ROOT, '..', 'backend', 'scripts', 'test-maintenance-api.js')) &&
+  /test-maintenance-api/.test(secVerifySrc),
+  'มีเทสต์ test-maintenance-api (dry-run) ใน npm run verify');
+
+const rollbackNoRestartSrc = readFileSync(join(ROOT, '..', 'scripts', 'rollback.sh'), 'utf8');
+check(/--no-restart/.test(rollbackNoRestartSrc) && /NO_RESTART/.test(rollbackNoRestartSrc),
+  'rollback.sh: รองรับ --no-restart สำหรับเรียกจากหน้าเว็บ admin');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);

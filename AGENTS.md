@@ -5,6 +5,69 @@
 
 ---
 
+## 0. ความปลอดภัย · สำรองข้อมูล · ย้อนกลับระบบ (21 ธ.ค. 2569)
+
+คู่มือผู้ใช้ฉบับเต็ม: `docs/SECURITY_AND_BACKUP.md`
+
+- **Middleware ความปลอดภัย** (`backend/lib/security.js` · ติดใน `server.js`)
+  · Security headers + CSP เข้มงวด (`script-src 'self'`, `frame-ancestors 'none'`,
+    `object-src 'none'`, `form-action 'self'`, `base-uri 'self'`)
+    · อนุญาตเฉพาะ Google Fonts, OSM tiles (`*.tile.openstreetmap.org`), OSRM routing
+      (`router.project-osrm.org`), `data:`/`blob:` สำหรับรูป/PDF/worker
+    · `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`,
+      `Permissions-Policy` (ปิดกล้อง/ไมค์ · เปิด geolocation ให้ตัวเอง), HSTS เมื่อ HTTPS,
+      `Cross-Origin-Opener-Policy: same-origin`, ปิด `X-Powered-By`
+  · **Same-Origin Guard**: `POST/PUT/PATCH/DELETE` ที่มี Origin/Referer ต่างเว็บ → 403
+    (ไม่มี Origin/Referer เช่น curl/เทสต์ ผ่านได้)
+  · **Login Rate Limit**: ผิดติดกัน 8 ครั้งต่อ IP+ชื่อผู้ใช้ใน 10 นาที → 429 + `Retry-After`
+    (สำเร็จแล้วล้างจำนวน · ปรับ `P2_LOGIN_MAX_FAILS` / `P2_LOGIN_WINDOW_MS`)
+  · **Register Rate Limit**: 30 ครั้ง / 15 นาที / IP (`P2_REGISTER_MAX`)
+  · **Cookie `sid`**: `httpOnly`, `sameSite: 'lax'`, `secure` อัตโนมัติเมื่อไม่ได้อยู่ localhost
+    (`P2_COOKIE_SECURE=1/0` บังคับได้) · เปลี่ยนรหัสผ่านล้าง session เครื่องอื่นทั้งหมด
+  · **`/uploads`**: ไฟล์ `.html/.svg/.js/.php` ฯลฯ ถูกส่งเป็น `application/octet-stream` +
+    `Content-Disposition: attachment` + `nosniff`; PDF/TXT เปิด inline ได้
+  · `app.set('trust proxy', 'loopback')` เพื่อให้ rate limit อ่าน IP จาก Apache proxy ถูกต้อง
+  · ป๊อปอัปพิมพ์ (`DocumentsCertA4Modal.vue`, `documents-form.js`) เลิกใช้ inline `onclick/onload`
+    (ถูก CSP บล็อก) → ใช้ `addEventListener` · `SchoolsPage.vue` เปลี่ยนรูปความเสียหายในป๊อปอัป
+    เป็น `<a target="_blank" rel="noopener noreferrer">` แทน inline `onclick`
+  · เทสต์: `backend/scripts/test-security-hardening.js` (ใน `npm run verify`)
+    + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [77]
+- **สคริปต์สำรอง/ย้อนกลับ/ตรวจสอบ** (อยู่ที่ `scripts/` รากโปรเจกต์)
+  · `scripts/backup.sh` — สำรอง `db.sql.gz` + `uploads.tar.gz` + `public_html.tar.gz` +
+    `backend.env` (600) + `code-<sha>.tar.gz` + `meta.env` + `SHA256SUMS`; เก็บที่
+    `$HOME/p2-backups` (700) · เก็บ 14 วัน (`P2_BACKUP_KEEP_DAYS`) · `--no-db` / `--no-prune`
+    · offsite hook `P2_BACKUP_OFFSITE_CMD` (มี `$P2_BACKUP_DIR`)
+  · `scripts/rollback.sh` — `--list` / `--snapshot <ชื่อ>` / `--latest` / `--all` (ค่าเริ่มต้น) /
+    `--data-only` / `--code-only` / `--with-env` / `--skip-safety-backup` / `--yes`
+    · สำรองสถานะปัจจุบันเป็น `pre-rollback` ก่อนย้อนกลับเสมอ
+    · `--all` ใช้ `prev_commit` จาก `meta.env` เป็น commit เป้าหมาย
+    · rollback โค้ดเป็นแค่บนเซิร์ฟเวอร์ — ถ้าต้องการถาวรให้ `git revert` แล้ว push `main`
+  · `scripts/security-check.sh` — ตรวจ git สะอาด/HEAD=origin-main, `.env` สิทธิ์ 600,
+    `public_html` ตรง manifest SHA256, ไฟล์แปลกปลอม/php/debug, `index.html` ไม่มี script นอก,
+    `.htaccess` ไม่มี redirect นอก + มี CSP block, uploads ไม่มีไฟล์อันตราย, cron/authorized_keys
+    (แจ้งเตือน), `--url <url>` ตรวจ headers จริง
+- **`scripts/deploy-remote.sh`**
+  · รายงาน deploy ย้ายไป `$BACKUP_ROOT/deploy-report.txt` (600) — ห้ามเขียนใน `public_html`
+    · ลบไฟล์ `p2deploy-report.txt`/`p2*.txt` เก่าใน web root
+  · **ลบการค้นหารหัสฐานข้อมูลจาก `wp-config.php`/`.my.cnf`/history/เว็บอื่น** — ถ้า `.env`
+    หายจะคืนจาก `$BACKUP_ROOT/latest/backend.env` หรือใช้ GitHub Secret `PROD_DATABASE_URL`
+    ไม่มี → หยุด deploy
+  · เรียก `scripts/backup.sh --label pre-deploy` ก่อน `node db.js --init` (ล้มเหลว = หยุด deploy)
+  · หลัง `npm run build` สร้าง `$BACKUP_ROOT/deploy-manifest.sha256`
+  · ซิงค์ `frontend/dist` → `public_html` แบบ exact (rsync `--delete` หรือ Node prune;
+    ยกเว้น `.htaccess`, `.well-known`)
+  · `.htaccess` มีบล็อก `# >>> P2-SMART security headers >>>` (CSP/headers/HSTS) อยู่ในบล็อก
+    cache markers เดิม (ลบ/ใส่ใหม่ได้ idempotent)
+  · หลัง deploy รัน `security-check.sh --url http://127.0.0.1:3000` (ไม่ผ่าน = exit 1)
+- **`.github/workflows/deploy.yml`**: ก่อน `git reset --hard` บันทึก `git rev-parse HEAD` เดิม
+  ลง `$HOME/p2-backups/.prev-deploy-sha` (ให้ backup เก็บโค้ดเวอร์ชันก่อน deploy);
+  ตอน clone ใหม่ลบไฟล์นี้ออก
+- **ข้อห้าม**: ห้ามใส่รายงาน/ไฟล์ debug ลง `public_html` · ห้าม hardcode รหัสผ่านจริงใน repo
+  (รหัส admin ในเอกสาร/เทสต์เดิมให้เปลี่ยนบน production) · หลังเปลี่ยนรหัสผ่านให้ล้าง
+  `sessions` เก่าด้วย `DELETE FROM sessions;`
+
+---
+
 ## 1. โปรเจกต์นี้คืออะไร
 
 ระบบศูนย์กลางการบริหารจัดการ **สำนักงานเขตพื้นที่การศึกษาประถมศึกษาแพร่ เขต 2 (สพป.แพร่ เขต 2)**
@@ -531,7 +594,7 @@ password: Joey2343**
 เข้าทุกเมนู รวมถึง `☺ เจ้าหน้าที่ในสำนักงาน` ซึ่งไม่มีบัญชีอื่นเข้าถึงได้
 และผ่านทุกขั้นของระบบอนุมัติโดยไม่ต้องตั้งเป็นผู้อนุมัติ
 
-**6 แท็บของหน้าเจ้าหน้าที่ (`#/staff`)**
+**7 แท็บของหน้าเจ้าหน้าที่ (`#/staff`)**
 
 | แท็บ | ทำอะไร |
 |---|---|
@@ -541,6 +604,7 @@ password: Joey2343**
 | **ผู้อำนวยการสถานศึกษา** | **เฉพาะผู้ที่ถูกกำหนดเป็น ผอ.สถานศึกษา** (ผู้ใช้สั่ง 18 พ.ย. 2569) · `role = school_director` หรือ `position` มี "ผู้อำนวยการสถานศึกษา" (ยกเว้น "รอง…") · ไม่มีปุ่ม Excel (เป็นมุมมองย่อยของฝั่งสถานศึกษา) |
 | ตั้งค่าการอนุมัติ | กำหนดผู้อนุมัติแต่ละระบบ และจำนวนขั้น (1–3) |
 | โหมดจำลองวันที่ | ตั้งวันที่ปัจจุบันจำลอง — ใช้ทดสอบงานที่ผูกกับวันเกิด/วันหมดอายุ |
+| **🛡️ ความปลอดภัย & สำรองข้อมูล** | ปุ่มสำรองข้อมูล, ตรวจความปลอดภัย/ไฟล์เว็บ, ย้อนกลับระบบ (rollback), ล้าง session เครื่องอื่น (ผู้ใช้สั่ง 21 ธ.ค. 2569 · ดูหัวข้อ 0) |
 
 **หน้าหนังสือราชการ (`#/documents`) admin เห็น 7 แท็บ**
 
@@ -1036,7 +1100,45 @@ ph2_project/
     · `/time/report` (`buildReportRows`) ดึง `t.work_site, t.note` มาด้วย — หน้า/Excel รายงานแสดงสถานที่ที่แก้
   - เทสต์: `backend/scripts/test-clock-edit-site-note.js` (17 ข้อ · อยู่ใน `npm run verify`)
     + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [75]
-- **ตรวจสอบคำขอลาพักผ่อน: ข้ามผู้อนุมัติขั้นต้น + เอาตัวเลือกตำแหน่งออกจากหน้าอนุมัติขั้นต้น** (ผู้ใช้สั่ง 18 ธ.ค. 2569)
+- **หน้าผู้ดูแลระบบ "🛡️ ความปลอดภัย & สำรองข้อมูล" (ผู้ใช้สั่ง 21 ธ.ค. 2569)**
+  · อยู่เป็นแท็บที่ 7 ในหน้าเมนู `☺ เจ้าหน้าที่ในสำนักงาน` (`StaffPage.vue` · admin เท่านั้น)
+    (`tab = 'security'` · URL `#/staff?tab=security`) → component `SecurityAdminPanel.vue`
+  · ปุ่ม/ฟังก์ชัน:
+    - **💾 สำรองข้อมูลทันที** (`#sec-backup-btn`) → `POST /maintenance/backup` → `scripts/backup.sh --label manual-ui`
+    - **🔎 ตรวจไฟล์ในเซิร์ฟเวอร์** (`#sec-check-offline`) → `POST /maintenance/security-check {online:false}`
+    - **🌐 ตรวจเว็บจริง (HTTPS + headers)** (`#sec-check-online`) → `{online:true}` → ใช้ `P2_SITE_URL`
+      (ค่าเริ่มต้น `https://p2-smart.phrae2.go.th`)
+    - **↩ ย้อนกลับระบบ** (`#sec-rollback-snapshot`, `#sec-rollback-mode`, `#sec-rollback-env`,
+      `#sec-rollback-confirm`, `#sec-rollback-btn`) → `POST /maintenance/rollback`
+      · body `{snapshot, mode:'all'|'data'|'code', withEnv, confirm:'ROLLBACK'}`
+      · ต้องติ๊กยืนยันก่อน (ปุ่ม disabled ถ้ายังไม่ติ๊ก) + ต้องมี `confirm='ROLLBACK'` ที่เซิร์ฟเวอร์
+      · เรียก `scripts/rollback.sh --snapshot ... --all/--data-only/--code-only --yes --no-restart`
+      · หลังตอบ response ถ้าอยู่ใต้ pm2 (`pm_id`/`PM2_HOME`) → `schedulePm2Restart(2500)` สั่ง `pm2 restart ph2-api --update-env`
+        (ปิดได้ด้วย `P2_ROLLBACK_RESTART=0`) · หน้าเว็บ reload เองใน ~5 วินาที
+    - **🚪 ออกจากระบบทุกเครื่องอื่น** (`#sec-clear-sessions`) → `POST /maintenance/clear-sessions`
+      · `DELETE FROM sessions WHERE token <> current` + ล้าง `document_unlocks` อื่น (คง session เครื่องนี้)
+    - แสดงตาราง backup (`#sec-backups-table`), กล่องผลลัพธ์ (`#sec-output`), รายงาน deploy ล่าสุด,
+      และคำบรรยายขั้นตอนใช้งานในหน้า
+  · Backend: `backend/lib/maintenance.js`
+    · `listBackups()` อ่าน `meta.env` จาก `~/p2-backups/YYYYMMDD-HHMMSS-*` **ไม่คืนเนื้อหา `.env`/รหัสผ่าน**
+    · `runScript(scriptName, args, opts)` allowlist แค่ `backup.sh`, `rollback.sh`, `security-check.sh`
+      · ใช้ `spawn(bashBin(), [scriptPath, ...args])` **ไม่ผ่าน shell** → กัน command injection
+      · ตั้ง env `P2_APP_DIR`, `P2_WEB_DIR`, `P2_BACKUP_ROOT` · รวม output จำกัด 200KB · timeout 180s (ปรับได้)
+      · `P2_BASH_BIN` ใช้ระบุ bash (ค่าเริ่มต้น `/bin/bash` บน Linux)
+    · `P2_MAINTENANCE_DRY_RUN=1` → คืนผลจำลองไม่รันสคริปต์จริง (เซิร์ฟเวอร์ทดสอบใน `verify.js` ตั้งค่านี้ไว้)
+    · `isValidSnapshotName()` กัน `../`/อักขระอันตราย · `normalizeMode()` รับเฉพาะ `all|data|code`
+  · API (`backend/routes/admin.js`, `auth.requireAdmin` ทุกตัว):
+    - `GET /maintenance/status` → `{dryRun, siteUrl, backups, latestBackup, report, manifestExists, scripts, busy}`
+    - `POST /maintenance/backup`
+    - `POST /maintenance/security-check`
+    - `POST /maintenance/rollback`
+    - `POST /maintenance/clear-sessions`
+    · มี lock `maintenanceBusy` กันรันซ้อน → ตอบ 409 "มีงาน ... กำลังทำงานอยู่"
+  · `scripts/rollback.sh` เพิ่ม `--no-restart` (ข้าม pm2 restart + health check — ให้ route เป็นผู้ restart หลังตอบ response)
+  · เทสต์: `backend/scripts/test-maintenance-api.js` (dry-run; helper + API + auth) อยู่ใน `npm run verify`
+    · `verify-vue-pages.mjs`: StaffPage เป็น 7 แท็บ + ทดสอบคลิกแท็บ security เห็นปุ่มครบ
+    · `frontend/scripts/check-form-wiring.mjs` หัวข้อ [78]
+- **หน้าตรวจสอบคำขอลาพักผ่อน: ข้ามผู้อนุมัติขั้นต้น + เอาตัวเลือกตำแหน่งออกจากหน้าอนุมัติขั้นต้น** (ผู้ใช้สั่ง 18 ธ.ค. 2569)
   - **หน้าตรวจสอบคำขอลาพักผ่อน (`LeaveReview.vue` · `leave_type = 'ลาพักผ่อน'`)**
     · เพิ่มส่วน **ข้ามผู้อนุมัติขั้นต้น** (`#lv-skip-level2` checkbox · แสดงเฉพาะ `isVacation`)
     · ติ๊กแล้วส่วนเลือกจะเปลี่ยนหัวข้อจาก **เลือกผู้อนุมัติขั้นต้น** เป็น **เลือกผู้อนุมัติ**

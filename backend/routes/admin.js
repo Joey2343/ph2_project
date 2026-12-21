@@ -11,6 +11,7 @@ const cleanup = require('../lib/cleanup');
 const staffSort = require('../lib/staff-sort');
 const docKeywords = require('../lib/doc-keywords');
 const telegram = require('../lib/telegram');
+const maintenance = require('../lib/maintenance');
 const { schoolCodeOf, eightDigits } = require('../lib/school-code');
 /*
  * ไฟล์แนบของหนังสือราชการ — แต่ละไฟล์ไม่เกิน 20 MB (ผู้ใช้สั่ง 3 ธ.ค. 2569)
@@ -2920,6 +2921,133 @@ router.get('/my-honors', auth.requireAuth, async (req, res) => {
 router.get('/workplace-groups', auth.requireAuth, async (req, res) => {
   const groups = await db.prepare("SELECT DISTINCT workplace FROM users WHERE workplace IS NOT NULL AND workplace != '' AND user_group = 'office' ORDER BY workplace").all();
   res.json({ groups: groups.map(g => g.workplace) });
+});
+
+/* ---------- ผู้ดูแลระบบ: ความปลอดภัย & สำรองข้อมูล (เรียกสคริปต์ใน scripts/) ---------- */
+let maintenanceBusy = '';
+
+function maintenanceLock(name, res) {
+  if (maintenanceBusy) {
+    res.status(409).json({ error: `มีงาน "${maintenanceBusy}" กำลังทำงานอยู่ กรุณารอให้เสร็จก่อน` });
+    return false;
+  }
+  maintenanceBusy = name;
+  return true;
+}
+function maintenanceUnlock() { maintenanceBusy = ''; }
+
+function maintenanceOverviewSafe() {
+  const ov = maintenance.overview();
+  delete ov.appDir;
+  delete ov.webDir;
+  delete ov.manifestPath;
+  return { ...ov, busy: maintenanceBusy || null };
+}
+
+router.get('/maintenance/status', auth.requireAdmin, async (req, res) => {
+  res.json(maintenanceOverviewSafe());
+});
+
+router.post('/maintenance/backup', auth.requireAdmin, async (req, res) => {
+  if (!maintenanceLock('สำรองข้อมูล', res)) return;
+  try {
+    const result = await maintenance.runScript('backup.sh', ['--label', 'manual-ui'], { timeoutMs: 5 * 60 * 1000 });
+    const ov = maintenanceOverviewSafe();
+    res.json({
+      ok: result.ok,
+      message: result.ok ? 'สำรองข้อมูลเรียบร้อยแล้ว' : 'สำรองข้อมูลไม่สำเร็จ — ดูรายละเอียดด้านล่าง',
+      result,
+      backups: ov.backups,
+      latestBackup: ov.latestBackup,
+      report: ov.report,
+      dryRun: ov.dryRun,
+    });
+  } catch (e) {
+    res.status(500).json({ error: 'สำรองข้อมูลไม่สำเร็จ: ' + e.message });
+  } finally {
+    maintenanceUnlock();
+  }
+});
+
+router.post('/maintenance/security-check', auth.requireAdmin, async (req, res) => {
+  if (!maintenanceLock('ตรวจความปลอดภัย', res)) return;
+  try {
+    const online = !!(req.body && req.body.online === true);
+    const args = online ? ['--url', maintenance.siteUrl()] : [];
+    const result = await maintenance.runScript('security-check.sh', args, { timeoutMs: 2 * 60 * 1000 });
+    res.json({
+      ok: result.ok,
+      message: result.ok ? 'ตรวจสอบผ่าน — ไม่พบสิ่งที่ต้องแก้ไข' : 'พบสิ่งที่ควรตรวจสอบ — ดูรายละเอียดด้านล่าง',
+      result,
+      online,
+      url: online ? maintenance.siteUrl() : null,
+      dryRun: maintenance.dryRun(),
+    });
+  } catch (e) {
+    res.status(500).json({ error: 'ตรวจความปลอดภัยไม่สำเร็จ: ' + e.message });
+  } finally {
+    maintenanceUnlock();
+  }
+});
+
+router.post('/maintenance/rollback', auth.requireAdmin, async (req, res) => {
+  const b = req.body || {};
+  const snapshot = String(b.snapshot || '').trim();
+  if (!maintenance.isValidSnapshotName(snapshot)) {
+    return res.status(400).json({ error: 'ชื่อชุดสำรองไม่ถูกต้อง' });
+  }
+  const mode = maintenance.normalizeMode(b.mode);
+  if (!mode) return res.status(400).json({ error: 'กรุณาเลือกโหมดการย้อนกลับให้ถูกต้อง' });
+  if (snapshot !== 'latest' && !maintenance.listBackups().some((x) => x.name === snapshot)) {
+    return res.status(400).json({ error: 'ไม่พบชุดสำรองที่เลือก' });
+  }
+  if (String(b.confirm || '') !== 'ROLLBACK') {
+    return res.status(400).json({ error: 'กรุณายืนยันการย้อนกลับ (ต้องส่ง confirm = ROLLBACK)' });
+  }
+  if (!maintenanceLock('ย้อนกลับระบบ', res)) return;
+  try {
+    const args = [
+      '--snapshot', snapshot,
+      mode === 'all' ? '--all' : (mode === 'data' ? '--data-only' : '--code-only'),
+      '--yes', '--no-restart',
+    ];
+    if (b.withEnv === true) args.push('--with-env');
+    const result = await maintenance.runScript('rollback.sh', args, { timeoutMs: 10 * 60 * 1000 });
+    const ov = maintenanceOverviewSafe();
+    let restarting = false;
+    if (result.ok) restarting = maintenance.schedulePm2Restart(2500);
+    res.json({
+      ok: result.ok,
+      message: result.ok
+        ? (restarting ? 'ย้อนกลับสำเร็จ — ระบบจะรีสตาร์ทเซิร์ฟเวอร์ภายใน 2 วินาที' : 'ย้อนกลับสำเร็จ')
+        : 'ย้อนกลับไม่สำเร็จ — ดูรายละเอียดด้านล่าง',
+      restarting,
+      result,
+      backups: ov.backups,
+      latestBackup: ov.latestBackup,
+      report: ov.report,
+      dryRun: ov.dryRun,
+    });
+  } catch (e) {
+    res.status(500).json({ error: 'ย้อนกลับระบบไม่สำเร็จ: ' + e.message });
+  } finally {
+    maintenanceUnlock();
+  }
+});
+
+router.post('/maintenance/clear-sessions', auth.requireAdmin, async (req, res) => {
+  try {
+    const keep = req.sessionToken || '';
+    const cnt = await db.prepare('SELECT COUNT(*) c FROM sessions WHERE token <> ?').get(keep);
+    const n = Number(cnt && cnt.c) || 0;
+    await db.prepare('DELETE FROM sessions WHERE token <> ?').run(keep);
+    try {
+      await db.prepare('DELETE FROM document_unlocks WHERE session_token <> ?').run(keep);
+    } catch (e) { /* ตารางอาจไม่มีในบางเวอร์ชัน */ }
+    res.json({ ok: true, deleted: n, message: `ออกจากระบบทุกเครื่องอื่นแล้ว ${n} รายการ (คงเซสชันเครื่องนี้ไว้)` });
+  } catch (e) {
+    res.status(500).json({ error: 'ล้างเซสชันไม่สำเร็จ: ' + e.message });
+  }
 });
 
 // ห่อ router เพื่อจับ error จาก async handler (Express 4 ไม่ catch promise เอง)

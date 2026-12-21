@@ -1763,8 +1763,8 @@ const VUE_PAGES = {
     actions: [],
     afterActions: [
       {
-        name: 'มีแท็บครบ 6 แท็บ',
-        check: `document.querySelectorAll('.tabs .tab').length === 6`,
+        name: 'มีแท็บครบ 7 แท็บ',
+        check: `document.querySelectorAll('.tabs .tab').length === 7`,
       },
       {
         name: 'แท็บแรก "รออนุมัติ" ถูกเลือก',
@@ -1866,6 +1866,20 @@ const VUE_PAGES = {
           await new Promise((r) => setTimeout(r, 1500));
           return !!document.querySelector('#s-tab-simdate.active') &&
                  document.body.innerText.includes('โหมดจำลอง');
+        })()`,
+      },
+      {
+        name: 'สลับไปแท็บ "ความปลอดภัย & สำรองข้อมูล" ได้ และมีปุ่มครบ',
+        check: `(async () => {
+          const b = document.getElementById('s-tab-security');
+          if (!b) return false;
+          b.click();
+          await new Promise((r) => setTimeout(r, 1200));
+          if (!document.querySelector('#s-tab-security.active')) return false;
+          const ids = ['sec-backup-btn', 'sec-check-offline', 'sec-check-online', 'sec-rollback-btn', 'sec-clear-sessions'];
+          if (!ids.every((id) => !!document.getElementById(id))) return false;
+          return document.body.innerText.includes('สำรองข้อมูลทันที') &&
+                 document.body.innerText.includes('ย้อนกลับระบบ');
         })()`,
       },
       {

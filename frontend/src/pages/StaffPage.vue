@@ -23,6 +23,7 @@ import StaffEditModal from '../components/ui/StaffEditModal.vue';
 import StaffDetailModal from '../components/ui/StaffDetailModal.vue';
 import StaffRoleModal from '../components/ui/StaffRoleModal.vue';
 import StaffResetPassModal from '../components/ui/StaffResetPassModal.vue';
+import SecurityAdminPanel from '../components/ui/SecurityAdminPanel.vue';
 
 const TABS = [
   { key: 'pending', label: '◷ รออนุมัติ' },
@@ -32,6 +33,8 @@ const TABS = [
   { key: 'director', label: '🎓 ผู้อำนวยการสถานศึกษา' },
   { key: 'settings', label: '⊛ ตั้งค่าการอนุมัติ' },
   { key: 'simdate', label: '⏱ โหมดจำลองวันที่' },
+  // ผู้ใช้สั่ง 21 ธ.ค. 2569: หน้าจัดการความปลอดภัย/สำรองข้อมูล/rollback สำหรับ admin
+  { key: 'security', label: '🛡️ ความปลอดภัย & สำรองข้อมูล' },
 ];
 
 /** คงแท็บเดิมไว้เมื่อกดรีเฟรช — อ่านค่า ?tab= จาก URL hash */
@@ -431,6 +434,7 @@ watch(tab, (k) => {
   if (k === 'pending') loadPending();
   else if (k === 'settings') loadApprovalSettings();
   else if (k === 'simdate') loadSimDate();
+  else if (k === 'security') { /* SecurityAdminPanel โหลดสถานะเอง */ }
   else loadStaff();
 });
 watch(staffGroup, loadStaff);
@@ -439,6 +443,7 @@ onMounted(() => {
   if (tab.value === 'pending') loadPending();
   else if (tab.value === 'settings') loadApprovalSettings();
   else if (tab.value === 'simdate') loadSimDate();
+  else if (tab.value === 'security') { /* SecurityAdminPanel โหลดสถานะเอง */ }
   else loadStaff();
 });
 
@@ -815,6 +820,9 @@ const pendingGridStyle = {
         </div>
       </template>
     </div>
+
+    <!-- ============ แท็บ: ความปลอดภัย & สำรองข้อมูล (admin) ============ -->
+    <SecurityAdminPanel v-else-if="tab === 'security'" />
   </div>
 
   <!-- ---------- หน้าต่างย่อย ---------- -->
