@@ -1876,9 +1876,10 @@ const VUE_PAGES = {
           b.click();
           await new Promise((r) => setTimeout(r, 1200));
           if (!document.querySelector('#s-tab-security.active')) return false;
-          const ids = ['sec-backup-btn', 'sec-check-offline', 'sec-check-online', 'sec-rollback-btn', 'sec-clear-sessions'];
+          const ids = ['sec-backup-btn', 'sec-check-offline', 'sec-check-online', 'sec-incident-scan', 'sec-rollback-btn', 'sec-clear-sessions'];
           if (!ids.every((id) => !!document.getElementById(id))) return false;
           return document.body.innerText.includes('สำรองข้อมูลทันที') &&
+                 document.body.innerText.includes('ตรวจเหตุฉุกเฉิน') &&
                  document.body.innerText.includes('ย้อนกลับระบบ');
         })()`,
       },

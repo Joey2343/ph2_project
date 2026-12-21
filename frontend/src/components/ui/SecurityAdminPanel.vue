@@ -6,6 +6,7 @@
  *   · สำรองข้อมูลทันที            → scripts/backup.sh --label manual-ui
  *   · ตรวจความปลอดภัย (ไฟล์)      → scripts/security-check.sh
  *   · ตรวจเว็บจริง (HTTPS)        → scripts/security-check.sh --url <site>
+ *   · ตรวจเหตุฉุกเฉิน             → scripts/incident-scan.sh (ไฟล์/โปรเซส/เครือข่าย/cron/DB)
  *   · ย้อนกลับระบบ (rollback)     → scripts/rollback.sh --snapshot ... --all/--data-only/--code-only
  *   · ล้างเซสชันเครื่องอื่น        → DELETE FROM sessions (คงเซสชันปัจจุบัน)
  *
@@ -19,8 +20,8 @@ import { Auth } from '../../stores/auth.js';
 const loading = ref(false);
 const loadError = ref('');
 const status = ref({
-  dryRun: false, siteUrl: '', backups: [], latestBackup: '', report: '',
-  manifestExists: false, scripts: { backup: false, rollback: false, securityCheck: false },
+  dryRun: false, siteUrl: '', backups: [], latestBackup: '', report: '', incidentReport: '',
+  manifestExists: false, scripts: { backup: false, rollback: false, securityCheck: false, incidentScan: false },
   busy: null, platform: '',
 });
 
@@ -158,6 +159,22 @@ async function runSecurityCheck(online) {
   }
 }
 
+async function runIncidentScan() {
+  if (anyBusy.value) return;
+  busyAction.value = 'incident-scan';
+  try {
+    const res = await api.post('/maintenance/incident-scan', {});
+    showResult('ตรวจเหตุฉุกเฉิน', res);
+    UI.toast(res.message, res.ok ? undefined : 'error');
+    await loadStatus();
+  } catch (e) {
+    showResult('ตรวจเหตุฉุกเฉิน', { ok: false, message: e.message, result: { stderr: e.message } });
+    UI.toast(e.message, 'error');
+  } finally {
+    busyAction.value = '';
+  }
+}
+
 async function clearSessions() {
   if (anyBusy.value) return;
   const ok = await UI.confirm(
@@ -280,6 +297,7 @@ const isAdmin = computed(() => Auth.isAdmin());
         <b :style="{ color: status.scripts.backup ? '#059669' : '#dc2626' }">สำรองข้อมูล {{ status.scripts.backup ? 'พร้อม' : 'ไม่พบ' }}</b> ·
         <b :style="{ color: status.scripts.rollback ? '#059669' : '#dc2626' }">ย้อนกลับ {{ status.scripts.rollback ? 'พร้อม' : 'ไม่พบ' }}</b> ·
         <b :style="{ color: status.scripts.securityCheck ? '#059669' : '#dc2626' }">ตรวจความปลอดภัย {{ status.scripts.securityCheck ? 'พร้อม' : 'ไม่พบ' }}</b> ·
+        <b :style="{ color: status.scripts.incidentScan ? '#059669' : '#dc2626' }">ตรวจเหตุฉุกเฉิน {{ status.scripts.incidentScan ? 'พร้อม' : 'ไม่พบ' }}</b> ·
         manifest build: <b>{{ status.manifestExists ? 'มี' : 'ยังไม่มี (จะถูกสร้างตอน deploy)' }}</b>
         <span v-if="serverBusy"> · <b style="color: #b45309">กำลังทำงาน: {{ status.busy }}</b></span>
       </div>
@@ -316,8 +334,21 @@ const isAdmin = computed(() => Auth.isAdmin());
           </div>
         </div>
 
+        <div style="border: 1px solid #fde68a; border-radius: 10px; padding: 12px 14px; background: #fffbeb">
+          <div style="font-weight: 700; margin-bottom: 4px">3) ตรวจเหตุฉุกเฉิน (สคริปต์แปลกปลอม/ผู้โจมตีฝังโค้ด)</div>
+          <div class="hint" style="line-height: 1.7; margin-bottom: 10px">
+            ตรวจเชิงลึกแบบอ่านอย่างเดียว (ไม่แก้ไฟล์): git, <code>.env</code>, ไฟล์ใน <code>public_html</code>/uploads,
+            process และ pm2, พอร์ต/การเชื่อมต่อออก, crontab, ไฟล์ startup ของ shell, SSH authorized_keys,
+            pm2 dump และฐานข้อมูล (บัญชี admin / trigger / event) —
+            ถ้าพบสิ่งที่ผิดปกติ ระบบจะส่งแจ้งเตือน Telegram ถึงผู้ดูแลระบบให้อัตโนมัติ
+          </div>
+          <button id="sec-incident-scan" class="btn btn-outline" :disabled="anyBusy || !status.scripts.incidentScan" @click="runIncidentScan">
+            {{ busyAction === 'incident-scan' ? '⏳ กำลังตรวจเหตุฉุกเฉิน...' : '🚨 ตรวจเหตุฉุกเฉิน (ไฟล์/โปรเซส/เครือข่าย/DB)' }}
+          </button>
+        </div>
+
         <div style="border: 1px solid #fecaca; border-radius: 10px; padding: 12px 14px; background: #fef2f2">
-          <div style="font-weight: 700; margin-bottom: 4px; color: #b91c1c">3) ฉุกเฉิน: ออกจากระบบทุกเครื่องอื่น</div>
+          <div style="font-weight: 700; margin-bottom: 4px; color: #b91c1c">4) ฉุกเฉิน: ออกจากระบบทุกเครื่องอื่น</div>
           <div class="hint" style="line-height: 1.7; margin-bottom: 10px">
             ใช้เมื่อสงสัยว่ามีคนอื่นเข้าบัญชีหรือลืมรหัสผ่าน — ระบบจะลบเซสชันของผู้ใช้ทุกคน
             ยกเว้นเครื่องที่คุณกำลังใช้งานอยู่นี้
@@ -457,6 +488,14 @@ const isAdmin = computed(() => Auth.isAdmin());
       <details>
         <summary style="cursor: pointer; font-weight: 700">📋 รายงานการ deploy ล่าสุด (คลิกเพื่อดู/ซ่อน)</summary>
         <pre style="background: #f8fafc; border: 1px solid #e2e8f0; padding: 10px; border-radius: 8px; margin-top: 10px; max-height: 260px; overflow: auto; white-space: pre-wrap; font-size: 12.5px">{{ status.report }}</pre>
+      </details>
+    </div>
+
+    <!-- ---------- ผลการตรวจเหตุฉุกเฉินล่าสุด ---------- -->
+    <div v-if="status.incidentReport" class="card">
+      <details>
+        <summary style="cursor: pointer; font-weight: 700">🚨 ผลการตรวจเหตุฉุกเฉินล่าสุด (คลิกเพื่อดู/ซ่อน)</summary>
+        <pre style="background: #f8fafc; border: 1px solid #e2e8f0; padding: 10px; border-radius: 8px; margin-top: 10px; max-height: 300px; overflow: auto; white-space: pre-wrap; font-size: 12.5px">{{ status.incidentReport }}</pre>
       </details>
     </div>
   </div>

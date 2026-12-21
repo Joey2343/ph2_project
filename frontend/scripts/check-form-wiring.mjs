@@ -2283,7 +2283,7 @@ check(/ขั้นตอน/.test(secPanelSrc) && /สำรองข้อม�
 const maintLibSrc = readFileSync(join(ROOT, '..', 'backend', 'lib', 'maintenance.js'), 'utf8');
 const adminSecSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'admin.js'), 'utf8');
 check(/function listBackups/.test(maintLibSrc) && /function runScript/.test(maintLibSrc) &&
-  /const allowed = \['backup\.sh', 'rollback\.sh', 'security-check\.sh'\]/.test(maintLibSrc) &&
+  /const allowed = \['backup\.sh', 'rollback\.sh', 'security-check\.sh', 'incident-scan\.sh'\]/.test(maintLibSrc) &&
   /P2_MAINTENANCE_DRY_RUN/.test(maintLibSrc) && /function schedulePm2Restart/.test(maintLibSrc),
   'maintenance.js: อ่านรายการ backup + รันสคริปต์แบบไม่ผ่าน shell + allowlist + dry-run + restart pm2');
 check(/router\.get\('\/maintenance\/status', auth\.requireAdmin/.test(adminSecSrc) &&
@@ -2370,6 +2370,71 @@ check(/db\.sql\.gz/.test(secPanelSrc) && /uploads\.tar\.gz/.test(secPanelSrc) &&
   'SecurityAdminPanel: รายชื่อไฟล์ครบ (db/uploads/public_html/.env/meta/SHA256SUMS/code)');
 check(/const ok = await UI\.confirm\([\s\S]{0,700}?ยืนยันการสำรองข้อมูลหรือไม่\?[\s\S]{0,900}?ไฟล์ที่จะสำรองข้อมูล:[\s\S]{0,700}?okText: '💾 ยืนยันสำรองข้อมูล'[\s\S]{0,200}?if \(!ok\) return;[\s\S]{0,300}?api\.post\('\/maintenance\/backup'/.test(secPanelSrc),
   'SecurityAdminPanel: กดสำรองข้อมูล → มีกล่องยืนยันพร้อมชื่อไฟล์ → ตกลงจึงเรียก API สำรองข้อมูล');
+
+/* ── [82] ตรวจเหตุฉุกเฉิน (Incident Scan) + Telegram + CODEOWNERS/environment (ผู้ใช้สั่ง 21 ธ.ค. 2569) ── */
+console.log('\n[82] ตรวจเหตุฉุกเฉิน (ไฟล์/โปรเซส/เครือข่าย/cron/startup/DB) + แจ้งเตือน Telegram + CODEOWNERS');
+
+const incidentScanSrc = readFileSync(join(ROOT, '..', 'scripts', 'incident-scan.sh'), 'utf8');
+check(/set -uo pipefail/.test(incidentScanSrc) &&
+  /git -C "\$APP_DIR" status --porcelain/.test(incidentScanSrc) &&
+  /NODE_OPTIONS\|LD_PRELOAD/.test(incidentScanSrc) &&
+  /public_html/.test(incidentScanSrc) && /uploads/.test(incidentScanSrc) &&
+  /scripts\/ มีเฉพาะสคริปต์ที่รู้จัก/.test(incidentScanSrc),
+  'incident-scan.sh: ตรวจ git/.env (NODE_OPTIONS/LD_PRELOAD)/public_html/uploads/scripts');
+check(/pm2 jlist/.test(incidentScanSrc) && /pm2 process ph2-api ชี้ไปไฟล์อื่น/.test(incidentScanSrc) &&
+  /ps -u "\$MYUSER"/.test(incidentScanSrc) && /ss -ltnp/.test(incidentScanSrc) &&
+  /ss -tunp/.test(incidentScanSrc) && /\/proc\/\$NODE_PID\/environ/.test(incidentScanSrc),
+  'incident-scan.sh: ตรวจ pm2 ว่าชี้ไฟล์ถูกต้อง + process ต้องสงสัย + พอร์ต/การเชื่อมต่อ + env ของ Node');
+check(/crontab -l/.test(incidentScanSrc) && /\.bashrc/.test(incidentScanSrc) &&
+  /authorized_keys/.test(incidentScanSrc) && /dump\.pm2/.test(incidentScanSrc) &&
+  /~\/\.ssh\/rc/.test(incidentScanSrc),
+  'incident-scan.sh: ตรวจ crontab/startup shell/authorized_keys/pm2 dump/~/.ssh/rc');
+check(/incident-db-check\.js/.test(incidentScanSrc) &&
+  /สรุปผลตรวจเหตุฉุกเฉิน: ผ่าน \$PASS · แจ้งเตือน \$WARN · ผิดปกติ \$FAIL/.test(incidentScanSrc) &&
+  /\[ "\$FAIL" -eq 0 \]/.test(incidentScanSrc),
+  'incident-scan.sh: เรียก incident-db-check.js + สรุปผลและ exit 1 เมื่อผิดปกติ');
+
+const incidentDbSrc = readFileSync(join(ROOT, '..', 'backend', 'scripts', 'incident-db-check.js'), 'utf8');
+check(/FROM users WHERE role = 'admin'/.test(incidentDbSrc) && /SHOW TRIGGERS/.test(incidentDbSrc) &&
+  /SHOW EVENTS/.test(incidentDbSrc) && /COUNT\(\*\) AS c FROM sessions/.test(incidentDbSrc) &&
+  /const recent =/.test(incidentDbSrc),
+  'incident-db-check.js: ตรวจ admin (รวมที่สร้างใหม่ 7 วัน)/session/trigger/event (อ่านอย่างเดียว)');
+
+check(/const allowed = \['backup\.sh', 'rollback\.sh', 'security-check\.sh', 'incident-scan\.sh'\]/.test(maintLibSrc) &&
+  /incidentScan: scriptAvailable\('incident-scan\.sh'\)/.test(maintLibSrc) &&
+  /function writeIncidentReport/.test(maintLibSrc) && /function readIncidentReport/.test(maintLibSrc),
+  'maintenance.js: allowlist incident-scan.sh + สถานะ script + บันทึก/อ่านผลตรวจเหตุฉุกเฉิน');
+check(/router\.post\('\/maintenance\/incident-scan', auth\.requireAdmin/.test(adminSecSrc) &&
+  /maintenanceLock\('ตรวจเหตุฉุกเฉิน', res\)/.test(adminSecSrc) &&
+  /maintenance\.runScript\('incident-scan\.sh'/.test(adminSecSrc) &&
+  /maintenance\.writeIncidentReport/.test(adminSecSrc) &&
+  /telegram\.notifyIncidentScan\(result\)/.test(adminSecSrc),
+  'admin.js: POST /maintenance/incident-scan (admin เท่านั้น, มี lock, บันทึกผล + แจ้ง Telegram เมื่อผิดปกติ)');
+
+const telegramSrc82 = readFileSync(join(ROOT, '..', 'backend', 'lib', 'telegram.js'), 'utf8');
+check(/async function notifyAdmins\(text\)/.test(telegramSrc82) && /function incidentScanAlertText\(result\)/.test(telegramSrc82) &&
+  /async function notifyIncidentScan\(result\)/.test(telegramSrc82) && /notifyAdmins, incidentScanAlertText, notifyIncidentScan/.test(telegramSrc82) &&
+  /if \(telegramDisabled\(\)\) return 0;/.test(telegramSrc82),
+  'telegram.js: notifyAdmins/incidentScanAlertText/notifyIncidentScan + เคารพ TELEGRAM_DISABLED');
+
+check(/id="sec-incident-scan"/.test(secPanelSrc) && /@click="runIncidentScan"/.test(secPanelSrc) &&
+  /api\.post\('\/maintenance\/incident-scan'/.test(secPanelSrc) &&
+  /status\.scripts\.incidentScan/.test(secPanelSrc) &&
+  /ตรวจเหตุฉุกเฉิน/.test(secPanelSrc) && /Telegram/.test(secPanelSrc) &&
+  /status\.incidentReport/.test(secPanelSrc),
+  'SecurityAdminPanel: ปุ่ม "🚨 ตรวจเหตุฉุกเฉิน" + คำอธิบาย + แสดงผลล่าสุด');
+
+const vuePagesSrc82 = readFileSync(join(ROOT, 'scripts', 'verify-vue-pages.mjs'), 'utf8');
+check(/'sec-incident-scan'/.test(vuePagesSrc82) && /ตรวจเหตุฉุกเฉิน/.test(vuePagesSrc82),
+  'verify-vue-pages: ตรวจว่าหน้า admin มีปุ่ม sec-incident-scan');
+
+const codeownersSrc82 = readFileSync(join(ROOT, '..', '.github', 'CODEOWNERS'), 'utf8');
+const deployWfSrc82 = readFileSync(join(ROOT, '..', '.github', 'workflows', 'deploy.yml'), 'utf8');
+check(/\* @Joey2343 @dan2k/.test(codeownersSrc82) && /\/scripts\/ @Joey2343 @dan2k/.test(codeownersSrc82) &&
+  /\/backend\/ @Joey2343 @dan2k/.test(codeownersSrc82),
+  'CODEOWNERS: scripts/backend/frontend/.github ต้องมี reviewer ตาม CODEOWNERS เดิม (@Joey2343 @dan2k)');
+check(/environment: production/.test(deployWfSrc82),
+  'deploy.yml: job Deploy to Server ใช้ environment production (ตั้ง Required reviewer ที่ GitHub เพื่อหยุดรอ admin อนุมัติ)');
 
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);

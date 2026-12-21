@@ -1,2 +1,13 @@
-# ทุกไฟล์ใน repository ต้องได้รับการ review จากคนใดคนหนึ่ง หรือทั้งคู่ (ขึ้นอยู่กับจำนวน Approve ที่ตั้งใน Ruleset)
+# P2-SMART — ผู้ที่ต้องได้รับอนุมัติ (review) ก่อน merge โค้ด/สคริปต์สำคัญ
+# ไฟล์นี้มีผลเมื่อเปิดตัวเลือก "Require review from Code Owners" ใน GitHub Rulesets/Branch protection ของ main
+# (ผู้ดูแลระบบ: Settings → Rules → main → Require a pull request before merging → Require review from Code Owners)
+# และควรเพิ่ม Required reviewer ที่ Settings → Environments → production ด้วย
 * @Joey2343 @dan2k
+
+# เส้นทางที่สำคัญเป็นพิเศษ (ต้องมี reviewer จากเจ้าของเส้นทางนั้น)
+/scripts/ @Joey2343 @dan2k
+/backend/ @Joey2343 @dan2k
+/frontend/ @Joey2343 @dan2k
+/.github/ @Joey2343 @dan2k
+/docker/ @Joey2343 @dan2k
+/docker-compose.yml @Joey2343 @dan2k

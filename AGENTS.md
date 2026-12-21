@@ -52,6 +52,27 @@
     (แจ้งเตือน), `--url <url>` ตรวจ headers จริง
     · ไฟล์อันตรายใน uploads และ `php_value/php_flag` ใน `.htaccess` เป็น **คำเตือน** (ไม่ทำให้ deploy ล้ม
       เพราะระบบบังคับดาวน์โหลดไฟล์ uploads อยู่แล้ว) — ส่วน `<script`/`auto_prepend_file` ยังเป็น fail
+  · `scripts/incident-scan.sh` — **ตรวจเหตุฉุกเฉิน** แบบอ่านอย่างเดียว (exit 1 เมื่อพบผิดปกติ):
+    git/.env (`NODE_OPTIONS`/`LD_PRELOAD`)/`public_html`/uploads/`scripts/`, pm2 (`ph2-api` ต้องชี้
+    `backend/server.js`), process ต้องสงสัย (`/tmp`, `curl|sh`, `node -e` ฯลฯ), พอร์ต/connection ของ Node,
+    `/proc/<pid>/environ`, crontab, startup shell, `~/.ssh/authorized_keys`, `~/.ssh/rc`, `~/.pm2/dump.pm2`,
+    และฐานข้อมูลผ่าน `backend/scripts/incident-db-check.js` (admin + admin ที่สร้างใน 7 วัน, sessions,
+    `SHOW TRIGGERS`, `SHOW EVENTS`) · `--skip-db` / `--skip-runtime` ได้
+- **🚨 ตรวจเหตุฉุกเฉิน — รายละเอียดเพิ่มเติม (21 ธ.ค. 2569)**
+  · **🚨 ตรวจเหตุฉุกเฉิน** (`#sec-incident-scan`) → `POST /maintenance/incident-scan` (admin เท่านั้น + lock)
+    → รัน `scripts/incident-scan.sh` · บันทึกผลที่ `$BACKUP_ROOT/last-incident-scan.txt` (600)
+    · ถ้าไม่ผ่าน (และไม่ใช่ dry-run/ไม่พบสคริปต์) → `telegram.notifyIncidentScan(result)`
+    (`notifyAdmins` + `incidentScanAlertText` — เคารพ `TELEGRAM_DISABLED=1`) แจ้ง admin ทุกคนที่ตั้ง Telegram
+    · `GET /maintenance/status` คืน `scripts.incidentScan` + `incidentReport` (ผลล่าสุด ไม่เกิน 30KB)
+    · หน้าเว็บแสดง `<details>` ผลการตรวจเหตุฉุกเฉินล่าสุด
+  · เทสต์: `backend/scripts/test-maintenance-api.js` (dry-run + telegram disabled)
+    + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [82] + `verify-vue-pages` ตรวจปุ่ม `sec-incident-scan`
+- **ป้องกันการแก้สคริปต์โดยไม่ใช่ admin (21 ธ.ค. 2569)**
+  · `.github/CODEOWNERS` — มีอยู่แล้ว (`* @Joey2343 @dan2k`) + ระบุเส้นทางสำคัญ (`scripts/`, `backend/`, `frontend/`, `.github/`, `docker/`, `docker-compose.yml`)
+  · `.github/workflows/deploy.yml` job `cd-deploy` ใช้ `environment: production`
+    → ต้องไปตั้ง Required reviewer = admin ที่ GitHub → Settings → Environments → production
+    (ไฟล์ใน repo ตั้ง protection เองไม่ได้) · เปิด "Require review from Code Owners" ใน Rulesets ด้วย
+
 - **`scripts/deploy-remote.sh`**
   · รายงาน deploy ย้ายไป `$BACKUP_ROOT/deploy-report.txt` (600) — ห้ามเขียนใน `public_html`
     · ลบไฟล์ `p2deploy-report.txt`/`p2*.txt` เก่าใน web root
@@ -1136,23 +1157,28 @@ ph2_project/
       · กดแล้วมี `UI.confirm` เตือนก่อนลบ (ระบุชื่อ/วันที่/ขนาด + แจ้งว่ากู้คืนไม่ได้)
       · ตกลงแล้วลบโฟลเดอร์ชุดสำรองจริงบนดิสก์ (`fs.rmSync recursive`) + อัปเดต `latest` ไปชุดใหม่สุดที่เหลือ
       · กัน `latest`/path traversal/symlink · admin เท่านั้น · ใช้ lock เดียวกับงาน maintenance อื่น
+    - **🚨 ตรวจเหตุฉุกเฉิน** (`#sec-incident-scan`) → `POST /maintenance/incident-scan`
+      · รัน `scripts/incident-scan.sh` (อ่านอย่างเดียว) ตรวจไฟล์/process/pm2/เครือข่าย/cron/startup/SSH/DB
+      · ถ้าพบผิดปกติ (ไม่ใช่ dry-run) → `telegram.notifyIncidentScan(result)` แจ้ง admin ทุกคนที่ตั้ง Telegram
+      · บันทึกผลล่าสุดที่ `~/p2-backups/last-incident-scan.txt` (600) · `status` คืน `scripts.incidentScan` + `incidentReport`
     - **🚪 ออกจากระบบทุกเครื่องอื่น** (`#sec-clear-sessions`) → `POST /maintenance/clear-sessions`
       · `DELETE FROM sessions WHERE token <> current` + ล้าง `document_unlocks` อื่น (คง session เครื่องนี้)
     - แสดงตาราง backup (`#sec-backups-table`), กล่องผลลัพธ์ (`#sec-output`), รายงาน deploy ล่าสุด,
-      และคำบรรยายขั้นตอนใช้งานในหน้า
+      ผลการตรวจเหตุฉุกเฉินล่าสุด และคำบรรยายขั้นตอนใช้งานในหน้า
   · Backend: `backend/lib/maintenance.js`
     · `listBackups()` อ่าน `meta.env` จาก `~/p2-backups/YYYYMMDD-HHMMSS-*` **ไม่คืนเนื้อหา `.env`/รหัสผ่าน**
-    · `runScript(scriptName, args, opts)` allowlist แค่ `backup.sh`, `rollback.sh`, `security-check.sh`
+    · `runScript(scriptName, args, opts)` allowlist แค่ `backup.sh`, `rollback.sh`, `security-check.sh`, `incident-scan.sh`
       · ใช้ `spawn(bashBin(), [scriptPath, ...args])` **ไม่ผ่าน shell** → กัน command injection
       · ตั้ง env `P2_APP_DIR`, `P2_WEB_DIR`, `P2_BACKUP_ROOT` · รวม output จำกัด 200KB · timeout 180s (ปรับได้)
       · `P2_BASH_BIN` ใช้ระบุ bash (ค่าเริ่มต้น `/bin/bash` บน Linux)
     · `P2_MAINTENANCE_DRY_RUN=1` → คืนผลจำลองไม่รันสคริปต์จริง (เซิร์ฟเวอร์ทดสอบใน `verify.js` ตั้งค่านี้ไว้)
     · `isValidSnapshotName()` กัน `../`/อักขระอันตราย · `normalizeMode()` รับเฉพาะ `all|data|code`
   · API (`backend/routes/admin.js`, `auth.requireAdmin` ทุกตัว):
-    - `GET /maintenance/status` → `{dryRun, siteUrl, backups, latestBackup, report, manifestExists, scripts, busy}`
+    - `GET /maintenance/status` → `{dryRun, siteUrl, backups, latestBackup, report, incidentReport, manifestExists, scripts, busy}`
     - `POST /maintenance/backup`
     - `POST /maintenance/security-check`
     - `POST /maintenance/rollback`
+    - `POST /maintenance/incident-scan` (ตรวจเหตุฉุกเฉิน; บันทึกผล + แจ้ง Telegram เมื่อผิดปกติ)
     - `DELETE /maintenance/backups/:name` (ลบชุดสำรอง 1 ชุด; กัน `latest`, ตรวจรูปแบบชื่อ, อัปเดต symlink `latest`)
     - `POST /maintenance/clear-sessions`
     · มี lock `maintenanceBusy` กันรันซ้อน → ตอบ 409 "มีงาน ... กำลังทำงานอยู่"

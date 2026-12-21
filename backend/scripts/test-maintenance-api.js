@@ -90,12 +90,36 @@ const jdel = async (p, cookie) => {
     const dry = await maintenance.runScript('backup.sh', ['--label', 'test']);
     check(dry.ok && dry.dryRun && dry.stdout.includes('backup.sh') && dry.stdout.includes('--label test'),
       'runScript dry-run: คืนผลลัพธ์จำลองโดยไม่รันสคริปต์จริง', JSON.stringify(dry));
+    const dryScan = await maintenance.runScript('incident-scan.sh', []);
+    check(dryScan.ok && dryScan.dryRun && dryScan.stdout.includes('incident-scan.sh'),
+      'runScript dry-run: อนุญาต incident-scan.sh โดยไม่รันสคริปต์จริง', JSON.stringify(dryScan));
     delete process.env.P2_MAINTENANCE_DRY_RUN;
     const badScript = await maintenance.runScript('rm.sh', []);
     check(!badScript.ok && badScript.code === 400, 'runScript: ปฏิเสธสคริปต์ที่ไม่อยู่ใน allowlist');
+    const repOk = maintenance.writeIncidentReport('hello incident', tmpRoot) &&
+      maintenance.readIncidentReport(tmpRoot).includes('hello incident');
+    check(repOk, 'writeIncidentReport/readIncidentReport: อ่าน-เขียนรายงานใน backup root');
   } finally {
     try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch (e) { /* ignore */ }
   }
+
+  /* ── Telegram แจ้งเตือนความปลอดภัย (ไม่ส่งจริง) ────────────────── */
+  const telegram = require(path.join(__dirname, '..', 'lib', 'telegram.js'));
+  const alertText = telegram.incidentScanAlertText({
+    stdout: '  ✖ พบไฟล์ php แปลกปลอม\n  ⚠ authorized_keys มี 1 key\nสรุปผลตรวจเหตุฉุกเฉิน: ผ่าน 3 · แจ้งเตือน 1 · ผิดปกติ 1',
+  });
+  check(typeof telegram.notifyIncidentScan === 'function' &&
+    alertText.includes('P2-SMART') && alertText.includes('✖ พบไฟล์ php แปลกปลอม') &&
+    alertText.includes('สรุป: ผ่าน 3'),
+    'telegram: incidentScanAlertText สร้างข้อความแจ้งเตือนพร้อมสรุป/รายการที่พบ');
+  const prevTgDisabled = process.env.TELEGRAM_DISABLED;
+  process.env.TELEGRAM_DISABLED = '1';
+  const sentDisabled = await telegram.notifyAdmins('__test__');
+  const sentIncidentDisabled = await telegram.notifyIncidentScan({ stdout: '✖ test\nสรุปผลตรวจเหตุฉุกเฉิน: ผ่าน 0 · แจ้งเตือน 0 · ผิดปกติ 1' });
+  if (prevTgDisabled === undefined) delete process.env.TELEGRAM_DISABLED;
+  else process.env.TELEGRAM_DISABLED = prevTgDisabled;
+  check(sentDisabled === 0 && sentIncidentDisabled === 0,
+    'telegram: TELEGRAM_DISABLED=1 ทำให้ notifyAdmins/notifyIncidentScan ไม่ส่งจริง');
 
   /* ── live API (dry-run) ────────────────────────────────────────── */
   const adminRow = await db.prepare("SELECT id FROM users WHERE role = 'admin' AND status = 'active' ORDER BY id LIMIT 1").get();
@@ -114,6 +138,8 @@ const jdel = async (p, cookie) => {
       check(forbidden.status === 403, `GET /maintenance/status ผู้ใช้ทั่วไป → 403 (ได้ ${forbidden.status})`);
       const forbBackup = await jpost('/api/maintenance/backup', normalCookie, {});
       check(forbBackup.status === 403, `POST /maintenance/backup ผู้ใช้ทั่วไป → 403 (ได้ ${forbBackup.status})`);
+      const forbScan = await jpost('/api/maintenance/incident-scan', normalCookie, {});
+      check(forbScan.status === 403, `POST /maintenance/incident-scan ผู้ใช้ทั่วไป → 403 (ได้ ${forbScan.status})`);
       const forbDel = await jdel('/api/maintenance/backups/20261221-030000-manual', normalCookie);
       check(forbDel.status === 403, `DELETE /maintenance/backups/:name ผู้ใช้ทั่วไป → 403 (ได้ ${forbDel.status})`);
     } else {
@@ -123,6 +149,7 @@ const jdel = async (p, cookie) => {
     const st = await jget('/api/maintenance/status', adminCookie);
     check(st.status === 200 && Array.isArray(st.body && st.body.backups) &&
       st.body.scripts && typeof st.body.scripts.backup === 'boolean' &&
+      typeof st.body.scripts.incidentScan === 'boolean' &&
       st.body.dryRun === true,
       'GET /maintenance/status (admin) → 200 มี backups/scripts/dryRun', JSON.stringify(st.body).slice(0, 240));
 
@@ -136,6 +163,13 @@ const jdel = async (p, cookie) => {
       String(sc.body.result && sc.body.result.stdout).includes('security-check.sh') &&
       String(sc.body.result && sc.body.result.stdout).includes('--url'),
       'POST /maintenance/security-check online → ส่ง --url ให้สคริปต์', JSON.stringify(sc.body).slice(0, 260));
+
+    const iscn = await jpost('/api/maintenance/incident-scan', adminCookie, {});
+    check(iscn.status === 200 && iscn.body && iscn.body.ok === true && iscn.body.dryRun === true &&
+      iscn.body.notified === 0 &&
+      String(iscn.body.result && iscn.body.result.stdout).includes('incident-scan.sh'),
+      'POST /maintenance/incident-scan (dry-run) → 200 ok + log (ไม่ส่ง Telegram/ไม่เขียนรายงานจริง)',
+      JSON.stringify(iscn.body).slice(0, 260));
 
     const rbBad = await jpost('/api/maintenance/rollback', adminCookie, { snapshot: 'latest', mode: 'all', confirm: 'no' });
     check(rbBad.status === 400, `rollback ไม่ยืนยัน → 400 (ได้ ${rbBad.status})`, JSON.stringify(rbBad.body));

@@ -15,12 +15,16 @@
 | `scripts/backup.sh` | สำรองฐานข้อมูล + uploads + public_html + .env + manifest |
 | `scripts/rollback.sh` | คืนข้อมูล/โค้ดจาก backup (มี safety backup ก่อนย้อนกลับ) |
 | `scripts/security-check.sh` | ตรวจไฟล์เว็บ/ manifest / .htaccess / uploads / headers |
+| `scripts/incident-scan.sh` | ตรวจเหตุฉุกเฉินแบบอ่านอย่างเดียว: ไฟล์, process/pm2, เครือข่าย, cron/startup/SSH, pm2 dump, ฐานข้อมูล |
+| `backend/scripts/incident-db-check.js` | ตรวจ admin/session/trigger/event ในฐานข้อมูลให้ `incident-scan.sh` |
 | `scripts/deploy-remote.sh` | สำรองก่อน deploy, เก็บ report นอก web root, เพิ่ม CSP ใน `.htaccess`, สร้าง manifest, ตรวจหลัง deploy |
-| `.github/workflows/deploy.yml` | บันทึก commit ก่อนหน้าไว้ให้ backup เก็บโค้ดเวอร์ชันเดิม |
+| `.github/workflows/deploy.yml` | บันทึก commit ก่อนหน้าไว้ให้ backup เก็บโค้ดเวอร์ชันเดิม; job deploy ใช้ `environment: production` (ตั้ง Required reviewer ที่ GitHub เพื่อหยุดรอ admin อนุมัติ) |
+| `.github/CODEOWNERS` | กำหนด reviewer ของโค้ด/สคริปต์สำคัญ (`scripts/`, `backend/`, `frontend/`, `.github/`, `docker/`) เป็น `@Joey2343 @dan2k` (ตาม CODEOWNERS เดิม) |
 | `backend/scripts/test-security-hardening.js` | เทสต์ HTTP headers / same-origin / rate limit / uploads |
-| `backend/lib/maintenance.js` | อ่านรายการ backup + รันสคริปต์ใน `scripts/` แบบไม่ผ่าน shell + dry-run + restart pm2 |
-| `backend/routes/admin.js` | API `/maintenance/status`, `/backup`, `/security-check`, `/rollback`, `/clear-sessions` (admin เท่านั้น) |
-| `frontend/src/components/ui/SecurityAdminPanel.vue` | หน้าจอปุ่มเมนูความปลอดภัย & สำรองข้อมูล (แท็บในหน้าเจ้าหน้าที่ admin) — มีปุ่มลบชุดสำรองพร้อมข้อความยืนยัน |
+| `backend/lib/maintenance.js` | อ่านรายการ backup + รันสคริปต์ใน `scripts/` แบบไม่ผ่าน shell + dry-run + restart pm2 + บันทึกผลตรวจเหตุฉุกเฉิน |
+| `backend/lib/telegram.js` | เพิ่ม `notifyAdmins` / `notifyIncidentScan` แจ้ง admin เมื่อตรวจเหตุฉุกเฉินพบสิ่งผิดปกติ |
+| `backend/routes/admin.js` | API `/maintenance/status`, `/backup`, `/security-check`, `/incident-scan`, `/rollback`, `/backups/:name`, `/clear-sessions` (admin เท่านั้น) |
+| `frontend/src/components/ui/SecurityAdminPanel.vue` | หน้าจอปุ่มเมนูความปลอดภัย & สำรองข้อมูล (แท็บในหน้าเจ้าหน้าที่ admin) — มีปุ่มลบชุดสำรองพร้อมข้อความยืนยัน และปุ่มตรวจเหตุฉุกเฉิน |
 | `frontend/src/pages/StaffPage.vue` | เพิ่มแท็บ "🛡️ ความปลอดภัย & สำรองข้อมูล" |
 | `backend/scripts/test-maintenance-api.js` | เทสต์ API หน้าผู้ดูแลระบบ (dry-run) |
 
@@ -31,22 +35,25 @@
 1. เข้าระบบด้วยบัญชี **admin**
 2. เปิดเมนู **☺ เจ้าหน้าที่ในสำนักงาน** (`#/staff`)
 3. คลิกแท็บ **🛡️ ความปลอดภัย & สำรองข้อมูล** (แท็บที่ 7 ด้านขวาสุด)
-4. หน้านี้มีปุ่มและคำบรรยายขั้นตอนในตัว แบ่งเป็น 4 ส่วน
+4. หน้านี้มีปุ่มและคำบรรยายขั้นตอนในตัว แบ่งเป็น 5 ส่วน
    - **1) สำรองข้อมูลทันที** — ปุ่ม `💾 สำรองข้อมูลทันที` (`#sec-backup-btn`) รัน `scripts/backup.sh --label manual-ui`
      · เมื่อกดจะมีหน้าต่างยืนยันก่อน พร้อมชื่อชุดสำรองและรายชื่อไฟล์ที่จะสำรอง (`db.sql.gz`, `uploads.tar.gz`, `public_html.tar.gz`, `backend.env`, `meta.env`, `SHA256SUMS`, `code-<commit>.tar.gz`) → กดยืนยันจึงเริ่มสำรอง
      · รอข้อความ "สำรองข้อมูลเรียบร้อยแล้ว" · ดูประวัติชุดสำรองในตารางด้านล่าง
    - **2) ตรวจความปลอดภัย** — ปุ่ม `🔎 ตรวจไฟล์ในเซิร์ฟเวอร์` (ไม่ใช้เน็ต) และ `🌐 ตรวจเว็บจริง (HTTPS + headers)`
      · ผลลัพธ์จะแสดงในกล่องข้อความด้านล่าง (เขียว = ผ่าน, แดง = พบสิ่งที่ต้องแก้)
-   - **3) ฉุกเฉิน: ออกจากระบบทุกเครื่องอื่น** — ปุ่ม `🚪 ออกจากระบบทุกเครื่องอื่น`
+   - **3) ตรวจเหตุฉุกเฉิน** — ปุ่ม `🚨 ตรวจเหตุฉุกเฉิน (ไฟล์/โปรเซส/เครือข่าย/DB)` (`#sec-incident-scan`)
+     · รัน `scripts/incident-scan.sh` แบบอ่านอย่างเดียว ตรวจ git/.env/public_html/uploads/scripts, pm2 และ process, พอร์ต/การเชื่อมต่อออก, crontab/startup/authorized_keys/pm2 dump และฐานข้อมูล (admin/session/trigger/event)
+     · ถ้าพบสิ่งที่ผิดปกติ ระบบจะส่งแจ้งเตือน **Telegram** ถึง admin ทุกคนที่ตั้งค่าไว้ให้อัตโนมัติ และบันทึกผลล่าสุดไว้ที่ `~/p2-backups/last-incident-scan.txt` (แสดงในหน้า admin)
+   - **4) ฉุกเฉิน: ออกจากระบบทุกเครื่องอื่น** — ปุ่ม `🚪 ออกจากระบบทุกเครื่องอื่น`
      · ล้าง session ผู้ใช้ทุกคนยกเว้นเครื่องที่กด (ใช้เมื่อสงสัยบัญชีถูกเข้าถึง)
    - **ลบชุดสำรองเพื่อคืนพื้นที่** — ในตารางชุดสำรอง แต่ละแถวมีปุ่ม `🗑 ลบ`
      · กดแล้วมีข้อความเตือนยืนยัน (ระบุชื่อ/วันที่/ขนาด) → ตกลงจึงลบโฟลเดอร์ชุดนั้นออกจาก `~/p2-backups`
      · ใช้เมื่อพื้นที่เซิร์ฟเวอร์ใกล้เต็ม และไม่ต้องใช้ชุดสำรองเก่าแล้ว
-   - **4) ย้อนกลับระบบ (Rollback)** — เลือกชุดสำรอง → เลือกโหมด (ทั้งหมด / เฉพาะข้อมูล / เฉพาะโค้ด) →
+   - **5) ย้อนกลับระบบ (Rollback)** — เลือกชุดสำรอง → เลือกโหมด (ทั้งหมด / เฉพาะข้อมูล / เฉพาะโค้ด) →
      ติ๊กยืนยัน → กด `↩ ย้อนกลับระบบตามที่เลือก`
      · ระบบสำรองสถานะปัจจุบันเป็น `pre-rollback` ก่อนเสมอ · ถ้าอยู่บน pm2 จะรีสตาร์ท backend ให้เองใน ~2 วินาที
      · ⚠️ อย่าติ๊ก "คืนค่า backend/.env เดิม" ถ้าเพิ่งเปลี่ยนรหัสฐานข้อมูล
-5. ด้านล่างสุดมีรายงาน **deploy ล่าสุด** และผลลัพธ์การทำงานล่าสุด (`#sec-output`) ให้ดูได้เลย
+5. ด้านล่างสุดมีรายงาน **deploy ล่าสุด**, **ผลการตรวจเหตุฉุกเฉินล่าสุด** และผลลัพธ์การทำงานล่าสุด (`#sec-output`) ให้ดูได้เลย
 
 > ปุ่มทั้งหมดเรียก API `/api/maintenance/*` ที่ตรวจสิทธิ์ `admin` ซ้ำที่เซิร์ฟเวอร์
 > และรันสคริปต์แบบ `spawn` โดยไม่ผ่าน shell — ไม่มีช่องโหว่ command injection
@@ -186,21 +193,56 @@ bash scripts/security-check.sh --url https://p2-smart.phrae2.go.th
 
 ---
 
-## 5. กรณีฉุกเฉิน (ถูกแก้สคริปต์/ลิงก์เด้งออกเว็บ)
+## 5. ตรวจเหตุฉุกเฉิน (Incident Scan)
 
-1. หยุด auto deploy ชั่วคราว (หรือจำกัดสิทธิ์ push `main`)
-2. เก็บหลักฐาน: `bash scripts/backup.sh --label incident-forensics` (ก่อนลบอะไร)
-3. ตรวจ `bash scripts/security-check.sh --url https://p2-smart.phrae2.go.th`
-4. ตรวจ `git -C app status`, `git log -5`, `pm2 list`, `crontab -l`, `~/.ssh/authorized_keys`, `public_html/.htaccess`
-5. หมุนรหัส: admin, DB, DirectAdmin, SSH key, GitHub Secrets, Telegram token
-6. ลบไฟล์รายงาน/debug ใน `public_html` (`p2*.txt`)
-7. กู้ระบบจาก backup ที่สะอาด: `bash scripts/rollback.sh --snapshot <ก่อนเกิดเหตุ> --all`
-8. ตรวจ `security-check.sh` + ทดสอบ login/หน้าแรก/ไฟล์แนบ/พิมพ์เอกสาร
-9. ตั้ง `GitHub Branch protection` + 2FA + จำกัดสิทธิ์ Actions Secret
+ใช้เมื่อสงสัยว่ามีสคริปต์แปลกปลอม/ผู้โจมตีฝังโค้ดไว้ — ตรวจแบบอ่านอย่างเดียว ไม่แก้ไฟล์
+
+```bash
+cd ~/domains/p2-smart.phrae2.go.th/app
+bash scripts/incident-scan.sh
+# ข้ามส่วนใดส่วนหนึ่งได้
+bash scripts/incident-scan.sh --skip-db --skip-runtime
+```
+
+ตรวจ:
+1. **โค้ด/ไฟล์** — `git status` สะอาดและ `HEAD = origin/main`, `backend/.env` ไม่มี `NODE_OPTIONS`/`LD_PRELOAD`,
+   `public_html` ไม่มี php/cgi/sh/ไฟล์เกินรากเว็บ, `uploads` ไม่มี html/svg/js/php, `scripts/` มีเฉพาะสคริปต์ที่รู้จัก
+2. **โปรเซส/เครือข่าย** — `pm2` ต้องมีเฉพาะ `ph2-api` และชี้ไป `backend/server.js`, process ต้องสงสัย (`/tmp`, `curl|sh`, `node -e`, ฯลฯ),
+   พอร์ตที่ Node เปิด, การเชื่อมต่อออก, environment ของ process Node
+3. **ความคงอยู่** — `crontab`, ไฟล์ startup ของ shell (`~/.bashrc`, `~/.profile`, ...), `~/.ssh/authorized_keys`, `~/.ssh/rc`, `~/.pm2/dump.pm2`
+4. **ฐานข้อมูล** — บัญชี admin ทั้งหมด (แจ้งเตือนถ้ามี admin ที่สร้างภายใน 7 วัน), จำนวน session, trigger/event แปลกปลอม
+5. ถ้าพบสิ่งที่ผิดปกติ → `exit 1` และหน้า admin จะส่ง **Telegram** แจ้ง admin อัตโนมัติ (ปิดได้ด้วย `TELEGRAM_DISABLED=1` เช่นเดียวกับระบบอื่น)
+
+> ⚠️ ถ้าสงสัยว่าเครื่องถูกยึดระดับ root: `incident-scan.sh` เป็นเพียงการตรวจเบื้องต้น ให้ผู้ดูแลเซิร์ฟเวอร์สแกนเพิ่ม (`rkhunter`, `clamav`/`maldet`) และพิจารณาสร้างเซิร์ฟเวอร์ใหม่ + deploy จากโค้ดสะอาด
+> ⚠️ อย่า rollback ไปชุดสำรองที่สร้างหลังถูกเจาะ เพราะ `public_html.tar.gz`/`code-*.tar.gz` อาจมีไฟล์แปลกปลอมติดมาด้วย
 
 ---
 
-## 6. ตัวแปรแวดล้อมที่ปรับได้ (ไม่ต้องแก้โค้ด)
+## 6. ป้องกันการแก้สคริปต์โดยไม่ใช่ admin (GitHub)
+
+- `.github/CODEOWNERS` — `* @Joey2343 @dan2k` (ตามเดิม) และระบุเส้นทางสำคัญ `scripts/`, `backend/`, `frontend/`, `.github/`, `docker/`, `docker-compose.yml` เป็น `@Joey2343 @dan2k`
+- ต้องไปเปิดใน GitHub (ทำครั้งเดียว — ไฟล์ใน repo อย่างเดียวไม่บังคับใช้):
+  1. **Settings → Rules → Rulesets** (หรือ Branch protection ของ `main`) → เปิด **Require a pull request before merging** และ **Require review from Code Owners** → ห้ามคนที่ไม่ใช่ admin อยู่ใน bypass list
+  2. **Settings → Environments → `production`** → เพิ่ม **Required reviewers = admin** (workflow ใช้ `environment: production` แล้ว) → ทุกครั้งที่ deploy จะหยุดรอ admin กด Approve ก่อน
+  3. เปิด 2FA ของบัญชี GitHub และจำกัดสิทธิ์คนที่เข้าถึง repo/Secrets
+
+---
+
+## 7. กรณีฉุกเฉิน (ถูกแก้สคริปต์/ลิงก์เด้งออกเว็บ)
+
+1. หยุด auto deploy ชั่วคราว (หรือจำกัดสิทธิ์ push `main`)
+2. เก็บหลักฐาน: `bash scripts/backup.sh --label incident-forensics` (ก่อนลบอะไร)
+3. ตรวจ `bash scripts/incident-scan.sh` และ `bash scripts/security-check.sh --url https://p2-smart.phrae2.go.th`
+4. ตรวจ `git -C app status`, `git log -5`, `pm2 list`, `crontab -l`, `~/.ssh/authorized_keys`, `public_html/.htaccess`
+5. หมุนรหัส: admin, DB, DirectAdmin, SSH key, GitHub Secrets, Telegram token แล้วล้าง session (`DELETE FROM sessions;`)
+6. ลบไฟล์รายงาน/debug ใน `public_html` (`p2*.txt`) — เก็บสำเนาไว้เป็นหลักฐานนอกเว็บรากก่อน
+7. กู้ระบบจากโค้ดสะอาด (deploy ใหม่จาก GitHub) หรือ backup **ก่อนเกิดเหตุ** (`bash scripts/rollback.sh --snapshot <ก่อนเกิดเหตุ> --all`) — อย่าใช้ backup หลังถูกเจาะ
+8. ตรวจ `incident-scan.sh` + `security-check.sh` + ทดสอบ login/หน้าแรก/ไฟล์แนบ/พิมพ์เอกสาร
+9. ตั้ง CODEOWNERS/Ruleset + Environment required reviewer + 2FA + จำกัดสิทธิ์ Actions Secret
+
+---
+
+## 8. ตัวแปรแวดล้อมที่ปรับได้ (ไม่ต้องแก้โค้ด)
 
 | ตัวแปร | ค่าเริ่มต้น | ความหมาย |
 |---|---|---|

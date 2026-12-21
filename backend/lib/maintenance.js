@@ -2,7 +2,7 @@
 /**
  * ตัวช่วยสำหรับหน้าผู้ดูแลระบบ "ความปลอดภัย & สำรองข้อมูล"
  *   · อ่านรายการ backup จากโฟลเดอร์ (ไม่คืนเนื้อหา .env หรือรหัสผ่าน)
- *   · เรียก scripts/backup.sh · rollback.sh · security-check.sh แบบไม่ผ่าน shell
+ *   · เรียก scripts/backup.sh · rollback.sh · security-check.sh · incident-scan.sh แบบไม่ผ่าน shell
  *   · มีโหมด dry-run สำหรับเทสต์ (P2_MAINTENANCE_DRY_RUN=1)
  */
 const fs = require('fs');
@@ -173,6 +173,28 @@ function readDeployReport(root) {
   } catch (e) { return ''; }
 }
 
+/** ผลการตรวจเหตุฉุกเฉินล่าสุด (เก็บนอก public_html สิทธิ์ 600) */
+function readIncidentReport(root) {
+  try {
+    const file = path.join(root || backupRoot(), 'last-incident-scan.txt');
+    const text = fs.readFileSync(file, 'utf8');
+    return text.length > 30000 ? text.slice(-30000) : text;
+  } catch (e) { return ''; }
+}
+
+function writeIncidentReport(text, root) {
+  const base = root || backupRoot();
+  try {
+    fs.mkdirSync(base, { recursive: true, mode: 0o700 });
+    const file = path.join(base, 'last-incident-scan.txt');
+    fs.writeFileSync(file, String(text || '').slice(-180000), { encoding: 'utf8', mode: 0o600 });
+    try { fs.chmodSync(file, 0o600); } catch (e) { /* ignore on Windows */ }
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
 function overview() {
   const root = backupRoot();
   const app = appDir();
@@ -183,11 +205,13 @@ function overview() {
     backups,
     latestBackup: backups.length ? backups[0].name : '',
     report: readDeployReport(root),
+    incidentReport: readIncidentReport(root),
     manifestExists: (() => { try { return fs.existsSync(path.join(root, 'deploy-manifest.sha256')); } catch (e) { return false; } })(),
     scripts: {
       backup: scriptAvailable('backup.sh'),
       rollback: scriptAvailable('rollback.sh'),
       securityCheck: scriptAvailable('security-check.sh'),
+      incidentScan: scriptAvailable('incident-scan.sh'),
     },
     platform: process.platform,
     manifestPath: path.join(root, 'deploy-manifest.sha256'),
@@ -201,7 +225,7 @@ function overview() {
  * @returns {Promise<{ok:boolean, code:number, stdout:string, stderr:string, timedOut:boolean, durationMs:number, dryRun?:boolean}>}
  */
 function runScript(scriptName, args = [], opts = {}) {
-  const allowed = ['backup.sh', 'rollback.sh', 'security-check.sh'];
+  const allowed = ['backup.sh', 'rollback.sh', 'security-check.sh', 'incident-scan.sh'];
   if (!allowed.includes(scriptName)) {
     return Promise.resolve({ ok: false, code: 400, stdout: '', stderr: 'สคริปต์นี้ไม่ได้รับอนุญาต', timedOut: false, durationMs: 0 });
   }
@@ -299,6 +323,8 @@ module.exports = {
   listBackups,
   deleteBackup,
   readDeployReport,
+  readIncidentReport,
+  writeIncidentReport,
   overview,
   runScript,
 };

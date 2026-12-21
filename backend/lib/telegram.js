@@ -1415,6 +1415,68 @@ async function notifyTravelCompanions(id, { approved, deciderName, note } = {}) 
   }
 }
 
+// ========== แจ้งเตือนความปลอดภัย (ผลตรวจเหตุฉุกเฉิน) ==========
+
+/**
+ * ส่งข้อความถึง admin ทุกคนที่ตั้งค่า Telegram ไว้
+ * (ใช้กับแจ้งเตือนความปลอดภัย/ผลตรวจที่พบสิ่งผิดปกติ)
+ * @returns {Promise<number>} จำนวน admin ที่ส่งสำเร็จ
+ */
+async function notifyAdmins(text) {
+  try {
+    if (telegramDisabled()) return 0;
+    if (!text) return 0;
+    const admins = await db.prepare(`SELECT id, telegram_token, telegram_chat_id
+      FROM users
+      WHERE role = 'admin' AND status = 'active'
+        AND telegram_token IS NOT NULL AND telegram_token <> ''
+        AND telegram_chat_id IS NOT NULL AND telegram_chat_id <> ''`).all();
+    if (!admins.length) return 0;
+    let sent = 0;
+    for (const a of admins) {
+      const ok = await sendTelegram({ token: a.telegram_token, chatId: a.telegram_chat_id, text });
+      if (ok) sent += 1;
+    }
+    return sent;
+  } catch (e) {
+    console.error('[telegram] notifyAdmins error:', e.message);
+    return 0;
+  }
+}
+
+/**
+ * ข้อความแจ้ง admin เมื่อ scripts/incident-scan.sh พบสิ่งผิดปกติ
+ * สรุปจาก stdout ของสคริปต์ (ไม่ส่งข้อมูลลับ/เนื้อหาไฟล์ทั้งหมด)
+ */
+function incidentScanAlertText(result) {
+  const out = String((result && result.stdout) || '');
+  const summaryRaw = (out.match(/^สรุปผลตรวจเหตุฉุกเฉิน:.+$/m) || [''])[0];
+  const summary = summaryRaw ? summaryRaw.replace(/^สรุปผลตรวจเหตุฉุกเฉิน:\s*/, 'สรุป: ') : '';
+  const findings = out.split(/\r?\n/)
+    .filter((l) => /^\s*(✖|⚠)/.test(l))
+    .slice(0, 10)
+    .map((l) => '• ' + l.trim().replace(/\s+/g, ' ').slice(0, 160));
+  const lines = [
+    '🚨 P2-SMART แจ้งเตือนความปลอดภัย',
+    '',
+    'ผลการตรวจเหตุฉุกเฉินพบบางอย่างที่ต้องตรวจสอบ',
+  ];
+  if (summary) lines.push('', '📊 ' + summary);
+  if (findings.length) lines.push('', '📋 รายการที่พบ:', ...findings);
+  lines.push('', 'กรุณาเปิดระบบ → เมนู "เจ้าหน้าที่ในสำนักงาน" → แท็บ "🛡️ ความปลอดภัย & สำรองข้อมูล"');
+  return lines.join('\n');
+}
+
+async function notifyIncidentScan(result) {
+  try {
+    const text = incidentScanAlertText(result);
+    return await notifyAdmins(text);
+  } catch (e) {
+    console.error('[telegram] notifyIncidentScan error:', e.message);
+    return 0;
+  }
+}
+
 module.exports = {
   thaiDate, thaiDateRange, systemLabel, requestText,
   roomSubmittedText, roomLevelApprovedText, notifyApprovers,
@@ -1435,4 +1497,5 @@ module.exports = {
   notifyLeaveCancelRequested, notifyLeaveCancelled,
   travelSubmittedText, travelNextLevelText, notifyTravelSubmitted, notifyTravelNextLevel, notifyTravelCompanions,
   notifyRequest, sendTelegram, telegramDisabled,
+  notifyAdmins, incidentScanAlertText, notifyIncidentScan,
 };

@@ -2990,6 +2990,42 @@ router.post('/maintenance/security-check', auth.requireAdmin, async (req, res) =
   }
 });
 
+router.post('/maintenance/incident-scan', auth.requireAdmin, async (req, res) => {
+  if (!maintenanceLock('ตรวจเหตุฉุกเฉิน', res)) return;
+  try {
+    const result = await maintenance.runScript('incident-scan.sh', [], { timeoutMs: 3 * 60 * 1000 });
+    if (!result.dryRun) {
+      try {
+        maintenance.writeIncidentReport([
+          `date: ${new Date().toISOString()}`,
+          result.timedOut ? 'timed_out: yes' : '',
+          result.stdout ? result.stdout.trim() : '(ไม่มี stdout)',
+          result.stderr ? '--- STDERR ---\n' + result.stderr.trim() : '',
+        ].filter(Boolean).join('\n'));
+      } catch (e) { /* ignore */ }
+    }
+    let notified = 0;
+    if (!result.ok && !result.dryRun && result.code !== 127) {
+      try { notified = await telegram.notifyIncidentScan(result); } catch (e) { notified = 0; }
+    }
+    res.json({
+      ok: result.ok,
+      message: result.ok
+        ? 'ตรวจเหตุฉุกเฉินผ่าน — ไม่พบสิ่งที่ผิดปกติ'
+        : 'พบสิ่งที่ต้องตรวจสอบ — ดูรายละเอียดด้านล่าง' +
+          (notified ? ` (แจ้งเตือน Telegram แล้ว ${notified} คน)` : ''),
+      notified,
+      result,
+      incidentReport: maintenance.readIncidentReport(),
+      dryRun: maintenance.dryRun(),
+    });
+  } catch (e) {
+    res.status(500).json({ error: 'ตรวจเหตุฉุกเฉินไม่สำเร็จ: ' + e.message });
+  } finally {
+    maintenanceUnlock();
+  }
+});
+
 router.post('/maintenance/rollback', auth.requireAdmin, async (req, res) => {
   const b = req.body || {};
   const snapshot = String(b.snapshot || '').trim();

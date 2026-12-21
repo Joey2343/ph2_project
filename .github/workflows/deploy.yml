@@ -105,6 +105,9 @@ jobs:
     needs: ci-test
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main'
+    # ต้องตั้ง Required reviewer = admin ที่ GitHub → Settings → Environments → production
+    # เพื่อให้ deploy หยุดรอ admin กด Approve ก่อนทุกครั้ง (ถ้ายังไม่ตั้ง จะ deploy ตามปกติ)
+    environment: production
 
     steps:
       # ── เตรียมค่า DATABASE_URL ของ production (ถ้าผู้ดูแลตั้ง Secret ไว้) ──────
