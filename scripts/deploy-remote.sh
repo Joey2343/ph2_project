@@ -41,6 +41,10 @@ if [ ! -f "$ENV_FILE" ]; then
 else
   echo "    พบ .env อยู่แล้ว"
 fi
+# บังคับสิทธิ์ .env ให้คนอื่นอ่านไม่ได้เสมอ (แม้ไฟล์เดิมจะถูกสร้างไว้ด้วยสิทธิ์ 644)
+if [ -f "$ENV_FILE" ]; then
+  chmod 600 "$ENV_FILE" 2>/dev/null || true
+fi
 
 echo ">>> 2.8 สำรองข้อมูลก่อน deploy (ฐานข้อมูล + uploads + public_html + .env)"
 if [ ! -f "$APP_DIR/scripts/backup.sh" ]; then

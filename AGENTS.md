@@ -27,6 +27,10 @@
   · **`/uploads`**: ไฟล์ `.html/.svg/.js/.php` ฯลฯ ถูกส่งเป็น `application/octet-stream` +
     `Content-Disposition: attachment` + `nosniff`; PDF/TXT เปิด inline ได้
   · `app.set('trust proxy', 'loopback')` เพื่อให้ rate limit อ่าน IP จาก Apache proxy ถูกต้อง
+  · **CSP ฝั่ง HTML** (`frontend/index.html`, `frontend/sign-editor.html`): มี
+    `<meta http-equiv="Content-Security-Policy">` + `<meta name="referrer">` ด้วย
+    เพราะ production ให้ nginx เสิร์ฟไฟล์ static เอง (ไม่ผ่าน Apache `.htaccess`) — ถ้าไม่มี meta
+    หน้าเว็บจะไม่ได้รับ CSP เลย · (API `/api/*` ผ่าน Apache จึงได้ header จาก `.htaccess` + Express)
   · ป๊อปอัปพิมพ์ (`DocumentsCertA4Modal.vue`, `documents-form.js`) เลิกใช้ inline `onclick/onload`
     (ถูก CSP บล็อก) → ใช้ `addEventListener` · `SchoolsPage.vue` เปลี่ยนรูปความเสียหายในป๊อปอัป
     เป็น `<a target="_blank" rel="noopener noreferrer">` แทน inline `onclick`
@@ -46,12 +50,16 @@
     `public_html` ตรง manifest SHA256, ไฟล์แปลกปลอม/php/debug, `index.html` ไม่มี script นอก,
     `.htaccess` ไม่มี redirect นอก + มี CSP block, uploads ไม่มีไฟล์อันตราย, cron/authorized_keys
     (แจ้งเตือน), `--url <url>` ตรวจ headers จริง
+    · ไฟล์อันตรายใน uploads และ `php_value/php_flag` ใน `.htaccess` เป็น **คำเตือน** (ไม่ทำให้ deploy ล้ม
+      เพราะระบบบังคับดาวน์โหลดไฟล์ uploads อยู่แล้ว) — ส่วน `<script`/`auto_prepend_file` ยังเป็น fail
 - **`scripts/deploy-remote.sh`**
   · รายงาน deploy ย้ายไป `$BACKUP_ROOT/deploy-report.txt` (600) — ห้ามเขียนใน `public_html`
     · ลบไฟล์ `p2deploy-report.txt`/`p2*.txt` เก่าใน web root
   · **ลบการค้นหารหัสฐานข้อมูลจาก `wp-config.php`/`.my.cnf`/history/เว็บอื่น** — ถ้า `.env`
     หายจะคืนจาก `$BACKUP_ROOT/latest/backend.env` หรือใช้ GitHub Secret `PROD_DATABASE_URL`
     ไม่มี → หยุด deploy
+  · **`chmod 600 backend/.env` ทุกครั้ง** (แม้ไฟล์เดิมจะถูกสร้างไว้สิทธิ์ 644 — เคยทำให้
+    `security-check` หลัง deploy ล้มเหลวเพราะ `.env` สิทธิ์ 644)
   · เรียก `scripts/backup.sh --label pre-deploy` ก่อน `node db.js --init` (ล้มเหลว = หยุด deploy)
   · หลัง `npm run build` สร้าง `$BACKUP_ROOT/deploy-manifest.sha256`
   · ซิงค์ `frontend/dist` → `public_html` แบบ exact (rsync `--delete` หรือ Node prune;
@@ -59,9 +67,12 @@
   · `.htaccess` มีบล็อก `# >>> P2-SMART security headers >>>` (CSP/headers/HSTS) อยู่ในบล็อก
     cache markers เดิม (ลบ/ใส่ใหม่ได้ idempotent)
   · หลัง deploy รัน `security-check.sh --url http://127.0.0.1:3000` (ไม่ผ่าน = exit 1)
-- **`.github/workflows/deploy.yml`**: ก่อน `git reset --hard` บันทึก `git rev-parse HEAD` เดิม
+- **`.github/workflows/deploy.yml`**: ก่อนอัปเดตโค้ด บันทึก `git rev-parse HEAD` เดิม
   ลง `$HOME/p2-backups/.prev-deploy-sha` (ให้ backup เก็บโค้ดเวอร์ชันก่อน deploy);
   ตอน clone ใหม่ลบไฟล์นี้ออก
+  · ใช้ `git fetch origin main` → `git reset --hard FETCH_HEAD` → `git update-ref refs/remotes/origin/main FETCH_HEAD`
+    (แทน `git pull origin main` เดิม) เพื่อให้ HEAD ตรงกับ origin/main เป๊ะ ๆ และกันโค้ด/
+    commit ที่ถูกแก้ค้างบนเซิร์ฟเวอร์
 - **ข้อห้าม**: ห้ามใส่รายงาน/ไฟล์ debug ลง `public_html` · ห้าม hardcode รหัสผ่านจริงใน repo
   (รหัส admin ในเอกสาร/เทสต์เดิมให้เปลี่ยนบน production) · หลังเปลี่ยนรหัสผ่านให้ล้าง
   `sessions` เก่าด้วย `DELETE FROM sessions;`

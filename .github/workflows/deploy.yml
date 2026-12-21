@@ -168,8 +168,10 @@ jobs:
             if git rev-parse HEAD >/dev/null 2>&1; then
               git rev-parse HEAD > "$HOME/p2-backups/.prev-deploy-sha" || true
             fi
-            git reset --hard HEAD
-            git pull origin main
+            # บังคับให้ตรงกับ origin/main เป๊ะ ๆ (ไม่หลงโค้ด/commit ที่ถูกแก้บนเซิร์ฟเวอร์)
+            git fetch origin main
+            git reset --hard FETCH_HEAD
+            git update-ref refs/remotes/origin/main FETCH_HEAD
 
             # ขั้น 2–9 อยู่ใน scripts/deploy-remote.sh
             # (แยกออกมาเพราะ GitHub จำกัดความยาวของค่าหนึ่งค่าไว้ 21,000 ตัวอักษร

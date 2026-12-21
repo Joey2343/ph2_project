@@ -164,6 +164,9 @@ bash scripts/security-check.sh --url https://p2-smart.phrae2.go.th
 ## 4. Security Headers / CSP ที่ระบบใช้
 
 - `Content-Security-Policy` เข้มงวด: `script-src 'self'` (ห้าม inline script / eval), `object-src 'none'`, `frame-ancestors 'none'`, `form-action 'self'`
+- มีทั้ง **HTTP header** (Express + Apache `.htaccess`) และ **meta CSP** ใน `frontend/index.html` + `frontend/sign-editor.html`
+  (เพราะ nginx เสิร์ฟไฟล์ static เองโดยไม่อ่าน `.htaccess` — ถ้าไม่มี meta หน้าเว็บจะไม่โดน CSP)
+- หลัง deploy ระบบจะ `chmod 600 backend/.env` อัตโนมัติ และ workflow จะ `git reset --hard FETCH_HEAD` ให้ตรง `origin/main`
 - อนุญาตเฉพาะที่ระบบใช้จริง: Google Fonts, แผนที่ OSM tiles (`*.tile.openstreetmap.org`), OSRM routing (`router.project-osrm.org`), `data:`/`blob:` สำหรับรูป/PDF/worker
 - `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (ปิดกล้อง/ไมค์ แต่เปิด GPS ให้เว็บตัวเอง)
 - `Strict-Transport-Security` เมื่อเข้าเว็บผ่าน HTTPS

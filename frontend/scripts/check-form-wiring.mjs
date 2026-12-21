@@ -2305,6 +2305,29 @@ const rollbackNoRestartSrc = readFileSync(join(ROOT, '..', 'scripts', 'rollback.
 check(/--no-restart/.test(rollbackNoRestartSrc) && /NO_RESTART/.test(rollbackNoRestartSrc),
   'rollback.sh: รองรับ --no-restart สำหรับเรียกจากหน้าเว็บ admin');
 
+/* ── [79] แก้ deploy ที่ล้มเหลว + CSP ฝั่ง HTML (ผู้ใช้สั่ง 21 ธ.ค. 2569) ── */
+console.log('\n[79] Deploy ปลอดภัยขึ้น: .env 600 เสมอ, reset ตรง origin/main, CSP ใน index/sign-editor');
+
+const deployFixSrc = readFileSync(join(ROOT, '..', 'scripts', 'deploy-remote.sh'), 'utf8');
+check(/if \[ -f "\$ENV_FILE" \]; then\s*\n\s*chmod 600 "\$ENV_FILE"/.test(deployFixSrc),
+  'deploy-remote.sh: บังคับ chmod 600 backend/.env ทุกครั้ง (แม้ไฟล์เดิมจะ 644)');
+const deployFixWf = readFileSync(join(ROOT, '..', '.github', 'workflows', 'deploy.yml'), 'utf8');
+check(/git fetch origin main/.test(deployFixWf) && /git reset --hard FETCH_HEAD/.test(deployFixWf) &&
+  /git update-ref refs\/remotes\/origin\/main FETCH_HEAD/.test(deployFixWf) && !/git pull origin main/.test(deployFixWf),
+  'workflow deploy: fetch + reset --hard FETCH_HEAD + อัปเดต origin/main (HEAD ตรง remote เสมอ)');
+const secCheckFixSrc = readFileSync(join(ROOT, '..', 'scripts', 'security-check.sh'), 'utf8');
+check(/php_value\/php_flag/.test(secCheckFixSrc) && /uploads \(ระบบบังคับดาวน์โหลดอยู่แล้ว/.test(secCheckFixSrc),
+  'security-check.sh: php_value/ไฟล์ใน uploads เป็นคำเตือน ไม่ทำให้ deploy ล้มทั้งที่ระบบบังคับดาวน์โหลดแล้ว');
+
+const idxHtmlSrc = readFileSync(join(ROOT, 'public', '..', 'index.html'), 'utf8');
+const signHtmlSrc = readFileSync(join(ROOT, 'sign-editor.html'), 'utf8');
+check(/http-equiv="Content-Security-Policy"/.test(idxHtmlSrc) &&
+  /script-src 'self'/.test(idxHtmlSrc) && /frame-ancestors/.test(idxHtmlSrc) === false &&
+  /name="referrer" content="strict-origin-when-cross-origin"/.test(idxHtmlSrc),
+  'frontend/index.html: มี meta CSP + referrer (กันสคริปต์ฝังแม้ nginx เสิร์ฟ static เอง)');
+check(/http-equiv="Content-Security-Policy"/.test(signHtmlSrc) && /script-src 'self'/.test(signHtmlSrc),
+  'frontend/sign-editor.html: มี meta CSP');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);

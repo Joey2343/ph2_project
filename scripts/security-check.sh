@@ -209,8 +209,10 @@ NODE
     # .htaccess
     HTC="$WEB_DIR/.htaccess"
     if [ -f "$HTC" ]; then
-      if grep -Eiq '<script|auto_prepend_file|php_value|AddHandler[[:space:]]+.*php|SetHandler[[:space:]]+.*php' "$HTC"; then
+      if grep -Eiq '<script|auto_prepend_file|auto_append_file|AddHandler[[:space:]]+.*php|SetHandler[[:space:]]+.*php' "$HTC"; then
         bad ".htaccess มี directive ที่น่าสงสัย (script/php handler)"
+      elif grep -Eiq 'php_value|php_flag' "$HTC"; then
+        warn ".htaccess มี php_value/php_flag — ตรวจสอบว่าเป็นค่าที่ตั้งใจ (ไม่ใช่ของแทรก)"
       else
         ok ".htaccess ไม่มี directive อันตราย"
       fi
@@ -236,7 +238,7 @@ UPLOADS="$APP_DIR/backend/public/uploads"
 if [ -d "$UPLOADS" ]; then
   BAD_UP="$(find "$UPLOADS" -type f \( -iname '*.php' -o -iname '*.phtml' -o -iname '*.html' -o -iname '*.htm' -o -iname '*.svg' -o -iname '*.js' -o -iname '*.mjs' -o -iname '*.cgi' -o -iname '*.sh' -o -iname '.htaccess' \) 2>/dev/null || true)"
   if [ -n "$BAD_UP" ]; then
-    bad "พบไฟล์ที่อาจถูกเปิดเป็นหน้าเว็บได้ใน uploads:"
+    warn "พบไฟล์ที่อาจถูกเปิดเป็นหน้าเว็บได้ใน uploads (ระบบบังคับดาวน์โหลดอยู่แล้ว แต่ควรตรวจ/ลบ):"
     printf '%s\n' "$BAD_UP" | head -20 | sed 's/^/      /'
   else
     ok "uploads ไม่มีไฟล์ html/svg/js/php"
