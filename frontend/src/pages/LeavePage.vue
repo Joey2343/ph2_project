@@ -319,11 +319,13 @@ async function load() {
       // ผู้ตรวจสอบ/ผู้อนุมัติเห็นเฉพาะรายการที่ตนเกี่ยวข้อง + ของตัวเอง
       list = list.filter((r) => {
         if (r.user_id === Auth.user.id) return true;
-        // ผู้อนุมัติขั้นต้น/ผู้อนุมัติที่ถูกเลือกไว้ของคำขอใบนี้
+        // ผู้อนุมัติขั้นต้น/ผู้อนุมัติที่ถูกเลือกไว้ของคำขอใบนี้ (รวมขั้น 1 ผู้ตรวจสอบที่ admin เลือก)
+        if (Number(r.chosen_level1_id) === Number(Auth.user.id)) return true;
         if (Number(r.chosen_level2_id) === Number(Auth.user.id)) return true;
         if (Number(r.chosen_level3_id) === Number(Auth.user.id)) return true;
         for (const lv of [1, 2, 3]) {
           // ขั้นที่มีคนถูกเลือกไว้ → คนเดิมในสายไม่ถือว่าเกี่ยวข้องกับขั้นนั้นแล้ว
+          if (lv === 1 && Number(r.chosen_level1_id)) continue;
           if (lv === 2 && Number(r.chosen_level2_id)) continue;
           if (lv === 3 && Number(r.chosen_level3_id)) continue;
           // loop-exit: ตรงกับขั้นใดขั้นหนึ่งก็ถือว่าเกี่ยวข้อง ไม่ต้องเช็คขั้นที่เหลือ
@@ -349,14 +351,16 @@ watch([current, fy, round, status, myOnly], () => {
 });
 
 /* ---------- สิทธิ์กดปุ่ม ---------- */
-/** ผู้อนุมัติที่ถูกเลือกไว้ของคำขอใบนี้ (ขั้น 2 = ผู้อนุมัติขั้นต้น · ขั้น 3 = ผู้อนุมัติ) */
+/** ผู้อนุมัติที่ถูกเลือกไว้ของคำขอใบนี้ (ขั้น 1 = ผู้ตรวจสอบ · ขั้น 2 = ผู้อนุมัติขั้นต้น · ขั้น 3 = ผู้อนุมัติ) */
 function hasChosenApprover(r, lvl) {
+  if (lvl === 1) return Number(r.chosen_level1_id) > 0;
   if (lvl === 2) return Number(r.chosen_level2_id) > 0;
   if (lvl === 3) return Number(r.chosen_level3_id) > 0;
   return false;
 }
 function isChosenApprover(r, lvl) {
   if (!Auth.user) return false;
+  if (lvl === 1) return Number(r.chosen_level1_id) === Number(Auth.user.id);
   if (lvl === 2) return Number(r.chosen_level2_id) === Number(Auth.user.id);
   if (lvl === 3) return Number(r.chosen_level3_id) === Number(Auth.user.id);
   return false;

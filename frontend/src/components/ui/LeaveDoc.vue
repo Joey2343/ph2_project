@@ -39,6 +39,25 @@ function approvalAt(level) {
   return approvals.value.find((a) => a.level === level) || null;
 }
 
+/*
+ * ตัวเลือก "ผลการพิจารณา" (admin แก้ไขได้ในฟอร์มแก้ไขคำขอลา — 22 ธ.ค. 2569)
+ *   เก็บใน approval_data[].choices; ใบลาเดิมที่ยังไม่มี choices:
+ *     · ขั้น 3 → ติ๊ก "อนุญาต" ไว้เหมือนเอกสารเดิม
+ *     · ขั้น 2 → ไม่แสดงแถวปุ่มติ๊ก (แสดงเฉพาะข้อความความเห็นเดิม)
+ */
+const LEAVE_DOC_CHOICES = {
+  2: ['เห็นควรอนุญาต', 'ไม่เห็นควรอนุญาต'],
+  3: ['อนุญาต', 'ไม่อนุญาต'],
+};
+function docChoicesOf(s, level) {
+  if (s && Array.isArray(s.choices)) return s.choices.map(String);
+  if (Number(level) === 3) return ['อนุญาต'];
+  return [];
+}
+function docChoiceChecked(s, level, opt) {
+  return docChoicesOf(s, level).includes(opt);
+}
+
 /** สถิติที่ใช้แสดง: ถ้าผู้ตรวจสอบแก้ไขไว้ให้ใช้ค่านั้นแทน (ตรงกับของเดิม) */
 const finalStats = computed(() => {
   try {
@@ -466,6 +485,11 @@ const SPAN = { marginRight: '40px' };
             <div v-if="signerL2.note" style="margin-bottom: 10px; font-size: 20px; text-align: center">
               {{ signerL2.note }}
             </div>
+            <div v-if="docChoicesOf(signerL2, 2).length" style="margin-bottom: 8px; font-size: 18px; line-height: 1.6">
+              <span v-for="opt in LEAVE_DOC_CHOICES[2]" :key="'c2' + opt" style="margin-right: 14px">
+                {{ docChoiceChecked(signerL2, 2, opt) ? '☑' : '☐' }}&nbsp; {{ opt }}
+              </span>
+            </div>
             <img
               v-if="sigOf(signerL2)"
               :src="sigOf(signerL2)"
@@ -485,8 +509,9 @@ const SPAN = { marginRight: '40px' };
               คำสั่ง
             </div>
             <div style="font-size: 20px; text-align: center; margin-bottom: 10px; line-height: 1.8">
-              <span style="margin-right: 15px">☑&nbsp; อนุญาต</span>
-              <span>☐&nbsp; ไม่อนุญาต</span>
+              <span v-for="opt in LEAVE_DOC_CHOICES[3]" :key="'c3' + opt" style="margin-right: 15px">
+                {{ docChoiceChecked(signerL3, 3, opt) ? '☑' : '☐' }}&nbsp; {{ opt }}
+              </span>
             </div>
             <img
               v-if="sigOf(signerL3)"

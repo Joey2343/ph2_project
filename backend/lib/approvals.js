@@ -153,8 +153,19 @@ async function leaveLevelsForRequest(row) {
   const base = await leaveChainLevels(row.user_id);
   let levels = base.slice();
   if (Number(row.skip_level2)) levels = levels.filter((lv) => Number(lv) !== 2);
+  if (Number(row.chosen_level1_id) && !levels.includes(1)) levels.push(1);
   if (Number(row.chosen_level2_id) && !Number(row.skip_level2) && !levels.includes(2)) levels.push(2);
   if (Number(row.chosen_level3_id) && !levels.includes(3)) levels.push(3);
+  /*
+   * ⚠️ ขั้นที่อนุมัติไปแล้วต้องไม่หายจากสาย แม้ admin จะแก้ผู้อนุมัติ/ตัวเลือกภายหลัง
+   *   (ผู้ใช้สั่ง 22 ธ.ค. 2569: แก้ไขได้ทุกขั้นตอนโดยไม่กระทบการอนุมัติที่อนุมัติไปแล้ว)
+   */
+  let done = [];
+  try { done = parseApprovals(row.approval_data); } catch (e) { done = []; }
+  for (const a of done) {
+    const lv = Number(a && a.level);
+    if (lv > 0 && !levels.includes(lv)) levels.push(lv);
+  }
   return levels.sort((a, b) => a - b);
 }
 
@@ -167,6 +178,7 @@ async function leaveLevelsForRequest(row) {
  */
 async function leaveApproverIdsForRequest(row, level) {
   const lv = Number(level);
+  if (row && lv === 1 && Number(row.chosen_level1_id)) return [Number(row.chosen_level1_id)];
   if (row && lv === 2 && Number(row.skip_level2)) return [];
   if (row && lv === 2 && Number(row.chosen_level2_id)) return [Number(row.chosen_level2_id)];
   if (row && lv === 3 && Number(row.chosen_level3_id)) return [Number(row.chosen_level3_id)];

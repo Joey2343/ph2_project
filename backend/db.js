@@ -311,6 +311,7 @@ CREATE TABLE IF NOT EXISTS \`leave_requests\` (
   \`reviewed\` int(11) NOT NULL DEFAULT 0,
   \`reviewed_stats\` mediumtext DEFAULT NULL,
   \`cancel_status\` varchar(255) DEFAULT '',
+  \`chosen_level1_id\` int(11) DEFAULT NULL,
   \`chosen_level2_id\` int(11) DEFAULT NULL,
   \`chosen_level3_id\` int(11) DEFAULT NULL,
   \`skip_level2\` int(11) NOT NULL DEFAULT 0,
@@ -606,6 +607,7 @@ const COLUMN_MIGRATIONS = [
   ['leave_requests', 'reviewed', "reviewed INT NOT NULL DEFAULT 0"],
   ['leave_requests', 'reviewed_stats', "reviewed_stats VARCHAR(2000) COLLATE utf8mb4_bin"],
   ['leave_requests', 'cancel_status', "cancel_status VARCHAR(1000) COLLATE utf8mb4_bin DEFAULT ''"],
+  ['leave_requests', 'chosen_level1_id', 'chosen_level1_id INT DEFAULT NULL'],
   ['leave_requests', 'chosen_level2_id', 'chosen_level2_id INT DEFAULT NULL'],
   ['leave_requests', 'chosen_level3_id', 'chosen_level3_id INT DEFAULT NULL'],
   // ข้ามผู้อนุมัติขั้นต้น (ใช้กับคำขอลาพักผ่อน) → ส่งจากผู้ตรวจสอบไปยังผู้อนุมัติขั้นสุดท้ายเลย

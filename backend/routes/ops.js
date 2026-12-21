@@ -833,7 +833,7 @@ router.get('/my-pending', auth.requireAuth, async (req, res) => {
   const leavePending = (async () => {
     const out = { byLevel: {}, split: {}, general: 0, vacation: 0, group: '', tabs: {} };
     const rows = await db.prepare(`SELECT l.user_id, l.approval_level, l.approval_data, l.leave_type,
-             l.chosen_level2_id, l.chosen_level3_id, l.skip_level2, u.user_group
+             l.chosen_level1_id, l.chosen_level2_id, l.chosen_level3_id, l.skip_level2, u.user_group
       FROM leave_requests l JOIN users u ON u.id = l.user_id
       WHERE l.status = 'pending'`).all();
     if (!rows.length) return out;

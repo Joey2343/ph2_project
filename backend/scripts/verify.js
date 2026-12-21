@@ -400,6 +400,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบ admin แก้ไขคำขอลาได้ทุกขั้นตอนอนุมัติ — เปลี่ยนผู้อนุมัติ/ตำแหน่ง/ปุ่มติ๊ก โดยไม่กระทบการอนุมัติเดิม]');
+  results.push(run('test-leave-admin-edit', [path.join(__dirname, 'test-leave-admin-edit.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบ admin แก้ไขคำขอไปราชการแล้วคงขั้นตอนเดิม]');
   results.push(run('test-travel-admin-keep-step', [path.join(__dirname, 'test-travel-admin-keep-step.js')], {
     env: { TEST_BASE_URL },

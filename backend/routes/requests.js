@@ -78,6 +78,47 @@ function canEdit(user, row) {
   return user.role === 'admin' || row.user_id === user.id;
 }
 
+/**
+ * ตรวจ/สร้างชุดค่า chosen_level1/2/3 ที่ admin จะแก้ในคำขอลา (22 ธ.ค. 2569)
+ *   · เปลี่ยนได้เฉพาะขั้นที่ยังไม่มีใน approval_data และคำขอยัง pending
+ *   · ต้องอยู่ในรายชื่อคอลัมน์ของกลุ่มผู้ขอ
+ * @returns {{error?:string, code?:number, patch?:{1:number,2:number,3:number}}}
+ */
+async function leaveChosenPatchForAdmin(row, b, doneLevels) {
+  const key = await requesterApproverKey(row.user_id);
+  const scope = key === 'leave_approvers_school' ? 'school' : 'office';
+  const nextChosen = {
+    1: Number(row.chosen_level1_id) || 0,
+    2: Number(row.chosen_level2_id) || 0,
+    3: Number(row.chosen_level3_id) || 0,
+  };
+  let err = null;
+  for (const lv of [1, 2, 3]) {
+    const field = 'chosen_level' + lv + '_id';
+    if (b[field] === undefined) continue;
+    const wantId = Number(b[field]) || 0;
+    if (wantId === nextChosen[lv]) continue;
+    if (doneLevels.has(lv)) {
+      err = { code: 400, error: `ขั้นที่ ${lv} อนุมัติแล้ว ไม่สามารถเปลี่ยนผู้อนุมัติของขั้นนี้ได้ (การอนุมัติเดิมยังคงอยู่)` };
+      break;
+    }
+    if (row.status !== 'pending') {
+      err = { code: 403, error: 'เปลี่ยนผู้อนุมัติได้เฉพาะคำขอที่ยังรออนุมัติเท่านั้น' };
+      break;
+    }
+    if (wantId) {
+      const candidates = await approvals.leaveApproverCandidates(scope, lv);
+      if (!candidates.some((c) => Number(c.id) === wantId)) {
+        err = { code: 400, error: 'ผู้อนุมัติที่เลือกไม่ได้อยู่ในรายชื่อที่กำหนดไว้' };
+        break;
+      }
+    }
+    nextChosen[lv] = wantId;
+  }
+  if (err) return err;
+  return { patch: nextChosen };
+}
+
 function daysBetween(from, to) {
   const a = new Date(from), b = new Date(to);
   if (isNaN(a) || isNaN(b)) return 1;
@@ -1256,6 +1297,15 @@ router.delete('/travel/:id', auth.requireAuth, async (req, res) => {
 
 // ---------- เมนู 8: ขออนุญาตลา ----------
 const LEAVE_TYPES = ['ลากิจ', 'ลาป่วย', 'ลาพักผ่อน', 'ลาคลอดบุตร', 'ลาเข้ารับการตรวจคัดเลือก', 'ลาอื่น ๆ'];
+/*
+ * ตัวเลือก "ผลการพิจารณา" ที่ admin แก้ไขได้ในฟอร์มแก้ไขคำขอลา (ผู้ใช้สั่ง 22 ธ.ค. 2569)
+ *   เก็บใน approval_data[].choices (แยกจาก note ข้อความอิสระ) — คงค่าเดิมไว้ถ้าไม่ส่งมา
+ */
+const LEAVE_ADMIN_CHOICES = {
+  1: ['ตรวจสอบแล้ว'],
+  2: ['เห็นควรอนุญาต', 'ไม่เห็นควรอนุญาต'],
+  3: ['อนุญาต', 'ไม่อนุญาต'],
+};
 
 router.get('/leaves', auth.requireAuth, async (req, res) => {
   const { status, group, year, ugroup, round } = req.query;  let sql = `SELECT l.*, u.title, u.full_name, u.first_name, u.last_name, u.username, u.position, u.workplace,
@@ -1379,7 +1429,9 @@ router.get('/leave-approvers-public', auth.requireAuth, async (req, res) => {
  */
 router.get('/leave/approver-candidates', auth.requireAuth, async (req, res) => {
   const scope = req.query.scope === 'school' ? 'school' : 'office';
-  const level = Number(req.query.level) === 3 ? 3 : 2;
+  // รองรับขั้น 1 (ผู้ตรวจสอบ) ด้วย — admin ใช้เลือกผู้อนุมัติทุกขั้นในฟอร์มแก้ไข (22 ธ.ค. 2569)
+  const lvRaw = Number(req.query.level);
+  const level = [1, 2, 3].includes(lvRaw) ? lvRaw : 2;
   const approvers = await approvals.leaveApproverCandidates(scope, level);
   res.json({ approvers });
 });
@@ -1784,7 +1836,21 @@ router.put('/leaves/:id', auth.requireAuth, uploadLeavesDyn.single('attachment')
   const row = await db.prepare('SELECT * FROM leave_requests WHERE id = ?').get(id);
   if (!row) return res.status(404).json({ error: 'ไม่พบรายการ' });
   if (!canEdit(req.user, row)) return res.status(403).json({ error: 'ไม่มีสิทธิ์แก้ไขรายการนี้' });
+  const isAdmin = req.user.role === 'admin';
   const b = req.body || {};
+  /*
+   * admin เปลี่ยนผู้อนุมัติของคำขอใบนี้ได้ทุกขั้นที่ยังไม่อนุมัติ (22 ธ.ค. 2569)
+   *   · chosen_level1_id / chosen_level2_id / chosen_level3_id = ผู้ที่ถูกเลือก (0/ว่าง = ใช้ตามสายเดิม)
+   *   · ขั้นที่อนุมัติไปแล้วเปลี่ยนไม่ได้ → คงการอนุมัติเดิมไว้ ("ไม่กระทบขั้นตอนที่อนุมัติแล้ว")
+   *   · ต้องเป็นผู้ที่อยู่ในรายชื่อคอลัมน์ขั้นนั้นของกลุ่มผู้ขอ
+   */
+  let adminChosenPatch = null;
+  if (isAdmin && (b.chosen_level1_id !== undefined || b.chosen_level2_id !== undefined || b.chosen_level3_id !== undefined)) {
+    const doneLevels = new Set(approvals.parseApprovals(row.approval_data).map((a) => Number(a.level)));
+    const picked = await leaveChosenPatchForAdmin(row, b, doneLevels);
+    if (picked && picked.error) return res.status(picked.code || 400).json({ error: picked.error });
+    adminChosenPatch = picked ? picked.patch : null;
+  }
   const leaveType = b.leave_type ? String(b.leave_type).trim() : row.leave_type;
   if (leaveType === 'ลากิจ' && b.leave_type && (!b.reason || !String(b.reason).trim())) return res.status(400).json({ error: 'กรุณากรอกเหตุผลการลากิจ' });
   const dateFrom = b.date_from || row.date_from;
@@ -1828,6 +1894,52 @@ router.put('/leaves/:id', auth.requireAuth, uploadLeavesDyn.single('attachment')
     b.delegate_to ? Number(b.delegate_to) : null,
     leaveSnap,
     id);
+
+  if (adminChosenPatch) {
+    await db.prepare('UPDATE leave_requests SET chosen_level1_id = ?, chosen_level2_id = ?, chosen_level3_id = ? WHERE id = ?')
+      .run(adminChosenPatch[1] || null, adminChosenPatch[2] || null, adminChosenPatch[3] || null, id);
+  }
+
+  /*
+   * admin แก้ไข "ผลการพิจารณา" ของขั้นที่อนุมัติแล้วได้ (22 ธ.ค. 2569)
+   *   รับ approval_data = [{ level, note, position, choices }]
+   *   · คงข้อมูลเดิมของแต่ละขั้นไว้ (ผู้พิจารณา/ชื่อ/ลายเซ็น/เวลา) เปลี่ยนเฉพาะที่ส่งมา
+   *   · choices เก็บใน approval_data[].choices (ตรวจกับตัวเลือกที่อนุญาตตามขั้น)
+   *   · ไม่แตะ status / approval_level / decided_by / decided_at → การอนุมัติเดิมไม่ถูกกระทบ
+   */
+  if (isAdmin && b.approval_data !== undefined) {
+    let patchList = [];
+    try {
+      patchList = typeof b.approval_data === 'string' ? JSON.parse(b.approval_data || '[]') : b.approval_data;
+    } catch (_e) { patchList = []; }
+    if (Array.isArray(patchList) && patchList.length) {
+      const arr = approvals.parseApprovals(row.approval_data) || [];
+      for (const p of patchList) {
+        const lv = Number(p && p.level);
+        const entry = arr.find((x) => Number(x.level) === lv);
+        if (!entry) continue;
+        if (p.note !== undefined) entry.note = String(p.note || '').slice(0, 2000);
+        if (p.position !== undefined) entry.position = String(p.position || '').slice(0, 300);
+        if (p.choices !== undefined) {
+          let rawChoices = p.choices;
+          if (typeof rawChoices === 'string') {
+            try { rawChoices = JSON.parse(rawChoices); } catch (_e) { rawChoices = []; }
+          }
+          const allowed = LEAVE_ADMIN_CHOICES[lv] || [];
+          const picked = [];
+          if (Array.isArray(rawChoices)) {
+            for (const c of rawChoices) {
+              const s = String(c || '').trim();
+              if (allowed.includes(s) && !picked.includes(s)) picked.push(s);
+            }
+          }
+          entry.choices = picked;
+        }
+      }
+      await db.prepare('UPDATE leave_requests SET approval_data = ? WHERE id = ?').run(JSON.stringify(arr), id);
+    }
+  }
+
   res.json({ ok: true, message: 'แก้ไขคำขอลาเรียบร้อย' });
 });
 

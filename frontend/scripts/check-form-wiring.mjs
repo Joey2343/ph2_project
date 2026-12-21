@@ -2474,6 +2474,79 @@ check(/function addSendFileRow\(val, givenName\)/.test(docsViewSendRegSrc) &&
   /cnt >= 7/.test(docsViewSendRegSrc),
   'openSendForm: ดึงไฟล์แนบพร้อมชื่อไฟล์มาใส่ในช่องไฟล์แนบอัตโนมัติ (สูงสุด 7 ไฟล์ตาม backend)');
 
+/* ── [84] admin แก้ไขคำขอลาได้ทุกขั้นตอนอนุมัติ (ผู้ใช้สั่ง 22 ธ.ค. 2569) ── */
+console.log('\n[84] admin แก้ไขคำขอลา: เปลี่ยนผู้อนุมัติ/ตำแหน่ง/ปุ่มติ๊ก อนุญาต-ไม่อนุญาต โดยไม่กระทบการอนุมัติเดิม');
+
+const leaveFormAdminSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'LeaveForm.vue'), 'utf8');
+const leaveDocAdminSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'LeaveDoc.vue'), 'utf8');
+const leavePageAdminSrc = readFileSync(join(ROOT, 'src', 'pages', 'LeavePage.vue'), 'utf8');
+const reqLeaveAdminSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'requests.js'), 'utf8');
+const approvalsLeaveAdminSrc = readFileSync(join(ROOT, '..', 'backend', 'lib', 'approvals.js'), 'utf8');
+const dbLeaveAdminSrc = readFileSync(join(ROOT, '..', 'backend', 'db.js'), 'utf8');
+const verifyLeaveAdminSrc = readFileSync(join(ROOT, '..', 'backend', 'scripts', 'verify.js'), 'utf8');
+
+check(/const isAdminUser = computed\(\(\) => Auth\.isAdmin\(\)\)/.test(leaveFormAdminSrc) &&
+  /import \{ approvePositionOptions \} from '\.\.\/\.\.\/lib\/approve-position\.js'/.test(leaveFormAdminSrc) &&
+  /v-if="isEdit && isAdminUser"/.test(leaveFormAdminSrc) &&
+  /การกำหนดผู้อนุมัติ \(แก้ไขโดยผู้ดูแลระบบ\)/.test(leaveFormAdminSrc) &&
+  /ผลการพิจารณา \(แก้ไขโดยผู้ดูแลระบบ\)/.test(leaveFormAdminSrc),
+  'LeaveForm: เฉพาะ admin + edit แสดงส่วนกำหนดผู้อนุมัติและผลการพิจารณา');
+check(/:id="'lf-admin-chosen-' \+ lv"/.test(leaveFormAdminSrc) &&
+  /v-model="adminChosen\[lv\]"/.test(leaveFormAdminSrc) &&
+  /chosen_level1_id/.test(leaveFormAdminSrc) && /chosen_level2_id/.test(leaveFormAdminSrc) &&
+  /chosen_level3_id/.test(leaveFormAdminSrc) &&
+  /leave\/approver-candidates\?scope=' \+ encodeURIComponent\(props\.scope\) \+ '&level=' \+ lv/.test(leaveFormAdminSrc) &&
+  /canChangeApprovers/.test(leaveFormAdminSrc),
+  'LeaveForm: เลือกผู้อนุมัติได้ทุกขั้น (chosen_level1/2/3) จากรายชื่อคอลัมน์นั้น + ขั้นที่อนุมัติแล้วแสดงผู้พิจารณาเดิม');
+check(/const LEAVE_ADMIN_CHOICES = \{\s*1: \['ตรวจสอบแล้ว'\],\s*2: \['เห็นควรอนุญาต', 'ไม่เห็นควรอนุญาต'\],\s*3: \['อนุญาต', 'ไม่อนุญาต'\],\s*\}/.test(leaveFormAdminSrc) &&
+  /:id="'lf-ap-' \+ a\.level \+ '-' \+ opt"/.test(leaveFormAdminSrc) &&
+  /toggleAdminChoice\(a, opt, \$event\.target\.checked\)/.test(leaveFormAdminSrc) &&
+  /:id="'lf-ap-pos-' \+ a\.level"/.test(leaveFormAdminSrc) &&
+  /adminPositionOptions\(a\)/.test(leaveFormAdminSrc) &&
+  /:id="'lf-ap-note-' \+ a\.level"/.test(leaveFormAdminSrc),
+  'LeaveForm: ปุ่มติ๊ก อนุญาต/ไม่อนุญาต/เห็นควรอนุญาต + ตำแหน่งที่ลงนาม + ข้อความความเห็น ของทุกขั้นที่อนุมัติแล้ว');
+check(/if \(props\.record && isAdminUser\.value && adminLoaded\.value\)/.test(leaveFormAdminSrc) &&
+  /fd\.append\('approval_data', JSON\.stringify\(adminAppr\.value\.map/.test(leaveFormAdminSrc) &&
+  /choices: a\.choices/.test(leaveFormAdminSrc) &&
+  /fd\.append\('chosen_level1_id', adminChosen\.value\[1\] \|\| ''\)/.test(leaveFormAdminSrc) &&
+  /fd\.append\('chosen_level2_id', adminChosen\.value\[2\] \|\| ''\)/.test(leaveFormAdminSrc) &&
+  /fd\.append\('chosen_level3_id', adminChosen\.value\[3\] \|\| ''\)/.test(leaveFormAdminSrc),
+  'LeaveForm save: ส่ง approval_data + chosen_level1/2/3 เฉพาะ admin edit');
+check(/const LEAVE_DOC_CHOICES = \{[\s\S]{0,200}?2: \['เห็นควรอนุญาต', 'ไม่เห็นควรอนุญาต'\][\s\S]{0,120}?3: \['อนุญาต', 'ไม่อนุญาต'\]/.test(leaveDocAdminSrc) &&
+  /function docChoicesOf\(s, level\)/.test(leaveDocAdminSrc) &&
+  /if \(Number\(level\) === 3\) return \['อนุญาต'\]/.test(leaveDocAdminSrc) &&
+  /docChoiceChecked\(signerL3, 3, opt\)/.test(leaveDocAdminSrc) &&
+  /docChoiceChecked\(signerL2, 2, opt\)/.test(leaveDocAdminSrc),
+  'LeaveDoc: แสดงปุ่มติ๊กตาม approval_data[].choices (ใบลาเดิมยังติ๊ก อนุญาต เหมือนเดิม)');
+
+check(/if \(lvl === 1\) return Number\(r\.chosen_level1_id\) > 0/.test(leavePageAdminSrc) &&
+  /if \(lvl === 1\) return Number\(r\.chosen_level1_id\) === Number\(Auth\.user\.id\)/.test(leavePageAdminSrc) &&
+  /if \(lv === 1 && Number\(r\.chosen_level1_id\)\) continue/.test(leavePageAdminSrc),
+  'LeavePage: รองรับ chosen_level1_id ใน myLevels + ตัวกรองรายการของเจ้าหน้าที่การลา');
+check(/const LEAVE_ADMIN_CHOICES = \{[\s\S]{0,240}?3: \['อนุญาต', 'ไม่อนุญาต'\]/.test(reqLeaveAdminSrc) &&
+  /adminChosenPatch/.test(reqLeaveAdminSrc) &&
+  /UPDATE leave_requests SET chosen_level1_id = \?, chosen_level2_id = \?, chosen_level3_id = \? WHERE id = \?/.test(reqLeaveAdminSrc) &&
+  /ขั้นที่ \$\{lv\} อนุมัติแล้ว ไม่สามารถเปลี่ยนผู้อนุมัติของขั้นนี้ได้/.test(reqLeaveAdminSrc) &&
+  /const candidates = await approvals\.leaveApproverCandidates\(scope, lv\)/.test(reqLeaveAdminSrc),
+  'backend PUT /leaves/:id: admin เปลี่ยน chosen_level1/2/3 เฉพาะขั้นที่ยังไม่อนุมัติ + ตรวจรายชื่อ + ไม่แตะขั้นที่อนุมัติแล้ว');
+check(/if \(isAdmin && b\.approval_data !== undefined\)/.test(reqLeaveAdminSrc) &&
+  /entry\.choices = picked/.test(reqLeaveAdminSrc) &&
+  /if \(p\.note !== undefined\) entry\.note = String\(p\.note \|\| ''\)\.slice\(0, 2000\)/.test(reqLeaveAdminSrc) &&
+  /if \(p\.position !== undefined\) entry\.position = String\(p\.position \|\| ''\)\.slice\(0, 300\)/.test(reqLeaveAdminSrc) &&
+  /const allowed = LEAVE_ADMIN_CHOICES\[lv\] \|\| \[\]/.test(reqLeaveAdminSrc) &&
+  /const level = \[1, 2, 3\]\.includes\(lvRaw\) \? lvRaw : 2/.test(reqLeaveAdminSrc),
+  'backend: admin แก้ approval_data[].note/position/choices (เฉพาะขั้นที่มีอยู่จริง) + candidates รองรับ level 1');
+check(/if \(row && lv === 1 && Number\(row\.chosen_level1_id\)\) return \[Number\(row\.chosen_level1_id\)\]/.test(approvalsLeaveAdminSrc) &&
+  /if \(Number\(row\.chosen_level1_id\) && !levels\.includes\(1\)\) levels\.push\(1\)/.test(approvalsLeaveAdminSrc) &&
+  /ขั้นที่อนุมัติไปแล้วต้องไม่หายจากสาย/.test(approvalsLeaveAdminSrc),
+  'approvals.js: chosen_level1_id ใช้เลือกผู้ตรวจสอบ + สายไม่ลดขั้นที่อนุมัติแล้ว');
+check(/\\`chosen_level1_id\\` int\(11\) DEFAULT NULL/.test(dbLeaveAdminSrc) &&
+  /\['leave_requests', 'chosen_level1_id', 'chosen_level1_id INT DEFAULT NULL'\]/.test(dbLeaveAdminSrc),
+  'db.js: เพิ่มคอลัมน์ leave_requests.chosen_level1_id (schema + COLUMN_MIGRATIONS)');
+check(/test-leave-admin-edit/.test(verifyLeaveAdminSrc) &&
+  existsSync(join(ROOT, '..', 'backend', 'scripts', 'test-leave-admin-edit.js')),
+  'มีเทสต์ test-leave-admin-edit ใน npm run verify');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);

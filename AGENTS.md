@@ -1951,6 +1951,41 @@ ph2_project/
   - เจ้าของ (ไม่ใช่ admin) ยังแก้ได้เฉพาะ pending/returned และยังไม่ได้อนุมัติขั้นต้น
   - เทสต์: `backend/scripts/test-travel-admin-edit.js` (11 ข้อ · อยู่ใน `npm run verify`)
     + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [55]
+- **admin แก้ไขคำขอลาได้ทุกขั้นตอนอนุมัติ (ทุกแท็บของหน้า ☀ ขออนุญาตลา)** (ผู้ใช้สั่ง 22 ธ.ค. 2569)
+  - ปุ่ม **✎ แก้ไข** แสดงเฉพาะ admin อยู่แล้ว (`LeavePage.vue` · `v-if="Auth.isAdmin()"`) — ใช้ได้กับทุกแท็บรายการลา
+    (`general` · `vacation` · `general-school`) ทุกระยะ (pending / approved / rejected) โดยไม่รีเซ็ตการอนุมัติเดิม
+  - `LeaveForm.vue` (เฉพาะ `isEdit && isAdminUser` · เฉพาะ admin จริง ๆ ส่งข้อมูล):
+    · **การกำหนดผู้อนุมัติ (แก้ไขโดยผู้ดูแลระบบ)** — ต่อขั้นใน `record.chain`
+      · ขั้นที่ยังไม่อนุมัติ → `<select id="lf-admin-chosen-<lv>">` (`adminChosen[1|2|3]` → `chosen_level1_id/2/3`)
+        รายชื่อจาก `GET /leave/approver-candidates?scope=&level=1|2|3` (endpoint รองรับ level 1 แล้ว)
+      · ขั้นที่อนุมัติแล้ว → แสดงชื่อผู้พิจารณาเดิมแบบอ่านอย่างเดียว (เปลี่ยนไม่ได้ → backend ตอบ 400)
+      · เปลี่ยนผู้อนุมัติได้เฉพาะ `record.status === 'pending'` (`canChangeApprovers`)
+    · **ผลการพิจารณา (แก้ไขโดยผู้ดูแลระบบ)** — ต่อ `record.approvals` (ขั้นที่อนุมัติแล้ว) เท่านั้น
+      · ปุ่มติ๊ก `LEAVE_ADMIN_CHOICES` — ขั้น 1 `ตรวจสอบแล้ว` · ขั้น 2 `เห็นควรอนุญาต`/`ไม่เห็นควรอนุญาต` ·
+        ขั้น 3 `อนุญาต`/`ไม่อนุญาต` (`#lf-ap-<level>-<ตัวเลือก>`)
+      · `Position` (`#lf-ap-pos-<level>` · `approvePositionOptions` ของตำแหน่งผู้อนุมัติ) + `#lf-ap-note-<level>`
+        (ข้อความความเห็น)
+      · ข้อมูลเก่าที่ไม่มี `choices` → ค่าเริ่มต้น: ขั้น 3 `['อนุญาต']` (เหมือนเอกสารเดิม) · ขั้น 2 เดาจาก note
+    · save ส่ง `approval_data` = `[{ level, note, position, choices }]` + `chosen_level1_id/2/3`
+      (ส่งเฉพาะ admin edit และ `adminLoaded` แล้ว)
+  - `LeaveDoc.vue`: ปุ่มติ๊กในเอกสารอ่านจาก `approval_data[].choices` — ขั้น 3 ไม่มี choices → ติ๊ก `อนุญาต` เหมือนเดิม
+    · ขั้น 2 แสดงแถวปุ่มติ๊กเมื่อมี `choices` (ขั้น 3 แสดงเสมอ)
+  - Backend `PUT /leaves/:id` (`backend/routes/requests.js`):
+    · admin ส่ง `chosen_level1_id/2/3` (0/ว่าง = ตามสายเดิม) → ตรวจว่าอยู่ใน `leaveApproverCandidates(scope, lv)`
+      · ขั้นที่มีใน `approval_data` แล้วเปลี่ยนไม่ได้ → 400 `"ขั้นที่ N อนุมัติแล้ว..."` · ไม่ pending → 403
+      · admin ส่ง `approval_data` → รวมเข้า `approval_data เดิม` เฉพาะ entry ที่มีอยู่แล้ว: แก้ `note` (≤2000),
+        `position` (≤300), `choices` (กรองด้วย `LEAVE_ADMIN_CHOICES` ตามขั้น) — **คง `by/name/title/first_name/last_name/
+        signature/workplace/role/at` เดิม และไม่แตะ `status`/`approval_level`/`decided_by`/`decided_at`**
+      · เจ้าของ (ไม่ใช่ admin) ส่ง `approval_data`/`chosen_level*` → ถูกละเว้น (พฤติกรรมเดิม)
+  - `backend/db.js`: เพิ่มคอลัมน์ `leave_requests.chosen_level1_id INT DEFAULT NULL` (ทั้ง `SCHEMA_SQL` และ `COLUMN_MIGRATIONS`)
+  - `backend/lib/approvals.js`:
+    · `leaveApproverIdsForRequest(row, 1)` → ถ้ามี `chosen_level1_id` ใช้คนนั้น
+    · `leaveLevelsForRequest(row)` → ถ้ามี `chosen_level1_id` เพิ่มขั้น 1 ในสาย · **รวมขั้นที่มีใน `approval_data` เสมอ**
+      (ขั้นที่อนุมัติแล้วไม่หายจากสายแม้ admin จะแก้ภายหลัง)
+    · `backend/routes/ops.js` leavePending SELECT เพิ่ม `l.chosen_level1_id`
+  - `LeavePage.vue`: `hasChosenApprover`/`isChosenApprover`/`myLevels`/ตัวกรองรายการของเจ้าหน้าที่การลา รองรับ `chosen_level1_id`
+  - เทสต์: `backend/scripts/test-leave-admin-edit.js` (อยู่ใน `npm run verify`)
+    + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [84]
 - **ฟอร์ม "✈ ยื่นคำขอไปราชการ" พิมพ์เครื่องหมาย "," ได้** (ผู้ใช้สั่ง 4 ธ.ค. 2569)
   - ช่อง **จำนวนเงิน/ตัวเลข** เปลี่ยนจาก `type="number"` → **`type="text"` + `inputmode="decimal"`**
     (`#tf-expense-budget` · `#tf-expense-project` · `#tf-exp-<key>` · ช่อง "พร้อมด้วยคณะ จำนวน N คน")

@@ -16,6 +16,7 @@ import { UI } from '../../ui/ui.js';
 import { Auth } from '../../stores/auth.js';
 import AppModal from './AppModal.vue';
 import ThaiDateField from './ThaiDateField.vue';
+import { approvePositionOptions } from '../../lib/approve-position.js';
 
 const props = defineProps({
   /** 'general' | 'vacation' */
@@ -90,6 +91,138 @@ function blank() {
 const attachment = ref(null);
 const attachmentName = ref('');
 
+/* ---------- admin: แก้ไขผู้อนุมัติ / ผลการพิจารณา (ผู้ใช้สั่ง 22 ธ.ค. 2569) ---------- */
+/*
+ * admin แก้ไขได้ทุกขั้นตอนอนุมัติ:
+ *   · เปลี่ยนผู้อนุมัติของขั้นที่ยังไม่อนุมัติ (chosen_level1_id/2/3) → ส่งกับ PUT /leaves/:id
+ *   · แก้ผลการพิจารณาของขั้นที่อนุมัติแล้ว: ปุ่มติ๊ก อนุญาต/ไม่อนุญาต/เห็นควรอนุญาต ฯลฯ,
+ *     ตำแหน่งที่ลงนาม, ข้อความความเห็น → ส่งเป็น approval_data[{level,note,position,choices}]
+ *   · backend คงผู้พิจารณา/ชื่อ/ลายเซ็น/เวลาเดิม และไม่แตะ status/approval_level
+ *     → การอนุมัติที่อนุมัติไปแล้วไม่ถูกกระทบ
+ */
+const isAdminUser = computed(() => Auth.isAdmin());
+const LEAVE_STEP_LABELS = { 1: 'ผู้ตรวจสอบ', 2: 'ผู้อนุมัติขั้นต้น', 3: 'ผู้อนุมัติ' };
+const LEAVE_ADMIN_CHOICES = {
+  1: ['ตรวจสอบแล้ว'],
+  2: ['เห็นควรอนุญาต', 'ไม่เห็นควรอนุญาต'],
+  3: ['อนุญาต', 'ไม่อนุญาต'],
+};
+const adminApprovers = ref({ 1: [], 2: [], 3: [] });
+const adminChosen = ref({ 1: '', 2: '', 3: '' });
+const adminAppr = ref([]);
+const approversPublic = ref(null);
+const adminLoaded = ref(false);
+let adminLoadSeq = 0;
+
+/** สายอนุมัติของคำขอใบนี้ (จาก backend) */
+const recordChain = computed(() => {
+  const c = props.record && Array.isArray(props.record.chain) && props.record.chain.length
+    ? props.record.chain : [1, 2, 3];
+  return [...new Set(c.map(Number).filter((n) => n > 0))].sort((a, b) => a - b);
+});
+/** ขั้นที่อนุมัติแล้ว → approval_data entry */
+const approvedByLevel = computed(() => {
+  const out = {};
+  const list = props.record && Array.isArray(props.record.approvals) ? props.record.approvals : [];
+  for (const a of list) out[Number(a.level)] = a;
+  return out;
+});
+/** เปลี่ยนผู้อนุมัติได้เฉพาะคำขอที่ยังรออนุมัติ */
+const canChangeApprovers = computed(() => !!props.record && props.record.status === 'pending');
+
+/** ค่าเริ่มต้นของปุ่มติ๊กในผลการพิจารณา (รองรับข้อมูลเก่าที่ยังไม่มี choices) */
+function initialAdminChoices(level, a) {
+  if (Array.isArray(a && a.choices)) return a.choices.map(String);
+  const lv = Number(level);
+  if (lv === 3) return ['อนุญาต']; // ใบลาเดิมติ๊ก "อนุญาต" ไว้ตายตัว
+  if (lv === 2) {
+    const n = String((a && a.note) || '');
+    if (n.includes('ไม่เห็นควรอนุญาต')) return ['ไม่เห็นควรอนุญาต'];
+    if (n.includes('เห็นควรอนุญาต')) return ['เห็นควรอนุญาต'];
+    return [];
+  }
+  if (lv === 1) return ['ตรวจสอบแล้ว'];
+  return [];
+}
+
+function adminChoicesFor(a) {
+  return LEAVE_ADMIN_CHOICES[Number(a && a.level)] || [];
+}
+function toggleAdminChoice(a, key, on) {
+  const allowed = adminChoicesFor(a);
+  const set = new Set(Array.isArray(a.choices) ? a.choices : []);
+  if (on) set.add(key); else set.delete(key);
+  a.choices = [...set].filter((x) => allowed.includes(x));
+}
+
+/** ตัวเลือกตำแหน่งลงนามของแต่ละขั้น (รวมตำแหน่งเดิมที่บันทึกไว้) */
+function adminPositionOptions(a) {
+  const out = [];
+  const add = (p) => { const s = String(p || '').trim(); if (s && !out.includes(s)) out.push(s); };
+  let base = '';
+  for (const lv of [1, 2, 3]) {
+    const c = (adminApprovers.value[lv] || []).find((x) => Number(x.id) === Number(a && a.by));
+    if (c && c.position) { base = c.position; break; }
+  }
+  add(a && a.position);
+  for (const o of approvePositionOptions(base || (a && a.position) || '')) add(o);
+  if (!out.length) add('ไม่ระบุตำแหน่ง');
+  return out;
+}
+
+function candidateName(lv, id) {
+  const c = (adminApprovers.value[lv] || []).find((x) => Number(x.id) === Number(id));
+  return c ? (c.name || '') : '';
+}
+/** ชื่อผู้อนุมัติ "ตามสายเดิม" ของคำขอใบนี้ (ก่อนถูก override) */
+function defaultApproverText(lv) {
+  const pub = approversPublic.value || {};
+  const pp = pub.perPerson && pub.perPerson[String(lv)];
+  const uid = String((props.record && props.record.user_id) || '');
+  if (pp && Number(pp[uid])) {
+    return candidateName(lv, pp[uid]) || ('รหัส ' + pp[uid]);
+  }
+  const ids = (pub.approvers && pub.approvers[String(lv)]) || [];
+  const names = ids.map((id) => candidateName(lv, id) || ('รหัส ' + id)).filter(Boolean);
+  return names.length ? names.join(', ') : 'ตามที่ตั้งค่าไว้';
+}
+
+async function loadAdminEdit() {
+  if (!props.record || !isAdminUser.value) return;
+  const seq = ++adminLoadSeq;
+  adminChosen.value = {
+    1: props.record.chosen_level1_id ? String(props.record.chosen_level1_id) : '',
+    2: props.record.chosen_level2_id ? String(props.record.chosen_level2_id) : '',
+    3: props.record.chosen_level3_id ? String(props.record.chosen_level3_id) : '',
+  };
+  const list = Array.isArray(props.record.approvals) ? props.record.approvals : [];
+  adminAppr.value = list
+    .map((a) => ({
+      level: Number(a.level) || 0,
+      by: a.by || null,
+      name: a.name || '',
+      position: a.position || '',
+      note: a.note || '',
+      choices: initialAdminChoices(Number(a.level) || 0, a),
+    }))
+    .sort((x, y) => x.level - y.level);
+  adminApprovers.value = { 1: [], 2: [], 3: [] };
+  adminLoaded.value = true;
+  try {
+    const pub = await api.get('/leave-approvers-public');
+    if (seq === adminLoadSeq) approversPublic.value = pub;
+  } catch { /* ใช้ข้อความเริ่มต้น */ }
+  for (const lv of recordChain.value) {
+    try {
+      const d = await api.get('/leave/approver-candidates?scope=' + encodeURIComponent(props.scope) + '&level=' + lv);
+      if (seq !== adminLoadSeq) break;
+      adminApprovers.value = { ...adminApprovers.value, [lv]: d.approvers || [] };
+    } catch {
+      if (seq === adminLoadSeq) adminApprovers.value = { ...adminApprovers.value, [lv]: [] };
+    }
+  }
+}
+
 /* ---------- โหลดข้อมูลประกอบ ---------- */
 onMounted(async () => {
   const jobs = [
@@ -111,6 +244,7 @@ onMounted(async () => {
         .catch(() => {}),
     );
   }
+  if (isEdit.value && isAdminUser.value) jobs.push(loadAdminEdit());
   await Promise.all(jobs);
 
   // เติม "ลาครั้งสุดท้าย" จากประวัติ เฉพาะตอนสร้างใหม่
@@ -134,6 +268,12 @@ watch(() => [props.record, props.mode], () => {
   f.value = blank();
   attachment.value = null;
   attachmentName.value = '';
+  adminAppr.value = [];
+  adminChosen.value = { 1: '', 2: '', 3: '' };
+  adminApprovers.value = { 1: [], 2: [], 3: [] };
+  approversPublic.value = null;
+  adminLoaded.value = false;
+  if (isEdit.value && isAdminUser.value) loadAdminEdit();
 });
 
 /* ---------- ตารางสถิติการลาในแบบฟอร์ม ---------- */
@@ -222,6 +362,26 @@ async function save() {
   // เหตุผลมีเฉพาะลากิจ/ลาป่วย/ลาบวช
   if (showReason.value && v.reason.trim()) fd.append('reason', v.reason.trim());
   if (attachment.value) fd.append('attachment', attachment.value);
+
+  /*
+   * admin แก้ไขขั้นตอนอนุมัติ (22 ธ.ค. 2569)
+   *   · approval_data = ผลการพิจารณาของขั้นที่อนุมัติแล้ว (note/position/choices)
+   *   · chosen_level1_id/2/3 = ผู้อนุมัติของขั้นที่ยังไม่อนุมัติ (0/ว่าง = ตามสายเดิม)
+   *   ส่งเฉพาะ admin + edit เท่านั้น — ผู้ใช้ทั่วไปไม่แตะข้อมูลอนุมัติ
+   */
+  if (props.record && isAdminUser.value && adminLoaded.value) {
+    if (adminAppr.value.length) {
+      fd.append('approval_data', JSON.stringify(adminAppr.value.map((a) => ({
+        level: a.level,
+        note: a.note,
+        position: a.position,
+        choices: a.choices,
+      }))));
+    }
+    fd.append('chosen_level1_id', adminChosen.value[1] || '');
+    fd.append('chosen_level2_id', adminChosen.value[2] || '');
+    fd.append('chosen_level3_id', adminChosen.value[3] || '');
+  }
 
   busy.value = true;
   try {
@@ -443,6 +603,100 @@ const inputStyle = { width: '100%', padding: '8px', border: '1px solid #d1d5db',
           </option>
         </select>
       </div>
+
+      <!-- ---------- admin: กำหนดผู้อนุมัติ (เฉพาะขั้นที่ยังไม่อนุมัติ) ---------- -->
+      <template v-if="isEdit && isAdminUser">
+        <div class="form-group full" style="margin-top: 8px; padding-top: 8px; border-top: 2px solid #e5e7eb">
+          <div style="font-weight: 700; text-decoration: underline">การกำหนดผู้อนุมัติ (แก้ไขโดยผู้ดูแลระบบ)</div>
+          <div class="hint" style="margin-top: 4px; color: #b45309">
+            เปลี่ยนผู้อนุมัติได้เฉพาะขั้นที่ยังไม่ได้รับการอนุมัติ — ขั้นที่อนุมัติแล้วจะคงผู้พิจารณาและผลการอนุมัติเดิมไว้
+          </div>
+        </div>
+        <div
+          v-for="lv in recordChain"
+          :key="'lf-chg-' + lv"
+          class="form-group full"
+          :style="{ border: '1px solid #e2e8f0', borderRadius: '8px', padding: '10px 12px', background: '#f8fafc' }"
+        >
+          <div style="font-weight: 600; margin-bottom: 4px">
+            ขั้นที่ {{ lv }} — {{ LEAVE_STEP_LABELS[lv] || ('ขั้นที่ ' + lv) }}
+          </div>
+          <template v-if="approvedByLevel[lv]">
+            <div style="font-size: 14px">
+              อนุมัติแล้วโดย <b>{{ approvedByLevel[lv].name || '-' }}</b>
+              <span v-if="approvedByLevel[lv].at" class="hint"> ({{ approvedByLevel[lv].at }})</span>
+            </div>
+          </template>
+          <template v-else>
+            <select
+              :id="'lf-admin-chosen-' + lv"
+              v-model="adminChosen[lv]"
+              :disabled="!canChangeApprovers"
+              :style="{ ...inputStyle, width: '100%' }"
+            >
+              <option value="">— ตามสายเดิม (ไม่เปลี่ยน) —</option>
+              <option v-for="c in (adminApprovers[lv] || [])" :key="c.id" :value="String(c.id)">
+                {{ c.name }}{{ c.position ? ' · ' + c.position : '' }}
+              </option>
+            </select>
+            <div class="hint" style="margin-top: 4px">
+              ตามสายเดิม: {{ defaultApproverText(lv) }}
+              <span v-if="!canChangeApprovers"> · เปลี่ยนได้เฉพาะคำขอที่ยังรออนุมัติ</span>
+            </div>
+          </template>
+        </div>
+
+        <!-- admin: ผลการพิจารณาของขั้นที่อนุมัติแล้ว -->
+        <template v-if="adminAppr.length">
+          <div class="form-group full" style="margin-top: 8px; padding-top: 8px; border-top: 2px solid #e5e7eb">
+            <div style="font-weight: 700; text-decoration: underline">ผลการพิจารณา (แก้ไขโดยผู้ดูแลระบบ)</div>
+            <div class="hint" style="margin-top: 4px; color: #b45309">
+              ใช้แก้ปุ่มติ๊ก อนุญาต/ไม่อนุญาต · ตำแหน่งที่ลงนาม · ข้อความความเห็น — บันทึกแล้วการอนุมัติเดิมยังคงอยู่ (ผู้พิจารณา/วันที่เดิมไม่เปลี่ยน)
+            </div>
+          </div>
+          <div
+            v-for="a in adminAppr"
+            :key="'lf-ap-' + a.level"
+            class="form-group full lf-admin-appr"
+            :style="{ border: '1px solid #e2e8f0', borderRadius: '8px', padding: '10px 12px', marginBottom: '10px', background: '#f8fafc' }"
+          >
+            <div style="font-weight: 600; margin-bottom: 6px">
+              ขั้นที่ {{ a.level }} — {{ LEAVE_STEP_LABELS[a.level] || ('ขั้นที่ ' + a.level) }} — {{ a.name || '-' }}
+            </div>
+            <div class="lf-admin-opts" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px 10px">
+              <label
+                v-for="opt in adminChoicesFor(a)"
+                :key="opt"
+                style="display: flex; align-items: flex-start; gap: 6px; font-size: 14px; line-height: 1.45; cursor: pointer"
+              >
+                <input
+                  type="checkbox"
+                  :id="'lf-ap-' + a.level + '-' + opt"
+                  :checked="a.choices.includes(opt)"
+                  @change="toggleAdminChoice(a, opt, $event.target.checked)"
+                />
+                <span>{{ opt }}</span>
+              </label>
+            </div>
+            <div style="margin-top: 8px">
+              <label style="font-size: 13px; color: #334155">ข้อความความเห็น</label>
+              <textarea
+                :id="'lf-ap-note-' + a.level"
+                v-model="a.note"
+                rows="2"
+                :style="{ ...inputStyle, width: '100%', resize: 'vertical' }"
+              ></textarea>
+            </div>
+            <div style="margin-top: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+              <label style="font-size: 13px; color: #334155">ตำแหน่งที่ลงนาม</label>
+              <select :id="'lf-ap-pos-' + a.level" v-model="a.position" style="min-width: 320px; font-size: 14px">
+                <option value="">— ใช้ตำแหน่งเดิมของผู้พิจารณา —</option>
+                <option v-for="p in adminPositionOptions(a)" :key="p" :value="p">{{ p }}</option>
+              </select>
+            </div>
+          </div>
+        </template>
+      </template>
     </div>
 
     <template #footer>
