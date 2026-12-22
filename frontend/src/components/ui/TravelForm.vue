@@ -111,6 +111,9 @@ function loadAdminApprovals(rec) {
       level: Number(a.level) || 0,
       name: a.name || '',
       position: a.position || '',
+      at: a.at || '',
+      /** วันที่พิจารณา (ISO YYYY-MM-DD) สำหรับช่อง ThaiDateField — แก้เฉพาะวันที่ ไม่แตะเวลา/ส่วนอื่น */
+      atDate: String(a.at || '').slice(0, 10),
       choices: Array.isArray(n.choices) ? n.choices.map(String) : [],
       reasons: n.reasonMap && typeof n.reasonMap === 'object' ? { ...n.reasonMap } : {},
     };
@@ -629,6 +632,12 @@ function submit() {
         level: a.level,
         position: a.position || '',
         note: JSON.stringify({ choices: a.choices, reasonMap }),
+        // admin แก้ "วันที่พิจารณา" ของแต่ละขั้น (22 ธ.ค. 2569) — คงเวลาเดิมไว้ถ้ามี
+        at: a.atDate
+          ? (String(a.atDate).slice(0, 10) + (/^\d{4}-\d{2}-\d{2}/.test(String(a.at || '')) && String(a.at).length > 10
+            ? String(a.at).slice(10)
+            : ' 00:00:00'))
+          : '',
       };
     })
     : undefined;
@@ -1035,6 +1044,10 @@ const checkboxStyle = { width: '16px', height: '16px', flexShrink: '0', vertical
               <option value="">— ใช้ตำแหน่งเดิมของผู้พิจารณา —</option>
               <option v-for="p in adminPosOptions" :key="p" :value="p">{{ p }}</option>
             </select>
+          </div>
+          <div style="margin-top: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+            <label style="font-size: 13px; color: #334155">วันที่พิจารณา</label>
+            <ThaiDateField :id="'tf-ap-date-' + a.level" v-model="a.atDate" />
           </div>
         </div>
       </template>

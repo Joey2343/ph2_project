@@ -1935,6 +1935,11 @@ ph2_project/
       อนุญาต · ไม่อนุญาต · อนุมัติ · ไม่อนุมัติ · สถานศึกษา: 4 ตัวเลือกแรก/อนุญาต)
     · ช่องเหตุผลของตัวเลือกที่ขึ้นต้นด้วย "ไม่" (`#tf-ap-reason-<level>-<ตัวเลือก>`)
     · เลือกตำแหน่งลงนาม (`#tf-ap-pos-<level>` · `approvePositionOptions`)
+    · **วันที่พิจารณา** (`#tf-ap-date-<level>` · `ThaiDateField` v-model `a.atDate` — ผู้ใช้สั่ง 22 ธ.ค. 2569)
+      · ส่ง `at` = วันที่ใหม่ + เวลาเดิม (`YYYY-MM-DD HH:MM:SS`) ไปกับ `approval_data`
+      · backend อัปเดตเฉพาะ `entry.at` (ตรวจรูปแบบ `YYYY-MM-DD` หรือ `YYYY-MM-DD HH:MM:SS`) — ไม่กระทบ
+        ผู้พิจารณา/ชื่อ/ลายเซ็น/ตำแหน่ง/ข้อความ/ตัวเลือก/สถานะ/ขั้นอนุมัติ/วันที่เดินทาง/ฟิลด์อื่นของคำขอ
+      · ใช้ได้ทั้ง `✎ แก้ไขคำขอไปราชการ` และ `✎ แก้ไขคำขอไปราชการ (สถานศึกษา)` (component เดียวกัน)
   - ส่งกลับเป็น `approval_data` = `[{ level, note, position }]` · เซิร์ฟเวอร์
     (`isAdmin && b.approval_data !== undefined`) รวมเข้ากับ `approval_data` เดิม **โดยคงผู้พิจารณา/เวลาเดิม**
     เปลี่ยนเฉพาะ `note` (JSON `{choices, reasonMap}`) กับ `position`

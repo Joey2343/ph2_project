@@ -65,8 +65,8 @@ function check(ok, name, detail = '') {
       'ทดสอบ/' + stamp, owner, 'ทดสอบแก้ไขโดยแอดมิน', 'อ.ลอง', '2026-12-08', '2026-12-08', 1, 0, '',
       'approved', 2,
       JSON.stringify([
-        { level: 1, by: owner, name: 'ผู้ทดสอบ', title: 'นาย', position: 'เจ้าหน้าที่', at: '2026-12-06 09:00:00', note: approvalNote },
-        { level: 2, by: owner, name: 'ผู้ทดสอบ', title: 'นาย', position: 'เจ้าหน้าที่', at: '2026-12-06 10:00:00', note: approvalNote },
+        { level: 1, by: owner, name: 'ผู้ทดสอบ', title: 'นาย', position: 'เจ้าหน้าที่', signature: 'staff/old1.png', at: '2026-12-06 09:00:00', note: approvalNote },
+        { level: 2, by: owner, name: 'ผู้ทดสอบ', title: 'นาย', position: 'เจ้าหน้าที่', signature: 'staff/old2.png', at: '2026-12-06 10:00:00', note: approvalNote },
       ]),
       JSON.stringify({ dates: ['2026-12-08'], companions: 0, expense_type: 'none' }),
       '2026-12-06 08:00:00'
@@ -103,8 +103,8 @@ function check(ok, name, detail = '') {
       date_to: '2026-12-10',
       form_data: { dates: ['2026-12-09', '2026-12-10'], companions: 0 },
       approval_data: [
-        { level: 1, note: newNote, position: 'รองผู้อำนวยการสำนักงานเขตพื้นที่การศึกษาประถมศึกษาแพร่ เขต 2' },
-        { level: 2, note: newNote, position: 'ผู้อำนวยการสำนักงานเขตพื้นที่การศึกษาประถมศึกษาแพร่ เขต 2' },
+        { level: 1, note: newNote, position: 'รองผู้อำนวยการสำนักงานเขตพื้นที่การศึกษาประถมศึกษาแพร่ เขต 2', at: '2026-12-07 14:30:00' },
+        { level: 2, note: newNote, position: 'ผู้อำนวยการสำนักงานเขตพื้นที่การศึกษาประถมศึกษาแพร่ เขต 2', at: '2026-12-08 09:15:00' },
       ],
     });
     check(r2.status === 200 && r2.body.ok, 'PUT พร้อม approval_data สำเร็จ', JSON.stringify(r2.body).slice(0, 180));
@@ -112,12 +112,23 @@ function check(ok, name, detail = '') {
     let arr = [];
     try { arr = JSON.parse(row2.approval_data || '[]'); } catch (e) { arr = []; }
     const lv1 = arr.find((x) => Number(x.level) === 1) || {};
+    const lv2 = arr.find((x) => Number(x.level) === 2) || {};
     let n1 = {};
     try { n1 = JSON.parse(lv1.note || '{}'); } catch (e) { n1 = {}; }
     check(Array.isArray(n1.choices) && n1.choices.includes('อนุญาต') && n1.choices.includes('อนุมัติ'),
       'ติ๊กผลการพิจารณาของขั้นที่ 1 ถูกบันทึก', JSON.stringify(n1));
     check(String(lv1.position || '').includes('รองผู้อำนวยการ'), 'ตำแหน่งลงนามขั้นที่ 1 ถูกบันทึก', JSON.stringify(lv1.position));
     check(Number(lv1.by) === Number(owner), 'ยังคงผู้พิจารณาคนเดิม (ไม่ถูกเขียนทับ)', JSON.stringify(lv1.by));
+
+    console.log('');
+    console.log('②.1 admin แก้ "วันที่พิจารณา" ของทั้ง 2 ขั้น โดยไม่กระทบส่วนอื่น');
+    check(lv1.at === '2026-12-07 14:30:00' && lv2.at === '2026-12-08 09:15:00',
+      'วันที่พิจารณาของขั้นที่ 1/2 ถูกแก้ตามที่ส่ง (at)',
+      JSON.stringify({ at1: lv1.at, at2: lv2.at }));
+    check(lv1.signature === 'staff/old1.png' && lv2.signature === 'staff/old2.png' &&
+      lv1.title === 'นาย' && lv2.title === 'นาย' && lv1.name === 'ผู้ทดสอบ' && lv2.name === 'ผู้ทดสอบ',
+      'ข้อมูลอื่นของ approval_data (ลายเซ็น/คำนำหน้า/ชื่อ) ไม่ถูกกระทบ',
+      JSON.stringify({ s1: lv1.signature, s2: lv2.signature, t1: lv1.title, t2: lv2.title }));
     check(arr.length === 2, 'จำนวนขั้นยังเท่าเดิม', JSON.stringify(arr.length));
 
     console.log('');

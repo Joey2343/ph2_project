@@ -1121,6 +1121,14 @@ router.put('/travel/:id', auth.requireAuth, uploadTravelDyn.single('attachment')
         if (!entry) continue;
         if (p.note !== undefined) entry.note = String(p.note || '').slice(0, 2000);
         if (p.position !== undefined) entry.position = String(p.position || '').slice(0, 300);
+        // admin แก้ "วันที่พิจารณา" ของขั้นนั้น (22 ธ.ค. 2569) — รับ YYYY-MM-DD หรือ YYYY-MM-DD HH:MM:SS
+        // คงผู้พิจารณา/ชื่อ/ลายเซ็น/ตำแหน่ง/หมายเหตุ/ตัวเลือกอื่น ๆ เดิมไว้ทั้งหมด
+        if (p.at !== undefined) {
+          const rawAt = String(p.at || '').trim();
+          const mAt = rawAt.match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}:\d{2}))?$/);
+          if (mAt) entry.at = mAt[1] + ' ' + (mAt[2] || '00:00:00');
+          else if (!rawAt) entry.at = '';
+        }
       }
       await db.prepare('UPDATE travel_requests SET approval_data = ? WHERE id = ?').run(JSON.stringify(arr), id);
     }

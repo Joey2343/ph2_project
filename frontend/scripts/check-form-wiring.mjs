@@ -2547,6 +2547,24 @@ check(/test-leave-admin-edit/.test(verifyLeaveAdminSrc) &&
   existsSync(join(ROOT, '..', 'backend', 'scripts', 'test-leave-admin-edit.js')),
   'มีเทสต์ test-leave-admin-edit ใน npm run verify');
 
+/* ── [85] แก้ไขคำขอไปราชการ: admin แก้ "วันที่พิจารณา" ของขั้นที่ 1/2/3 (ผู้ใช้สั่ง 22 ธ.ค. 2569) ── */
+console.log('\n[85] ✎ แก้ไขคำขอไปราชการ (สพป./สถานศึกษา): admin แก้ "วันที่พิจารณา" ของแต่ละขั้นได้');
+
+const travelFormDateSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'TravelForm.vue'), 'utf8');
+const reqTravelDateSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'requests.js'), 'utf8');
+check(/at: a\.at \|\| '',/.test(travelFormDateSrc) &&
+  /atDate: String\(a\.at \|\| ''\)\.slice\(0, 10\)/.test(travelFormDateSrc) &&
+  /<ThaiDateField :id="'tf-ap-date-' \+ a\.level" v-model="a\.atDate" \/>/.test(travelFormDateSrc) &&
+  /วันที่พิจารณา/.test(travelFormDateSrc),
+  'TravelForm: การ์ดผลการพิจารณาแต่ละขั้นมีช่อง ThaiDateField "วันที่พิจารณา" (id tf-ap-date-<level>)');
+check(/at: a\.atDate[\s\S]{0,260}?String\(a\.atDate\)\.slice\(0, 10\)/.test(travelFormDateSrc) &&
+  /String\(a\.at\)\.length > 10[\s\S]{0,120}?String\(a\.at\)\.slice\(10\)/.test(travelFormDateSrc) &&
+  /approval_data: approvalPatch/.test(travelFormDateSrc),
+  'TravelForm: ส่ง at (วันที่ + เวลาเดิม) ไปกับ approval_data โดยไม่แตะฟิลด์อื่น');
+check(/if \(p\.at !== undefined\) \{[\s\S]{0,300}?const mAt = rawAt\.match\(\/\^\(\\d\{4\}-\\d\{2\}-\\d\{2\}\)\(\?:\[ T\]\(\\d\{2\}:\\d\{2\}:\\d\{2\}\)\)\?\$\/\)[\s\S]{0,160}?entry\.at = mAt\[1\] \+ ' ' \+ \(mAt\[2\] \|\| '00:00:00'\)/.test(reqTravelDateSrc) &&
+  /entry\.at = ''/.test(reqTravelDateSrc),
+  'backend: PUT /travel/:id รับ approval_data[].at (YYYY-MM-DD หรือ YYYY-MM-DD HH:MM:SS) อัปเดตเฉพาะ entry.at');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);
