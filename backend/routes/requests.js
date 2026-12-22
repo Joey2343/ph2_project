@@ -1683,7 +1683,7 @@ router.put('/leaves/:id/approve', auth.requireAuth, async (req, res) => {
   /*
    * ตำแหน่งที่เลือกจากหน้าต่าง "ยืนยันการดำเนินการ" (ผู้ใช้สั่ง 10 พ.ย. 2569)
    *   ใช้แทน position ของบัญชีผู้ใช้ตอนบันทึกลง approval_data
-   *   (เหมือนเส้นทางอนุมัติไปราชการ — เลือก "ปฏิบัติหน้าที่ราชการแทน..." ได้)
+   *   (เหมือนเส้นทางอนุมัติไปราชการ — เลือก "ปฏิบัติราชการแทน..." ได้)
    */
   const approver = position ? Object.assign({}, req.user, { position: String(position) }) : req.user;
   const id = Number(req.params.id);

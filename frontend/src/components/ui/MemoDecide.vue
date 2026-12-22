@@ -183,7 +183,7 @@ const posOptions = computed(() => {
   const p = (Auth.user?.position || '').trim();
   const DIRECTOR = 'ผู้อำนวยการสำนักงานเขตพื้นที่การศึกษาประถมศึกษาแพร่ เขต 2';
   if (p.includes(DIRECTOR) && !p.includes('รอง')) {
-    return [DIRECTOR, `${DIRECTOR} ปฏิบัติหน้าที่ราชการแทนเลขาธิการ กพฐ.`];
+    return [DIRECTOR, `${DIRECTOR} ปฏิบัติราชการแทน เลขาธิการคณะกรรมการการศึกษาขั้นพื้นฐาน`];
   }
   if (p.includes(`รอง${DIRECTOR}`)) {
     return [
