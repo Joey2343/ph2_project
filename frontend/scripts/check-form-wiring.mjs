@@ -2569,6 +2569,45 @@ check(/if \(p\.at !== undefined\) \{[\s\S]{0,300}?const mAt = rawAt\.match\(\/\^
   /entry\.at = ''/.test(reqTravelDateSrc),
   'backend: PUT /travel/:id รับ approval_data[].at (YYYY-MM-DD หรือ YYYY-MM-DD HH:MM:SS) อัปเดตเฉพาะ entry.at');
 
+/* ── [86] หนังสือรับสถานศึกษา: ป้ายระดับความสำคัญก่อนเรื่อง + สถานะ 🔒 ลับ กระพริบช้า ๆ (ผู้ใช้สั่ง 23 ธ.ค. 2569) ── */
+console.log('\n[86] หนังสือรับสถานศึกษา: ป้ายระดับความสำคัญก่อนเรื่อง + สถานะ 🔒 ลับ กระพริบช้า ๆ');
+
+const docsPagePrioritySrc = readFileSync(join(ROOT, 'src', 'pages', 'DocumentsPage.vue'), 'utf8');
+const docsLibPrioritySrc = readFileSync(join(ROOT, 'src', 'lib', 'documents.js'), 'utf8');
+check(/export const DOC_PRIORITY_META = \{[\s\S]{0,260}?normal: \{ label: 'ปกติ', color: '#10b981' \}[\s\S]{0,120}?urgent: \{ label: 'ด่วน', color: '#f59e0b' \}[\s\S]{0,140}?very_urgent: \{ label: 'ด่วนมาก', color: '#f97316' \}[\s\S]{0,140}?most_urgent: \{ label: 'ด่วนที่สุด', color: '#ef4444' \}/.test(docsLibPrioritySrc) &&
+  /export function docPriorityMeta\(priority\)/.test(docsLibPrioritySrc) &&
+  /return \{ key: 'normal', \.\.\.DOC_PRIORITY_META\.normal \}/.test(docsLibPrioritySrc),
+  'documents.js: DOC_PRIORITY_META/docPriorityMeta ครบ 4 ระดับ พร้อมสีเดียวกับฟอร์มส่งหนังสือ');
+{
+  const mod = await import('../src/lib/documents.js');
+  const meta = mod.docPriorityMeta ? mod.docPriorityMeta('most_urgent') : {};
+  const fallback = mod.docPriorityMeta ? mod.docPriorityMeta('') : {};
+  check(meta.label === 'ด่วนที่สุด' && meta.color === '#ef4444' && meta.key === 'most_urgent' &&
+    fallback.label === 'ปกติ' && fallback.color === '#10b981',
+    'docPriorityMeta: คืนป้าย/สีถูกต้อง และค่าไม่รู้จัก/ว่างตกเป็น ปกติ',
+    JSON.stringify({ meta, fallback }));
+}
+check(/import \{ docTypeMeta, parseFiles, docPriorityMeta \} from '\.\.\/lib\/documents\.js'/.test(docsPagePrioritySrc) &&
+  /function priorityOf\(r\) \{\s*\n\s*return docPriorityMeta\(r && r\.priority\);/.test(docsPagePrioritySrc) &&
+  /if \(t === 'incoming' && isSchoolUser\.value\) \{\s*\n\s*cols\.push\(\{ key: 'title', label: 'เรื่อง', kind: 'subject' \}\)/.test(docsPagePrioritySrc) &&
+  /if \(isSchoolUser\.value && Number\(r\.is_secret\) === 1\) return \{ \.\.\.base, secret: true \}/.test(docsPagePrioritySrc),
+  'DocumentsPage: ใช้ป้ายระดับความสำคัญเฉพาะแท็บ incoming ของสถานศึกษา + สถานะลับเฉพาะหนังสือลับในหนังสือรับสถานศึกษา');
+check(/<template v-else-if="c\.kind === 'subject'">/.test(docsPagePrioritySrc) &&
+  /class="priority-badge"/.test(docsPagePrioritySrc) &&
+  /:class="'p-' \+ priorityOf\(r\)\.key"/.test(docsPagePrioritySrc) &&
+  /:style="\{ background: priorityOf\(r\)\.color \}"/.test(docsPagePrioritySrc) &&
+  /\{\{ priorityOf\(r\)\.label \}\}[\s\S]{0,80}?<span class="subject-text">\{\{ r\.title \}\}<\/span>/.test(docsPagePrioritySrc),
+  'DocumentsPage template: ป้ายระดับความสำคัญแสดงก่อนชื่อเรื่อง (r.title)');
+check(/<template v-else-if="c\.cell && c\.cell\(r\)\.secret">/.test(docsPagePrioritySrc) &&
+  /<div class="status-stack">[\s\S]{0,120}?<span class="secret-status">🔒 ลับ<\/span>/.test(docsPagePrioritySrc),
+  'DocumentsPage template: หนังสือลับแสดงป้าย 🔒 ลับ เหนือสถานะอ่าน/ใหม่');
+check(/font-size: 8\.5px;/.test(docsPagePrioritySrc) &&
+  /@keyframes priorityBlinkSlow \{[\s\S]{0,120}?0%, 100% \{ opacity: 1; \}[\s\S]{0,80}?50% \{ opacity: \.35; \}/.test(docsPagePrioritySrc) &&
+  /\.priority-badge\.p-very_urgent,\s*\n\.priority-badge\.p-most_urgent \{\s*\n\s*animation: priorityBlinkSlow 2\.4s ease-in-out infinite;/.test(docsPagePrioritySrc) &&
+  /\.secret-status \{[\s\S]{0,360}?animation: priorityBlinkSlow 2\.4s ease-in-out infinite;/.test(docsPagePrioritySrc) &&
+  /@media \(prefers-reduced-motion: reduce\) \{[\s\S]{0,200}?\.secret-status \{ animation: none; \}/.test(docsPagePrioritySrc),
+  'CSS: ป้ายเล็กลง 70% · ด่วนมาก/ด่วนที่สุด และ 🔒 ลับ กระพริบช้า 2.4 วินาที + เคารพ reduced-motion');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);

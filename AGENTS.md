@@ -2084,6 +2084,17 @@ ph2_project/
   - ปุ่ม ✎ (`openEditForm` ใน `DocumentsPage.vue`): แถวในแท็บ `incoming` / `incoming_reg` ที่ `doc_type=outgoing` และ
     `sender_type=school` → เปิด `openIncomingForm(row)` (`▼ ลงทะเบียนรับหนังสือ`) แทน `openOutgoingForm(row)`
   - เทสต์: `frontend/scripts/check-form-wiring.mjs` หัวข้อ [70]
+- **หนังสือรับของสถานศึกษา (`▼ หนังสือรับ`): ป้ายระดับความสำคัญก่อนเรื่อง + สถานะ 🔒 ลับ กระพริบช้า ๆ**
+  (ผู้ใช้สั่ง 23 ธ.ค. 2569)
+  - `frontend/src/lib/documents.js`: `DOC_PRIORITY_META` + `docPriorityMeta()` — ปกติ `#10b981` · ด่วน `#f59e0b` ·
+    ด่วนมาก `#f97316` · ด่วนที่สุด `#ef4444` (ค่าเดียวกับปุ่มในฟอร์มส่งหนังสือ) · ค่าว่าง/ไม่รู้จัก → ปกติ
+  - `DocumentsPage.vue` (เฉพาะ `currentType === 'incoming' && isSchoolUser`):
+    · คอลัมน์ "เรื่อง" ใช้ `kind: 'subject'` → ป้าย `.priority-badge` แสดงก่อน `r.title` (ทุกแถว รวม ปกติ)
+    · คอลัมน์ "สถานะ" ของแถว `is_secret = 1` → คืน `{ ...base, secret: true }` → แสดงป้าย `🔒 ลับ` เหนือสถานะอ่าน/ใหม่
+    · CSS: ป้ายระดับความสำคัญเล็กลง ~70% (`font-size: 8.5px`) · `.p-very_urgent`/`.p-most_urgent` และ `.secret-status`
+      กระพริบช้า `priorityBlinkSlow 2.4s ease-in-out infinite` (opacity 1 → .35 → 1) · `prefers-reduced-motion` ปิด animation
+  - ไม่แก้ฝั่ง backend (บันทึก `priority` อยู่แล้วใน `POST/PUT /documents`; `GET /my-incoming` ส่ง `d.*` รวม priority/is_secret)
+  - เทสต์: `frontend/scripts/check-form-wiring.mjs` หัวข้อ [86]
 - **`▭ ทะเบียนหนังสือส่ง`: ปุ่ม "▲ ส่งหนังสือไปสถานศึกษา" ในคอลัมน์จัดการ + ดึงข้อมูลรายการมาเติมอัตโนมัติ**
   (ผู้ใช้สั่ง 22 ธ.ค. 2569)
   - ปุ่ม `.doc-send-from-reg-btn` แสดงทุกแถวเมื่อ `currentType === 'outgoing_reg'` ใน `DocumentsPage.vue` → เรียก `sendFromRegistry(r)` → `DocumentsView.openSendFromRegistry(r)`

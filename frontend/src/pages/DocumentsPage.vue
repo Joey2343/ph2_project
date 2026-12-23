@@ -30,7 +30,7 @@ import api from '../api/client.js';
 import { UI } from '../ui/ui.js';
 import { Auth } from '../stores/auth.js';
 import { DocumentsView } from '../views/DocumentsView.js';
-import { docTypeMeta, parseFiles } from '../lib/documents.js';
+import { docTypeMeta, parseFiles, docPriorityMeta } from '../lib/documents.js';
 import { applyRow, removeRow } from '../lib/row-update.js';
 import { printHonorFile } from '../lib/documents-form.js';
 import AppModal from '../components/ui/AppModal.vue';
@@ -923,6 +923,14 @@ function filesOf(r) {
 }
 
 /**
+ * ป้ายระดับความสำคัญของหนังสือ (แสดงในแท็บ ▼ หนังสือรับ ของสถานศึกษา — ผู้ใช้สั่ง 23 ธ.ค. 2569)
+ *   ใช้ค่า/สีเดียวกับปุ่มระดับความสำคัญในฟอร์มส่งหนังสือ (DocumentsView.js)
+ */
+function priorityOf(r) {
+  return docPriorityMeta(r && r.priority);
+}
+
+/**
  * เปิดหน้าต่างดูไฟล์แนบทั้งหมดของหนังสือ 1 ฉบับ (ผู้ใช้สั่ง 3 ธ.ค. 2569)
  *   คอลัมน์ "ไฟล์" แสดงไอค่อนเอกสาร + จำนวนไฟล์ → คลิกแล้วเห็นทุกไฟล์ในเอกสารนั้น
  *   (เดิมเป็นลิงก์ "เปิดไฟล์" ที่เปิดไฟล์เดียวตามแท็บ — เปลี่ยนเป็นดูทุกไฟล์)
@@ -969,14 +977,19 @@ const columns = computed(() => {
     cols.unshift({
       key: 'is_read',
       label: 'สถานะ',
-      cell: (r) =>
-        r.status === 'returned'
-          ? { text: '↩ ส่งกลับเพื่อแก้ไขแล้ว', color: '#b45309', bold: true }
-          : r.is_read === undefined
-            ? { text: '-', color: '#94a3b8' }
-            : r.is_read
-              ? { text: '● อ่านแล้ว', color: '#10b981', bold: true }
-              : { text: '🆕 ใหม่', color: '#f59e0b', bold: true },
+      cell: (r) => {
+        const base =
+          r.status === 'returned'
+            ? { text: '↩ ส่งกลับเพื่อแก้ไขแล้ว', color: '#b45309', bold: true }
+            : r.is_read === undefined
+              ? { text: '-', color: '#94a3b8' }
+              : r.is_read
+                ? { text: '● อ่านแล้ว', color: '#10b981', bold: true }
+                : { text: '🆕 ใหม่', color: '#f59e0b', bold: true };
+        // หนังสือลับของสถานศึกษา: แสดงสถานะ 🔒 ลับ เหนือสถานะอ่าน/ใหม่ (ผู้ใช้สั่ง 23 ธ.ค. 2569)
+        if (isSchoolUser.value && Number(r.is_secret) === 1) return { ...base, secret: true };
+        return base;
+      },
     });
   }
 
@@ -1047,7 +1060,12 @@ const columns = computed(() => {
     });
   }
 
-  cols.push({ key: 'title', label: 'เรื่อง' });
+  // เรื่อง: ของสถานศึกษาในแท็บ ▼ หนังสือรับ มีป้ายระดับความสำคัญแสดงก่อนชื่อเรื่อง (ผู้ใช้สั่ง 23 ธ.ค. 2569)
+  if (t === 'incoming' && isSchoolUser.value) {
+    cols.push({ key: 'title', label: 'เรื่อง', kind: 'subject' });
+  } else {
+    cols.push({ key: 'title', label: 'เรื่อง' });
+  }
 
   if (t === 'honor') {
     cols.push({ key: 'honor_signer', label: 'ผู้ลงนาม', cell: (r) => ({ text: r.signer_name || '-' }) });
@@ -1332,6 +1350,24 @@ function showAllYears() {
                 :class="r.cert_status === 'เสร็จแล้ว' ? 'done' : 'processing'"
                 >{{ c.cell(r).cert }}</span
               >
+
+              <!-- ---------- เรื่อง (หนังสือรับของสถานศึกษา): ป้ายระดับความสำคัญก่อนชื่อเรื่อง ---------- -->
+              <template v-else-if="c.kind === 'subject'">
+                <span
+                  class="priority-badge"
+                  :class="'p-' + priorityOf(r).key"
+                  :style="{ background: priorityOf(r).color }"
+                  >{{ priorityOf(r).label }}</span
+                ><span class="subject-text">{{ r.title }}</span>
+              </template>
+
+              <!-- ---------- สถานะหนังสือรับของสถานศึกษา: 🔒 ลับ (กระพริบช้า ๆ) + อ่าน/ใหม่ ---------- -->
+              <template v-else-if="c.cell && c.cell(r).secret">
+                <div class="status-stack">
+                  <span class="secret-status">🔒 ลับ</span>
+                  <span :style="{ color: c.cell(r).color, fontWeight: c.cell(r).bold ? 600 : '' }">{{ c.cell(r).text }}</span>
+                </div>
+              </template>
 
               <!-- ---------- คอลัมน์ "ถึง" (ย่อเมื่อเกิน 3 รายการ · คลิกดูทั้งหมด) ---------- -->
               <template v-else-if="c.kind === 'toOrg'">
@@ -1760,5 +1796,62 @@ function showAllYears() {
   font-weight: 700;
   line-height: 1;
   vertical-align: middle;
+}
+
+/*
+ * ป้ายระดับความสำคัญหน้าเรื่อง (หนังสือรับของสถานศึกษา — ผู้ใช้สั่ง 23 ธ.ค. 2569)
+ *   · ขนาดเล็กลง ~70% (8.5px) · สีตาม DOC_PRIORITY_META (inline background)
+ *   · ด่วนมาก / ด่วนที่สุด กระพริบช้า ๆ ~2.4 วินาที/รอบ
+ */
+.priority-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  margin-right: 5px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1.55;
+  white-space: nowrap;
+  vertical-align: 1.5px;
+}
+@keyframes priorityBlinkSlow {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .35; }
+}
+.priority-badge.p-very_urgent,
+.priority-badge.p-most_urgent {
+  animation: priorityBlinkSlow 2.4s ease-in-out infinite;
+}
+.subject-text {
+  color: #0f172a;
+}
+/* สถานะ 🔒 ลับ ของหนังสือลับในหนังสือรับสถานศึกษา — กระพริบช้า ๆ (~2.4 วินาที/รอบ) */
+.status-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.secret-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #7f1d1d;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  animation: priorityBlinkSlow 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .priority-badge.p-very_urgent,
+  .priority-badge.p-most_urgent,
+  .secret-status { animation: none; }
 }
 </style>

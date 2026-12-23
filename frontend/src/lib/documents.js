@@ -170,3 +170,22 @@ export function fileNamesText(file) {
     .map((p) => String(p).split('/').pop())
     .join(', ');
 }
+
+/**
+ * ระดับความสำคัญของหนังสือ (ค่าเดียวกับปุ่มในฟอร์มส่งหนังสือ DocumentsView.js)
+ *   ใช้แสดงป้ายก่อนเรื่องของหนังสือในแท็บ ▼ หนังสือรับ ของสถานศึกษา (ผู้ใช้สั่ง 23 ธ.ค. 2569)
+ *   สี: ปกติ เขียว · ด่วน เหลืองส้ม · ด่วนมาก ส้ม · ด่วนที่สุด แดง
+ */
+export const DOC_PRIORITY_META = {
+  normal: { label: 'ปกติ', color: '#10b981' },
+  urgent: { label: 'ด่วน', color: '#f59e0b' },
+  very_urgent: { label: 'ด่วนมาก', color: '#f97316' },
+  most_urgent: { label: 'ด่วนที่สุด', color: '#ef4444' },
+};
+
+/** คืนข้อมูลป้ายระดับความสำคัญ (ค่าไม่รู้จัก/ว่าง = ปกติ) */
+export function docPriorityMeta(priority) {
+  const key = String(priority || 'normal').trim();
+  if (DOC_PRIORITY_META[key]) return { key, ...DOC_PRIORITY_META[key] };
+  return { key: 'normal', ...DOC_PRIORITY_META.normal };
+}
