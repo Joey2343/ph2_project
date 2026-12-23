@@ -2633,6 +2633,8 @@ check(/const driverChangeNote = ownerOnly[\s\S]{0,180}?\.trim\(\)\.slice\(0, 200
 check(/\\`driver_change_note\\` mediumtext DEFAULT NULL,/.test(dbDriverNoteSrc) &&
   /\['vehicle_bookings', 'driver_change_note', 'driver_change_note MEDIUMTEXT COLLATE utf8mb4_bin'\]/.test(dbDriverNoteSrc),
   'db.js: คอลัมน์ vehicle_bookings.driver_change_note (schema + COLUMN_MIGRATIONS)');
+check(/if \(r\.driver_change_note\) out\.push\(line\(`กรณีเปลี่ยนแปลงพนักงานขับรถ: \$\{r\.driver_change_note\}`\)\)/.test(vehicleDocSrc),
+  'VehicleDoc: แสดงข้อความ driver_change_note ในหน้า ▭ บันทึกการขอใช้ยานพาหนะ (เมื่อมีการพิมพ์ข้อความ)');
 
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);

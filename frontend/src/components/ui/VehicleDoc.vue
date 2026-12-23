@@ -104,6 +104,8 @@ const lines = computed(() => {
   if (r.fuel_project) out.push(line(`โครงการ ${r.fuel_project}`, true));
   if (r.fuel_activity) out.push(line(`กิจกรรม ${r.fuel_activity}`, true));
   if (Number(r.fuel_amount)) out.push(line(`จำนวนเงิน ${Number(r.fuel_amount).toFixed(2)} บาท`, true));
+  // กรณีเปลี่ยนแปลงพนักงานขับรถ (ชื่อพนักงานขับรถ + เหตุผลที่เปลี่ยน) — ผู้ใช้สั่ง 23 ธ.ค. 2569
+  if (r.driver_change_note) out.push(line(`กรณีเปลี่ยนแปลงพนักงานขับรถ: ${r.driver_change_note}`));
   return out;
 });
 
