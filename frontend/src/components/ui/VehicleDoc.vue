@@ -104,8 +104,6 @@ const lines = computed(() => {
   if (r.fuel_project) out.push(line(`โครงการ ${r.fuel_project}`, true));
   if (r.fuel_activity) out.push(line(`กิจกรรม ${r.fuel_activity}`, true));
   if (Number(r.fuel_amount)) out.push(line(`จำนวนเงิน ${Number(r.fuel_amount).toFixed(2)} บาท`, true));
-  // กรณีเปลี่ยนแปลงพนักงานขับรถ (ชื่อพนักงานขับรถ + เหตุผลที่เปลี่ยน) — ผู้ใช้สั่ง 23 ธ.ค. 2569
-  if (r.driver_change_note) out.push(line(`กรณีเปลี่ยนแปลงพนักงานขับรถ: ${r.driver_change_note}`));
   return out;
 });
 
@@ -130,6 +128,8 @@ const sigs = computed(() => {
       label: 'ส่วนของเจ้าหน้าที่',
       person: d.value.staff || null,
       pre: d.value.driver ? `เห็นควรให้ ${UI.personName(d.value.driver)} เป็นพนักงานขับรถในราชการนี้` : null,
+      // กรณีเปลี่ยนแปลงพนักงานขับรถ (ชื่อพนักงานขับรถ + เหตุผลที่เปลี่ยน) — แสดงต่อจาก "เห็นควรให้..." (ผู้ใช้สั่ง 23 ธ.ค. 2569)
+      note: row.value && row.value.driver_change_note ? `กรณีเปลี่ยนแปลงพนักงานขับรถ: ${row.value.driver_change_note}` : null,
     },
     {
       label: 'ส่วนของผู้อนุมัติ',
@@ -201,6 +201,11 @@ function printDoc() {
             </span>
             <span>{{ s.pre }}</span>
           </div>
+          <div
+            v-if="s.note"
+            class="doc-driver-change-note"
+            style="padding-left: 24px; margin-bottom: 8px; white-space: pre-line"
+          >{{ s.note }}</div>
           <img
             v-if="s.person && s.person.signature"
             class="doc-sig"

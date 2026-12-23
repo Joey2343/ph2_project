@@ -2102,7 +2102,7 @@ ph2_project/
   - `backend/db.js`: คอลัมน์ `vehicle_bookings.driver_change_note` (`MEDIUMTEXT COLLATE utf8mb4_bin` · `SCHEMA_SQL` + `COLUMN_MIGRATIONS`)
   - `backend/routes/ops.js`: `PUT /vehicle-bookings/:id/edit` รับ/บันทึก `driver_change_note` (trim · ≤ 2000 ตัวอักษร)
     · ผู้จอง (`ownerOnly`) แก้ไม่ได้ (คงค่าเดิม เหมือน `driver_name`)
-  - `VehicleDoc.vue` (หน้า `▭ บันทึกการขอใช้ยานพาหนะ`): แสดง `กรณีเปลี่ยนแปลงพนักงานขับรถ: <ข้อความ>` ต่อท้ายรายการเชื้อเพลิง (เฉพาะเมื่อมีข้อความ)
+  - `VehicleDoc.vue` (หน้า `▭ บันทึกการขอใช้ยานพาหนะ`): แสดง `กรณีเปลี่ยนแปลงพนักงานขับรถ: <ข้อความ>` ใน **ส่วนของเจ้าหน้าที่** เป็นบรรทัดต่อจาก `เห็นควรให้ ... เป็นพนักงานขับรถในราชการนี้` (เฉพาะเมื่อมีข้อความ · `.doc-driver-change-note`)
   - เทสต์: `backend/scripts/test-vehicle-owner-edit.js` (เพิ่มตรวจ admin บันทึกได้ / ผู้จองแก้ไม่ได้)
     + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [87]
 - **`▭ ทะเบียนหนังสือส่ง`: ปุ่ม "▲ ส่งหนังสือไปสถานศึกษา" ในคอลัมน์จัดการ + ดึงข้อมูลรายการมาเติมอัตโนมัติ**

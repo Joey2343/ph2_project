@@ -2633,8 +2633,11 @@ check(/const driverChangeNote = ownerOnly[\s\S]{0,180}?\.trim\(\)\.slice\(0, 200
 check(/\\`driver_change_note\\` mediumtext DEFAULT NULL,/.test(dbDriverNoteSrc) &&
   /\['vehicle_bookings', 'driver_change_note', 'driver_change_note MEDIUMTEXT COLLATE utf8mb4_bin'\]/.test(dbDriverNoteSrc),
   'db.js: คอลัมน์ vehicle_bookings.driver_change_note (schema + COLUMN_MIGRATIONS)');
-check(/if \(r\.driver_change_note\) out\.push\(line\(`กรณีเปลี่ยนแปลงพนักงานขับรถ: \$\{r\.driver_change_note\}`\)\)/.test(vehicleDocSrc),
-  'VehicleDoc: แสดงข้อความ driver_change_note ในหน้า ▭ บันทึกการขอใช้ยานพาหนะ (เมื่อมีการพิมพ์ข้อความ)');
+check(/note: row\.value && row\.value\.driver_change_note \? `กรณีเปลี่ยนแปลงพนักงานขับรถ: \$\{row\.value\.driver_change_note\}` : null,/.test(vehicleDocSrc) &&
+  /<div\s+\n\s+v-if="s\.note"\s+\n\s+class="doc-driver-change-note"/.test(vehicleDocSrc) &&
+  vehicleDocSrc.indexOf('{{ s.pre }}') < vehicleDocSrc.indexOf('v-if="s.note"') &&
+  !/if \(r\.driver_change_note\) out\.push\(line\(/.test(vehicleDocSrc),
+  'VehicleDoc: แสดงข้อความ driver_change_note ในส่วนของเจ้าหน้าที่ บรรทัดต่อจาก "เห็นควรให้..." (ไม่ใช่ใน lines)');
 
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
