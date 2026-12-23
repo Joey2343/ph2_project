@@ -2634,7 +2634,7 @@ check(/\\`driver_change_note\\` mediumtext DEFAULT NULL,/.test(dbDriverNoteSrc) 
   /\['vehicle_bookings', 'driver_change_note', 'driver_change_note MEDIUMTEXT COLLATE utf8mb4_bin'\]/.test(dbDriverNoteSrc),
   'db.js: คอลัมน์ vehicle_bookings.driver_change_note (schema + COLUMN_MIGRATIONS)');
 check(/note: row\.value && row\.value\.driver_change_note \? `กรณีเปลี่ยนแปลงพนักงานขับรถ: \$\{row\.value\.driver_change_note\}` : null,/.test(vehicleDocSrc) &&
-  /<div\s+\n\s+v-if="s\.note"\s+\n\s+class="doc-driver-change-note"/.test(vehicleDocSrc) &&
+  /<div\s+\n\s+v-if="s\.note"\s+\n\s+class="doc-driver-change-note"\s+\n\s+style="[^"]*font-size: 14px; font-weight: 300[^"]*"/.test(vehicleDocSrc) &&
   vehicleDocSrc.indexOf('{{ s.pre }}') < vehicleDocSrc.indexOf('v-if="s.note"') &&
   !/if \(r\.driver_change_note\) out\.push\(line\(/.test(vehicleDocSrc),
   'VehicleDoc: แสดงข้อความ driver_change_note ในส่วนของเจ้าหน้าที่ บรรทัดต่อจาก "เห็นควรให้..." (ไม่ใช่ใน lines)');

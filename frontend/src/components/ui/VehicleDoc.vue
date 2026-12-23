@@ -204,7 +204,7 @@ function printDoc() {
           <div
             v-if="s.note"
             class="doc-driver-change-note"
-            style="padding-left: 24px; margin-bottom: 8px; white-space: pre-line"
+            style="padding-left: 24px; margin-bottom: 8px; white-space: pre-line; font-size: 14px; font-weight: 300; line-height: 1.5"
           >{{ s.note }}</div>
           <img
             v-if="s.person && s.person.signature"
