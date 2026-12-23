@@ -14,7 +14,7 @@ import { ref, computed, watch, onMounted } from 'vue';
 import api from '../../api/client.js';
 import { UI } from '../../ui/ui.js';
 import { Auth } from '../../stores/auth.js';
-import { fetchNextDocNo, fetchWorkplaceGroups, fetchOfficeStaff } from '../../lib/documents-form.js';
+import { fetchNextDocNo, fetchWorkplaceGroups, fetchOfficeStaff, parseOutgoingDocNo } from '../../lib/documents-form.js';
 import { docFileSizeError } from '../../lib/documents.js';
 import ThaiDateField from '../ui/ThaiDateField.vue';
 import AppModal from '../ui/AppModal.vue';
@@ -115,10 +115,24 @@ onMounted(async () => {
     ? (u.value.current_school || u.value.workplace || '')
     : 'สำนักงานเขตพื้นที่การศึกษาประถมศึกษาแพร่ เขต 2';
 
-  // เลขที่รันถัดไป
-  const next = await fetchNextDocNo('outgoing');
-  noMain.value = next || '1';
-  noSchool.value = next || '1';
+  /*
+   * เลขที่หนังสือ:
+   *   · แก้ไขรายการ (มี id) → ใช้เลขเดิมในรายการ ไม่รันเลขใหม่ (ผู้ใช้สั่ง 23 ธ.ค. 2569)
+   *   · สร้างใหม่ → ดึงเลขรันถัดไปจาก /next-doc-no
+   */
+  const isEdit = !!d.value.id;
+  if (isEdit) {
+    const parsedNo = parseOutgoingDocNo(d.value.doc_no);
+    if (parsedNo) {
+      noMain.value = parsedNo.noMain;
+      noSchool.value = parsedNo.noSchool || '1';
+      noWor.value = parsedNo.noWor;
+    }
+  } else {
+    const next = await fetchNextDocNo('outgoing');
+    noMain.value = next || '1';
+    noSchool.value = next || '1';
+  }
 
   if (!isSchoolUser.value) {
     workgroups.value = await fetchWorkplaceGroups();
@@ -140,7 +154,8 @@ onMounted(async () => {
      * แถวช่องนี้ถูกล็อกอ่านอย่างเดียว (schoolPrefixLocked) ผู้ใช้จึงแก้เองไม่ได้ด้วย
      * เทียบกับระบบเดิม: value: savedPrefix || nextNo
      */
-    if (schoolPrefix.value) noMain.value = schoolPrefix.value;
+    // แก้ไขรายการ → คงเลขเดิมที่แยกมาจาก doc_no (ไม่ทับด้วยเลขหลักที่ตั้งไว้)
+    if (!isEdit && schoolPrefix.value) noMain.value = schoolPrefix.value;
   }
 
   // "เรื่อง" ที่เคยพิมพ์ไว้ → แนะนำในช่องเรื่อง (ผู้ใช้สั่ง 4 ธ.ค. 2569)

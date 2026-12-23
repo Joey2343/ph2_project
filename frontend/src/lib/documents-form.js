@@ -19,6 +19,22 @@ export async function fetchNextDocNo(type) {
   }
 }
 
+/**
+ * แยกเลขที่หนังสือส่ง (ทะเบียนหนังสือส่ง) เพื่อนำกลับมาแก้ไขโดยใช้เลขเดิม
+ *   รูปแบบสถานศึกษา: "ที่ ศธ 04110.<เลขหลัก>/<เลขรัน>" → { noMain, noSchool, noWor:false }
+ *   รูปแบบสำนักงาน:  "ที่ ศธ 04110/[ว]<เลขรัน>"        → { noMain, noSchool:'1', noWor }
+ * คืน null เมื่อไม่ตรงรูปแบบ
+ */
+export function parseOutgoingDocNo(docNo) {
+  const raw = String(docNo || '').trim();
+  if (!raw) return null;
+  const school = raw.match(/04110\s*\.\s*([^/\s]+)\s*\/\s*(.+?)\s*$/);
+  if (school) return { noMain: school[1], noSchool: school[2], noWor: false };
+  const office = raw.match(/04110\s*\/\s*(ว?)\s*(.+?)\s*$/);
+  if (office) return { noMain: office[2], noSchool: '1', noWor: office[1] === 'ว' };
+  return null;
+}
+
 /** เลขที่หนังสือรับถัดไป (ไม่มี type) */
 export async function fetchNextRegNo() {
   try {

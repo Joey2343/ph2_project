@@ -2105,6 +2105,12 @@ ph2_project/
   - `VehicleDoc.vue` (หน้า `▭ บันทึกการขอใช้ยานพาหนะ`): แสดง `กรณีเปลี่ยนแปลงพนักงานขับรถ: <ข้อความ>` ใน **ส่วนของเจ้าหน้าที่** เป็นบรรทัดต่อจาก `เห็นควรให้ ... เป็นพนักงานขับรถในราชการนี้` (เฉพาะเมื่อมีข้อความ · `.doc-driver-change-note` · `font-size: 14px; font-weight: 300` เล็กและบางกว่าข้อความอื่นเล็กน้อย)
   - เทสต์: `backend/scripts/test-vehicle-owner-edit.js` (เพิ่มตรวจ admin บันทึกได้ / ผู้จองแก้ไม่ได้)
     + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [87]
+- **`▭ ทะเบียนหนังสือส่ง`: ปุ่ม ✎ แก้ไข ใช้เลขที่หนังสือเดิมในรายการ (ไม่รันเลขใหม่)** (ผู้ใช้สั่ง 23 ธ.ค. 2569)
+  - `DocumentsOutgoingFormModal.vue`: `isEdit = !!d.value.id` → `parseOutgoingDocNo(d.value.doc_no)` เติม `noMain`/`noSchool`/`noWor`
+    · รองรับ `ที่ ศธ 04110.<เลขหลัก>/<เลขรัน>` (สถานศึกษา) และ `ที่ ศธ 04110/[ว]<เลขรัน>` (สำนักงาน)
+    · **ไม่เรียก `fetchNextDocNo('outgoing')` ตอนแก้ไข** · ไม่ทับ `noMain` ด้วย `schoolPrefix` ตอนแก้ไข · เปลี่ยนวันที่ขณะแก้ไขก็ไม่ดึงเลขใหม่
+  - `frontend/src/lib/documents-form.js`: `parseOutgoingDocNo(docNo)`
+  - เทสต์: `frontend/scripts/check-form-wiring.mjs` หัวข้อ [88]
 - **`▭ ทะเบียนหนังสือส่ง`: ปุ่ม "▲ ส่งหนังสือไปสถานศึกษา" ในคอลัมน์จัดการ + ดึงข้อมูลรายการมาเติมอัตโนมัติ**
   (ผู้ใช้สั่ง 22 ธ.ค. 2569)
   - ปุ่ม `.doc-send-from-reg-btn` แสดงทุกแถวเมื่อ `currentType === 'outgoing_reg'` ใน `DocumentsPage.vue` → เรียก `sendFromRegistry(r)` → `DocumentsView.openSendFromRegistry(r)`

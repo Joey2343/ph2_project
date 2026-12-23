@@ -2639,6 +2639,34 @@ check(/note: row\.value && row\.value\.driver_change_note \? `กรณีเป
   !/if \(r\.driver_change_note\) out\.push\(line\(/.test(vehicleDocSrc),
   'VehicleDoc: แสดงข้อความ driver_change_note ในส่วนของเจ้าหน้าที่ บรรทัดต่อจาก "เห็นควรให้..." (ไม่ใช่ใน lines)');
 
+/* ── [88] ▭ ทะเบียนหนังสือส่ง: ปุ่มแก้ไขใช้เลขเดิมในรายการ ไม่รันเลขใหม่ (ผู้ใช้สั่ง 23 ธ.ค. 2569) ── */
+console.log('\n[88] ▭ ทะเบียนหนังสือส่ง: แก้ไขรายการ → ใช้เลขเดิมในรายการ ไม่รันเลขใหม่');
+
+const outgoingEditSrc = readFileSync(join(ROOT, 'src', 'components', 'documents', 'DocumentsOutgoingFormModal.vue'), 'utf8');
+const documentsFormSrc = readFileSync(join(ROOT, 'src', 'lib', 'documents-form.js'), 'utf8');
+check(/export function parseOutgoingDocNo\(docNo\)/.test(documentsFormSrc) &&
+  /04110/.test(documentsFormSrc),
+  'documents-form.js: parseOutgoingDocNo แยกรูปแบบเลขหนังสือส่ง');
+{
+  const mod = await import('../src/lib/documents-form.js');
+  const school = mod.parseOutgoingDocNo ? mod.parseOutgoingDocNo('ที่ ศธ 04110.0001/2') : null;
+  const officeWor = mod.parseOutgoingDocNo ? mod.parseOutgoingDocNo('ที่ ศธ 04110/ว123') : null;
+  const office = mod.parseOutgoingDocNo ? mod.parseOutgoingDocNo('ที่ ศธ 04110/45') : null;
+  check(school && school.noMain === '0001' && school.noSchool === '2' && school.noWor === false &&
+    officeWor && officeWor.noMain === '123' && officeWor.noWor === true &&
+    office && office.noMain === '45' && office.noWor === false,
+    'parseOutgoingDocNo: รองรับรูปแบบสถานศึกษา (04110.0001/2) และสำนักงาน (04110/ว123, 04110/45)',
+    JSON.stringify({ school, officeWor, office }));
+}
+check(/const isEdit = !!d\.value\.id;/.test(outgoingEditSrc) &&
+  /if \(isEdit\) \{\s*\n\s*const parsedNo = parseOutgoingDocNo\(d\.value\.doc_no\);/.test(outgoingEditSrc) &&
+  /else \{\s*\n\s*const next = await fetchNextDocNo\('outgoing'\);/.test(outgoingEditSrc) &&
+  /if \(!isEdit && schoolPrefix\.value\) noMain\.value = schoolPrefix\.value;/.test(outgoingEditSrc),
+  'DocumentsOutgoingFormModal: แก้ไข → ใช้เลขเดิมจาก doc_no โดยไม่เรียก fetchNextDocNo และไม่ทับด้วย schoolPrefix');
+check(/fd\.append\('doc_no', fullDocNo\.value\)/.test(outgoingEditSrc) &&
+  /if \(d\.value\.id \|\| isSchoolUser\.value\) return;/.test(outgoingEditSrc),
+  'บันทึกส่งเลขที่หนังสือตามฟอร์ม (เลขเดิมเมื่อไม่ได้แก้) · เปลี่ยนวันที่ขณะแก้ไขไม่ดึงเลขรันใหม่');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);
