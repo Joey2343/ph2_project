@@ -2134,6 +2134,11 @@ router.put('/vehicle-bookings/:id/edit', auth.requireAuth, async (req, res) => {
   const driverName = ownerOnly
     ? row.driver_name
     : (b.driver_name !== undefined ? String(b.driver_name || '').trim() : row.driver_name);
+  // กรณีเปลี่ยนแปลงพนักงานขับรถ (ชื่อพนักงานขับรถ + เหตุผลที่เปลี่ยน) — ผู้ใช้สั่ง 23 ธ.ค. 2569
+  // แก้ได้เฉพาะผู้มีสิทธิ์จัดรถ (admin/ผู้อนุมัติขั้นต้น) · ผู้จองแก้ไม่ได้ (เหมือน driver_name)
+  const driverChangeNote = ownerOnly
+    ? (row.driver_change_note || '')
+    : (b.driver_change_note !== undefined ? String(b.driver_change_note || '').trim().slice(0, 2000) : (row.driver_change_note || ''));
   const destination = b.destination !== undefined ? String(b.destination || '').trim() : (row.destination || '');
   const purpose = b.purpose !== undefined ? String(b.purpose || '').trim() : (row.purpose || '');
   const passengerCount = b.passenger_count !== undefined
@@ -2157,9 +2162,9 @@ router.put('/vehicle-bookings/:id/edit', auth.requireAuth, async (req, res) => {
   }
   const oldDriver = row.driver_name;
   const totalDays = calcTripDays(date, dateTo);
-  await db.prepare(`UPDATE vehicle_bookings SET vehicle_id=?, date=?, start_time=?, date_to=?, end_time=?, total_days=?, driver_name=?, destination=?, purpose=?, passenger_count=? WHERE id=?`)
+  await db.prepare(`UPDATE vehicle_bookings SET vehicle_id=?, date=?, start_time=?, date_to=?, end_time=?, total_days=?, driver_name=?, driver_change_note=?, destination=?, purpose=?, passenger_count=? WHERE id=?`)
     .run(vehicleId, date, startTime, dateTo, endTime, totalDays, driverName || null,
-      destination, purpose, passengerCount, id);
+      driverChangeNote || null, destination, purpose, passengerCount, id);
   // แจ้งเตือนผู้จอง + พนักงานขับรถเดิม + พนักงานขับรถคนใหม่ (ในระบบ + Telegram)
   await telegram.notifyVehicleEdited(id, req.user.full_name, { oldDriver, newDriver: driverName });
   res.json({ ok: true, message: 'แก้ไขการจองยานพาหนะเรียบร้อย — แจ้งเตือนผู้เกี่ยวข้องแล้ว' });

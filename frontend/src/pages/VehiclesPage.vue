@@ -704,7 +704,7 @@ const editOpen = ref(false);
 const editSaving = ref(false);
 const editTarget = ref(null);
 const editUsers = ref([]);
-const eb = ref({ vehicle_id: '', date: '', date_to: '', start_time: '', end_time: '', total_days: 1, driver_name: '' });
+const eb = ref({ vehicle_id: '', date: '', date_to: '', start_time: '', end_time: '', total_days: 1, driver_name: '', driver_change_note: '' });
 const editConflict = ref(null);
 let editTimer = null;
 
@@ -718,6 +718,7 @@ async function openEditBooking(r) {
     end_time: r.end_time || '',
     total_days: r.total_days || 1,
     driver_name: r.driver_name || '',
+    driver_change_note: r.driver_change_note || '',
   };
   editConflict.value = null;
   try {
@@ -787,6 +788,7 @@ async function saveEditBooking() {
       start_time: eb.value.start_time,
       end_time: eb.value.end_time,
       driver_name: eb.value.driver_name,
+      driver_change_note: eb.value.driver_change_note,
     });
     UI.toast(res.message);
     editOpen.value = false;
@@ -1899,6 +1901,17 @@ function isCancelRequested(r) {
           <option v-for="u in editUsers" :key="u.id" :value="UI.personName(u)" />
         </datalist>
         <div class="hint">เปลี่ยนพนักงานขับรถได้ — ระบบจะแจ้งเตือนพนักงานขับรถเดิมและคนใหม่</div>
+      </div>
+
+      <div class="form-group full">
+        <label for="vb-edit-driver-change-note">กรณีเปลี่ยนแปลงพนักงานขับรถ (ใส่ชื่อพนักงานขับรถ พร้อมเหตุผลที่เปลี่ยน)</label>
+        <textarea
+          id="vb-edit-driver-change-note"
+          v-model="eb.driver_change_note"
+          rows="2"
+          maxlength="2000"
+          placeholder="เช่น เปลี่ยนจาก นายสมชาย ใจดี เป็น นายสมศรี มีสุข เนื่องจากพนักงานขับรถเดิมติดภารกิจ"
+        ></textarea>
       </div>
 
       <div v-if="editTarget" class="form-group full">

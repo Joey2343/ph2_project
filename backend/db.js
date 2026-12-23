@@ -524,6 +524,7 @@ CREATE TABLE IF NOT EXISTS \`vehicle_bookings\` (
   \`fuel_amount\` double NOT NULL DEFAULT 0,
   \`self_drive\` int(11) NOT NULL DEFAULT 0,
   \`driver_name\` mediumtext DEFAULT NULL,
+  \`driver_change_note\` mediumtext DEFAULT NULL,
   \`booking_no\` mediumtext DEFAULT NULL,
   \`cancel_status\` varchar(255) COLLATE utf8mb4_bin DEFAULT '',
   \`requester_snapshot\` mediumtext DEFAULT NULL,
@@ -576,6 +577,8 @@ const COLUMN_MIGRATIONS = [
   ['vehicle_bookings', 'fuel_amount', "fuel_amount DOUBLE NOT NULL DEFAULT 0"],
   ['vehicle_bookings', 'self_drive', "self_drive INT NOT NULL DEFAULT 0"],
   ['vehicle_bookings', 'driver_name', "driver_name VARCHAR(2000) COLLATE utf8mb4_bin"],
+  // กรณีเปลี่ยนแปลงพนักงานขับรถ (ชื่อพนักงานขับรถ + เหตุผลที่เปลี่ยน) — ผู้ใช้สั่ง 23 ธ.ค. 2569
+  ['vehicle_bookings', 'driver_change_note', 'driver_change_note MEDIUMTEXT COLLATE utf8mb4_bin'],
   ['vehicle_bookings', 'booking_no', "booking_no VARCHAR(2000) COLLATE utf8mb4_bin"],
   // ขอยกเลิกการจองยานพาหนะ (ผู้ใช้สั่ง 11 ธ.ค. 2569) — '' | 'cancel_requested'
   ['vehicle_bookings', 'cancel_status', "cancel_status VARCHAR(255) COLLATE utf8mb4_bin DEFAULT ''"],

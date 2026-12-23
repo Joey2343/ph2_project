@@ -116,6 +116,7 @@ const jpost = async (p, cookie, body) => {
     const r2 = await jput('/api/vehicle-bookings/' + ownerBooking + '/edit', ownerCookie, {
       vehicle_id: 1,
       driver_name: 'คนขับที่ผู้จองตั้งเอง',
+      driver_change_note: 'ผู้จองพยายามใส่เหตุผลเปลี่ยนคนขับ',
       date: today,
       purpose: 'ทดสอบเปลี่ยนรถ',
       destination: 'แพร่',
@@ -127,6 +128,7 @@ const jpost = async (p, cookie, body) => {
     const after2 = await db.prepare('SELECT * FROM vehicle_bookings WHERE id = ?').get(ownerBooking);
     check(!Number(after2.vehicle_id), 'ยานพาหนะไม่ถูกเปลี่ยนโดยผู้จอง', `ได้ vehicle_id = ${after2 && after2.vehicle_id}`);
     check(!after2.driver_name, 'พนักงานขับรถไม่ถูกตั้งโดยผู้จอง', `ได้ driver_name = ${after2 && after2.driver_name}`);
+    check(!after2.driver_change_note, 'เหตุผลเปลี่ยนพนักงานขับรถไม่ถูกตั้งโดยผู้จอง', `ได้ driver_change_note = ${after2 && after2.driver_change_note}`);
 
     console.log('');
     console.log('③ ผู้จองแก้รายการของคนอื่นไม่ได้');
@@ -151,14 +153,16 @@ const jpost = async (p, cookie, body) => {
       destination: 'แพร่',
       passenger_count: 4,
       driver_name: 'พนักงานขับทดสอบ',
+      driver_change_note: 'เปลี่ยนเป็น พนักงานขับทดสอบ เพราะพนักงานขับรถเดิมติดภารกิจ',
     });
     // อาจได้ 409 ถ้ารถคันนั้นถูกจองช่วงเวลานี้อยู่แล้ว — ถือว่าผ่านการตรวจสิทธิ์แล้ว
     check(r4.status === 200 || r4.status === 409,
       `admin แก้ไขได้ (ได้ ${r4.status})`, JSON.stringify(r4.body));
     if (r4.status === 200) {
-      const after4 = await db.prepare('SELECT vehicle_id, driver_name FROM vehicle_bookings WHERE id = ?').get(ownerBooking);
+      const after4 = await db.prepare('SELECT vehicle_id, driver_name, driver_change_note FROM vehicle_bookings WHERE id = ?').get(ownerBooking);
       check(Number(after4.vehicle_id) === 1, 'admin จัดยานพาหนะได้', `ได้ vehicle_id = ${after4.vehicle_id}`);
       check(after4.driver_name === 'พนักงานขับทดสอบ', 'admin ตั้งพนักงานขับรถได้', `ได้ "${after4.driver_name}"`);
+      check(after4.driver_change_note === 'เปลี่ยนเป็น พนักงานขับทดสอบ เพราะพนักงานขับรถเดิมติดภารกิจ', 'admin บันทึกเหตุผลเปลี่ยนพนักงานขับรถได้', `ได้ "${after4.driver_change_note}"`);
     }
 
     console.log('');

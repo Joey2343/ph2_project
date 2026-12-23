@@ -2095,6 +2095,15 @@ ph2_project/
       กระพริบช้า `priorityBlinkSlow 2.4s ease-in-out infinite` (opacity 1 → .35 → 1) · `prefers-reduced-motion` ปิด animation
   - ไม่แก้ฝั่ง backend (บันทึก `priority` อยู่แล้วใน `POST/PUT /documents`; `GET /my-incoming` ส่ง `d.*` รวม priority/is_secret)
   - เทสต์: `frontend/scripts/check-form-wiring.mjs` หัวข้อ [86]
+- **✎ แก้ไขการจองยานพาหนะ: เพิ่มช่อง "กรณีเปลี่ยนแปลงพนักงานขับรถ (ใส่ชื่อพนักงานขับรถ พร้อมเหตุผลที่เปลี่ยน)" ต่อจากส่วนพนักงานขับรถ**
+  (ผู้ใช้สั่ง 23 ธ.ค. 2569)
+  - `VehiclesPage.vue` (หน้าต่าง `✎ แก้ไขการจองยานพาหนะ`): `<textarea id="vb-edit-driver-change-note">` (`rows=2`, `maxlength=2000`) ต่อจากช่อง "พนักงานขับรถ"
+    · `eb.driver_change_note` — เติมค่าเดิมจาก `r.driver_change_note` ตอนเปิด · ส่งไปกับ `PUT /vehicle-bookings/:id/edit`
+  - `backend/db.js`: คอลัมน์ `vehicle_bookings.driver_change_note` (`MEDIUMTEXT COLLATE utf8mb4_bin` · `SCHEMA_SQL` + `COLUMN_MIGRATIONS`)
+  - `backend/routes/ops.js`: `PUT /vehicle-bookings/:id/edit` รับ/บันทึก `driver_change_note` (trim · ≤ 2000 ตัวอักษร)
+    · ผู้จอง (`ownerOnly`) แก้ไม่ได้ (คงค่าเดิม เหมือน `driver_name`)
+  - เทสต์: `backend/scripts/test-vehicle-owner-edit.js` (เพิ่มตรวจ admin บันทึกได้ / ผู้จองแก้ไม่ได้)
+    + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [87]
 - **`▭ ทะเบียนหนังสือส่ง`: ปุ่ม "▲ ส่งหนังสือไปสถานศึกษา" ในคอลัมน์จัดการ + ดึงข้อมูลรายการมาเติมอัตโนมัติ**
   (ผู้ใช้สั่ง 22 ธ.ค. 2569)
   - ปุ่ม `.doc-send-from-reg-btn` แสดงทุกแถวเมื่อ `currentType === 'outgoing_reg'` ใน `DocumentsPage.vue` → เรียก `sendFromRegistry(r)` → `DocumentsView.openSendFromRegistry(r)`

@@ -2608,6 +2608,32 @@ check(/font-size: 8\.5px;/.test(docsPagePrioritySrc) &&
   /@media \(prefers-reduced-motion: reduce\) \{[\s\S]{0,200}?\.secret-status \{ animation: none; \}/.test(docsPagePrioritySrc),
   'CSS: ป้ายเล็กลง 70% · ด่วนมาก/ด่วนที่สุด และ 🔒 ลับ กระพริบช้า 2.4 วินาที + เคารพ reduced-motion');
 
+/* ── [87] ✎ แก้ไขการจองยานพาหนะ: ช่อง "กรณีเปลี่ยนแปลงพนักงานขับรถ" ต่อจากส่วนพนักงานขับรถ (ผู้ใช้สั่ง 23 ธ.ค. 2569) ── */
+console.log('\n[87] ✎ แก้ไขการจองยานพาหนะ: เพิ่มช่อง "กรณีเปลี่ยนแปลงพนักงานขับรถ" ต่อจากพนักงานขับรถ');
+
+const vehiclesPageDriverNoteSrc = readFileSync(join(ROOT, 'src', 'pages', 'VehiclesPage.vue'), 'utf8');
+const opsDriverNoteSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'ops.js'), 'utf8');
+const dbDriverNoteSrc = readFileSync(join(ROOT, '..', 'backend', 'db.js'), 'utf8');
+check(/const eb = ref\(\{ vehicle_id: '', date: '', date_to: '', start_time: '', end_time: '', total_days: 1, driver_name: '', driver_change_note: '' \}\)/.test(vehiclesPageDriverNoteSrc) &&
+  /driver_name: r\.driver_name \|\| '',\s*\n\s*driver_change_note: r\.driver_change_note \|\| '',/.test(vehiclesPageDriverNoteSrc) &&
+  /driver_name: eb\.value\.driver_name,\s*\n\s*driver_change_note: eb\.value\.driver_change_note,/.test(vehiclesPageDriverNoteSrc),
+  'VehiclesPage: eb มี driver_change_note · เติมค่าเดิมตอนเปิดแก้ไข · ส่งไปกับ PUT /vehicle-bookings/:id/edit');
+check(/<label for="vb-edit-driver-change-note">กรณีเปลี่ยนแปลงพนักงานขับรถ \(ใส่ชื่อพนักงานขับรถ พร้อมเหตุผลที่เปลี่ยน\)<\/label>[\s\S]{0,340}?<textarea\s+id="vb-edit-driver-change-note"\s+v-model="eb\.driver_change_note"/.test(vehiclesPageDriverNoteSrc) &&
+  (() => {
+    const iD = vehiclesPageDriverNoteSrc.indexOf('id="vb-edit-driver"');
+    const iN = vehiclesPageDriverNoteSrc.indexOf('id="vb-edit-driver-change-note"');
+    const iB = vehiclesPageDriverNoteSrc.indexOf('<label>ผู้จอง</label>', iN);
+    return iD >= 0 && iN > iD && iB > iN;
+  })(),
+  'VehiclesPage template: ช่องพิมพ์ข้อความ "กรณีเปลี่ยนแปลงพนักงานขับรถ (ใส่ชื่อพนักงานขับรถ พร้อมเหตุผลที่เปลี่ยน)" อยู่ต่อจากส่วนพนักงานขับรถ');
+check(/const driverChangeNote = ownerOnly[\s\S]{0,180}?\.trim\(\)\.slice\(0, 2000\)/.test(opsDriverNoteSrc) &&
+  /SET vehicle_id=\?, date=\?, start_time=\?, date_to=\?, end_time=\?, total_days=\?, driver_name=\?, driver_change_note=\?, destination=\?/.test(opsDriverNoteSrc) &&
+  /driverName \|\| null,\s*\n\s*driverChangeNote \|\| null,/.test(opsDriverNoteSrc),
+  'backend PUT /vehicle-bookings/:id/edit: รับ/บันทึก driver_change_note (ผู้จองแก้ไม่ได้ · ตัดที่ 2000 ตัวอักษร)');
+check(/\\`driver_change_note\\` mediumtext DEFAULT NULL,/.test(dbDriverNoteSrc) &&
+  /\['vehicle_bookings', 'driver_change_note', 'driver_change_note MEDIUMTEXT COLLATE utf8mb4_bin'\]/.test(dbDriverNoteSrc),
+  'db.js: คอลัมน์ vehicle_bookings.driver_change_note (schema + COLUMN_MIGRATIONS)');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);
