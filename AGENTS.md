@@ -507,6 +507,12 @@ cd backend  && npm start       # Express เสิร์ฟเองที่ ht
       `/bin/bash /home/admin/domains/p2-smart.phrae2.go.th/app/scripts/self-heal.sh` (ทุก 1 นาที)
     · และให้ผู้ดูแล/hosting รันด้วย root: `sudo pm2 startup systemd -u admin --hp /home/admin`
       → `sudo systemctl enable pm2-admin` → `pm2 save` (รวมทั้งตรวจว่าทำไมเซิร์ฟเวอร์รีบูตเองทุกคืน)
+    · ตรวจ 25 ธ.ค. 2569 14:45: `/etc/cron.deny` มีชื่อ `admin` → DirectAdmin cron ไม่ทำงาน (heartbeat ไม่เกิด)
+      ต้องให้ root ลบ `admin` ออกจาก `/etc/cron.deny` (หรือเพิ่ม `admin` ใน `/etc/cron.allow`)
+    · `pm2-admin.service` เป็น `enabled` แต่ `failed (Result: protocol)` เพราะ PM2 7 ไม่สร้าง `~/.pm2/pm2.pid`
+      → แก้ unit เป็น `Type=oneshot` + `RemainAfterExit=yes` และลบ `PIDFile=` แล้ว `daemon-reload`
+      `sudo sed -i 's/^Type=forking/Type=oneshot\\nRemainAfterExit=yes/; /^PIDFile=/d' /etc/systemd/system/pm2-admin.service`
+      `sudo systemctl daemon-reload && sudo systemctl restart pm2-admin`
 
 ### 3.8 ตัวแปรแวดล้อม
 
