@@ -1,0 +1,54 @@
+name: One-off inspect DirectAdmin cron config + pm2 pids
+
+on:
+  push:
+    paths:
+      - '.github/workflows/oneoff-diag2.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    if: contains(github.event.head_commit.message, '[oneoff-diag2]')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect cron config and pm2 pid files
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          port: ${{ secrets.SERVER_PORT }}
+          command_timeout: 2m
+          script_stop: false
+          script: |
+            set +e
+            export HOME="/home/${{ secrets.SERVER_USER }}"
+            export PATH="/usr/local/bin:/usr/bin:/bin:$PATH"
+            echo "== ID / GROUPS =="
+            id
+            echo "== CRON ACCESS FILES =="
+            ls -l /etc/cron.allow /etc/cron.deny /etc/cron.d/directadmin_cron 2>&1
+            cat /etc/cron.allow 2>&1 | head -n 20
+            echo "== DIRECTADMIN DATA CRON =="
+            ls -la /usr/local/directadmin/data/users 2>&1 | head -n 20
+            find /usr/local/directadmin/data/users -maxdepth 3 -iname '*cron*' -ls 2>&1 | head -n 30
+            grep -R "self-heal" /usr/local/directadmin/data/users /usr/local/directadmin/data/admin /etc/cron.d 2>&1 | head -n 30
+            echo "== SPOOL PERMS =="
+            ls -ld /var/spool/cron /var/spool/cron/* 2>&1 | head -n 20
+            echo "== HEARTBEAT FILES =="
+            ls -la "$HOME/p2-backups" 2>&1 | head -n 30
+            find "$HOME/p2-backups" -maxdepth 1 -type f -mmin -30 -ls 2>&1 | head -n 20
+            echo "== PM2 PIDS DIR =="
+            ls -la "$HOME/.pm2/pids" 2>&1
+            for f in "$HOME/.pm2/pids"/*; do echo "--- $f"; cat "$f" 2>&1; echo; done
+            echo "== PM2 SOURCE PID REFS =="
+            grep -n "pm2.pid\\|pids" /usr/lib/node_modules/pm2/lib/Daemon.js /usr/lib/node_modules/pm2/lib/API.js 2>&1 | head -n 30
+            echo "== SYSTEMD UNIT SHOW =="
+            systemctl show pm2-admin -p FragmentPath -p PIDFile -p Type -p ExecStart -p Environment 2>&1
+            echo "== PM2 PROCESSES =="
+            ps -eo pid,ppid,user,lstart,cmd 2>/dev/null | grep -E "PM2|pm2" | grep -v grep | head -n 15
+            echo "== CRON SERVICES =="
+            systemctl is-active crond; ps -eo pid,user,lstart,cmd | grep -E "crond|cron" | grep -v grep | head -n 10
+            echo "== DONE =="
