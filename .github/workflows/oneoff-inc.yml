@@ -1,0 +1,44 @@
+name: One-off inspect pm2 startup failure
+
+on:
+  push:
+    paths:
+      - '.github/workflows/oneoff-inc.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    if: contains(github.event.head_commit.message, '[oneoff-inc]')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect pm2-admin systemd unit and logs
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          port: ${{ secrets.SERVER_PORT }}
+          command_timeout: 2m
+          script_stop: false
+          script: |
+            set +e
+            export HOME="/home/${{ secrets.SERVER_USER }}"
+            export PATH="/usr/local/bin:/usr/bin:/bin:$PATH"
+            echo "== UNIT FILE =="
+            systemctl cat pm2-admin --no-pager 2>&1
+            echo "== JOURNAL pm2-admin (last 40) =="
+            journalctl -u pm2-admin -n 40 --no-pager 2>&1
+            echo "== PM2 STATE FILES =="
+            ls -l "$HOME/.pm2/dump.pm2" "$HOME/.pm2/pm2.pid" "$HOME/.pm2/pm2.log" 2>&1
+            echo "== pm2.log tail =="
+            tail -n 30 "$HOME/.pm2/pm2.log" 2>&1
+            echo "== pm2 save =="
+            pm2 save 2>&1
+            ls -l "$HOME/.pm2/dump.pm2" 2>&1
+            echo "== sudo =="
+            sudo -n true 2>&1; echo "sudo_rc=$?"
+            echo "== pm2 home/process =="
+            pm2 list 2>&1
+            echo "== DONE =="
