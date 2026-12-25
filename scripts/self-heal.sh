@@ -32,6 +32,11 @@ log() {
   printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S %z')" "$*" >> "$LOG_FILE" 2>/dev/null || true
 }
 
+# heartbeat สำหรับทดสอบว่า cron เรียกสคริปต์จริง (สร้างไฟล์ $BACKUP_ROOT/.self-heal-heartbeat เพื่อเปิดใช้ชั่วคราว)
+if [ -f "$BACKUP_ROOT/.self-heal-heartbeat" ]; then
+  printf '%s heartbeat\n' "$(date '+%Y-%m-%d %H:%M:%S %z')" >> "$BACKUP_ROOT/self-heal-heartbeat.log" 2>/dev/null || true
+fi
+
 http_code() {
   curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$HEALTH_URL" 2>/dev/null || echo 000
 }
