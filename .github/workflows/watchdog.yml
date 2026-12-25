@@ -65,6 +65,8 @@ jobs:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
+          # ต้องระบุพอร์ตจริง (2244) — ค่าเริ่มต้นของ action คือ 22 ทำให้ revive ล้มทุกครั้ง (ผู้ใช้สั่ง 25 ธ.ค. 2569)
+          port: ${{ secrets.SERVER_PORT }}
           command_timeout: 3m
           script_stop: false
           script: |
@@ -83,6 +85,8 @@ jobs:
               cd "$APP" && pm2 start server.js --name ph2-api --update-env
             fi
             pm2 save || true
+            echo "== pm2 list หลังปลุก =="
+            pm2 list || true
 
             echo "== รอให้ตอบ =="
             CODE=000
