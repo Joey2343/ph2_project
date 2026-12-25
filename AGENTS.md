@@ -501,6 +501,12 @@ cd backend  && npm start       # Express เสิร์ฟเองที่ ht
     · ใช้กับ cron ผู้ใช้ admin (`* * * * *` + `@reboot`) หรือ systemd timer · log ที่ `~/p2-backups/self-heal.log`
   · `scripts/backup.sh` — tar exit 1 (ไฟล์เปลี่ยนระหว่างสำรอง เช่น มีอัปโหลด) แต่ `gzip -t` ผ่าน → เตือนและใช้ชุดสำรองต่อ
     (เดิมทำให้ deploy ล้มเพราะ `tar: uploads/documents: file changed as we read it`)
+  · `last reboot` พบเซิร์ฟเวอร์รีบูต 23 ธ.ค. 21:23 และ 24 ธ.ค. 23:34 (local) — ต้องตรวจกับโฮสติ้งว่ามี automatic reboot หรือไม่
+    · บนโฮสต์นี้ `crontab` ถูกปิด ("You are not allowed to use this program") และ `admin` ไม่มี passwordless sudo
+    · ต้องเพิ่ม self-heal cron ผ่าน **DirectAdmin → Cron Jobs**:
+      `/bin/bash /home/admin/domains/p2-smart.phrae2.go.th/app/scripts/self-heal.sh` (ทุก 1 นาที)
+    · และให้ผู้ดูแล/hosting รันด้วย root: `sudo pm2 startup systemd -u admin --hp /home/admin`
+      → `sudo systemctl enable pm2-admin` → `pm2 save` (รวมทั้งตรวจว่าทำไมเซิร์ฟเวอร์รีบูตเองทุกคืน)
 
 ### 3.8 ตัวแปรแวดล้อม
 
