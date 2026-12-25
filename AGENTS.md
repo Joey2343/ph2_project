@@ -492,6 +492,15 @@ cd backend  && npm start       # Express เสิร์ฟเองที่ ht
   `pm2 startup systemd -u admin --hp /home/admin` แล้ว `systemctl enable pm2-admin`
 - deploy ทุกครั้งรัน `pm2 save` ไว้แล้ว → `~/.pm2/dump.pm2` มีรายการ `ph2-api`
   พร้อมให้ `pm2 resurrect` ใช้
+- **เหตุ login 503 ซ้ำ 2 วัน (23–25 ธ.ค. 2569) + การแก้ถาวร**
+  · สาเหตุ: เซิร์ฟเวอร์รีบูตแล้ว pm2 ไม่ได้ start `ph2-api` ให้เอง (ยังไม่ได้ตั้ง `pm2 startup`)
+  · Watchdog ตรวจพบ 503 แต่ revive ล้มทุกครั้ง เพราะ `watchdog.yml` ไม่ได้ระบุ `port: ${{ secrets.SERVER_PORT }}`
+    → appleboy ต่อพอร์ต 22 (default) ได้ `connection refused` ขณะเซิร์ฟเวอร์ใช้ SSH พอร์ต 2244 — **แก้แล้ว**
+  · `GET /api/health` → 200 `{ ok:true, service:'p2-smart', time }` + `Cache-Control: no-store` (ไม่แตะ DB)
+  · `scripts/self-heal.sh` — ตรวจ `/api/health` ถ้าไม่ 200 → `pm2 restart`/`pm2 start server.js --name ph2-api` + `pm2 save`
+    · ใช้กับ cron ผู้ใช้ admin (`* * * * *` + `@reboot`) หรือ systemd timer · log ที่ `~/p2-backups/self-heal.log`
+  · `scripts/backup.sh` — tar exit 1 (ไฟล์เปลี่ยนระหว่างสำรอง เช่น มีอัปโหลด) แต่ `gzip -t` ผ่าน → เตือนและใช้ชุดสำรองต่อ
+    (เดิมทำให้ deploy ล้มเพราะ `tar: uploads/documents: file changed as we read it`)
 
 ### 3.8 ตัวแปรแวดล้อม
 

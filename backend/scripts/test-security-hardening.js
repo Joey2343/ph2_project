@@ -75,6 +75,14 @@ const postJson = async (p, body, headers = {}) => {
     'Permissions-Policy เปิด GPS ให้เว็บตัวเองแต่ปิดกล้อง/ไมค์', String(h.get('permissions-policy')));
   check(h.get('x-powered-by') === null, 'ซ่อน X-Powered-By');
 
+  // Health check เบา ๆ ไม่แตะฐานข้อมูล (ใช้กับ watchdog/self-heal — ผู้ใช้สั่ง 25 ธ.ค. 2569)
+  const healthRes = await fetch(BASE + '/api/health');
+  const healthJson = await healthRes.json().catch(() => ({}));
+  check(healthRes.status === 200 && healthJson.ok === true && healthJson.service === 'p2-smart' &&
+    String(healthRes.headers.get('cache-control') || '').includes('no-store'),
+    'GET /api/health → 200 { ok:true, service:p2-smart } + Cache-Control: no-store',
+    JSON.stringify(healthJson));
+
   console.log('');
   console.log('② Same-Origin Guard (กัน CSRF จากเว็บอื่น)');
 

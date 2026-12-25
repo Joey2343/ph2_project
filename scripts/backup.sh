@@ -150,15 +150,33 @@ else
 fi
 
 if [ -d "$APP_DIR/backend/public/uploads" ]; then
-  tar -czf "$DEST/uploads.tar.gz" -C "$APP_DIR/backend/public" uploads
-  echo "  ✓ ไฟล์อัปโหลด: $(du -h "$DEST/uploads.tar.gz" | awk '{print $1}')"
+  # tar exit 1 = มีไฟล์เปลี่ยน/หายระหว่างอ่าน (เช่น มีผู้อัปโหลดระหว่างสำรอง) —
+  # ไฟล์ .tar.gz ยังใช้งานได้ถ้า gzip -t ผ่าน จึงไม่ควรทำให้ deploy ล้มทั้งที่สำรองได้
+  TAR_RC=0
+  tar -czf "$DEST/uploads.tar.gz" -C "$APP_DIR/backend/public" uploads || TAR_RC=$?
+  if [ "$TAR_RC" -eq 0 ]; then
+    echo "  ✓ ไฟล์อัปโหลด: $(du -h "$DEST/uploads.tar.gz" | awk '{print $1}')"
+  elif [ "$TAR_RC" -eq 1 ] && [ -s "$DEST/uploads.tar.gz" ] && gzip -t "$DEST/uploads.tar.gz" 2>/dev/null; then
+    echo "  ⚠ ไฟล์อัปโหลดมีการเปลี่ยนแปลงระหว่างสำรอง (tar exit 1) — ใช้ชุดสำรองต่อ: $(du -h "$DEST/uploads.tar.gz" | awk '{print $1}')"
+  else
+    echo "  ❌ สำรอง uploads ไม่สำเร็จ (tar exit $TAR_RC)" >&2
+    exit 1
+  fi
 else
   echo "  ⚠ ไม่พบโฟลเดอร์ uploads (ข้าม)"
 fi
 
 if [ -d "$WEB_DIR" ]; then
-  tar -czf "$DEST/public_html.tar.gz" -C "$WEB_DIR" .
-  echo "  ✓ public_html: $(du -h "$DEST/public_html.tar.gz" | awk '{print $1}')"
+  TAR_RC=0
+  tar -czf "$DEST/public_html.tar.gz" -C "$WEB_DIR" . || TAR_RC=$?
+  if [ "$TAR_RC" -eq 0 ]; then
+    echo "  ✓ public_html: $(du -h "$DEST/public_html.tar.gz" | awk '{print $1}')"
+  elif [ "$TAR_RC" -eq 1 ] && [ -s "$DEST/public_html.tar.gz" ] && gzip -t "$DEST/public_html.tar.gz" 2>/dev/null; then
+    echo "  ⚠ public_html มีการเปลี่ยนแปลงระหว่างสำรอง (tar exit 1) — ใช้ชุดสำรองต่อ: $(du -h "$DEST/public_html.tar.gz" | awk '{print $1}')"
+  else
+    echo "  ❌ สำรอง public_html ไม่สำเร็จ (tar exit $TAR_RC)" >&2
+    exit 1
+  fi
 else
   echo "  ⚠ ไม่พบ $WEB_DIR (ข้าม)"
 fi

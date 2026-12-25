@@ -69,6 +69,12 @@ app.use(express.urlencoded({ extended: true }));
 // ผูกผู้ใช้จาก session cookie
 app.use(wrapHandler(auth.attachUser));
 
+// Health check เบา ๆ (ไม่แตะฐานข้อมูล) — ใช้กับ watchdog/self-heal บนเซิร์ฟเวอร์ (ผู้ใช้สั่ง 25 ธ.ค. 2569)
+app.get('/api/health', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ ok: true, service: 'p2-smart', time: new Date().toISOString() });
+});
+
 // API routes
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api', require('./routes/content'));
