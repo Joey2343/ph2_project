@@ -1,0 +1,60 @@
+name: One-off verify resilience (pm2 startup + DirectAdmin cron + self-heal)
+
+# ชั่วคราว: ตรวจว่า pm2 startup และ DirectAdmin cron self-heal ถูกตั้งจริง
+on:
+  push:
+    paths:
+      - '.github/workflows/oneoff-verify-resilience.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: contains(github.event.head_commit.message, '[oneoff-verify]')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify pm2 startup + DirectAdmin cron + self-heal
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          port: ${{ secrets.SERVER_PORT }}
+          command_timeout: 3m
+          script_stop: false
+          script: |
+            set +e
+            export HOME="/home/${{ secrets.SERVER_USER }}"
+            export PATH="/usr/local/bin:/usr/bin:/bin:$PATH"
+            APP="$HOME/domains/p2-smart.phrae2.go.th/app"
+
+            echo "== TIME / UPTIME =="
+            date -u; uptime
+
+            echo "== PM2 STARTUP SYSTEMD =="
+            echo "is-enabled: $(systemctl is-enabled pm2-admin 2>&1)"
+            echo "is-active: $(systemctl is-active pm2-admin 2>&1)"
+            systemctl status pm2-admin --no-pager 2>&1 | sed -n '1,20p'
+
+            echo "== CRON / DIRECTADMIN =="
+            echo "crond: $(systemctl is-active crond 2>&1) / enabled=$(systemctl is-enabled crond 2>&1)"
+            echo "home crontab shell:"
+            crontab -l 2>&1 | head -n 20
+            echo "spool /var/spool/cron/admin:"
+            ls -l /var/spool/cron/admin 2>&1
+            cat /var/spool/cron/admin 2>&1
+            echo "self-heal references:"
+            grep -R "self-heal" /etc/cron* /var/spool/cron /usr/local/directadmin 2>/dev/null | head -n 20
+            echo "recent cron dir:"
+            ls -lt /etc/cron.d 2>&1 | head -n 10
+
+            echo "== SELF-HEAL LOG / FILE =="
+            ls -l "$APP/scripts/self-heal.sh" 2>&1
+            ls -l "$HOME/p2-backups/self-heal.log" 2>&1 || true
+            tail -n 20 "$HOME/p2-backups/self-heal.log" 2>&1 || true
+
+            echo "== HEALTH =="
+            curl -s -o /dev/null -w 'health: %{http_code}\n' --max-time 5 http://127.0.0.1:3000/api/health
+            pm2 list || true
+            echo "== DONE =="
