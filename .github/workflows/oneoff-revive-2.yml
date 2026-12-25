@@ -1,0 +1,107 @@
+name: One-off revive + diag (production API 503 recurring)
+
+# ชั่วคราว: ตรวจสาเหตุที่ ph2-api ล้มซ้ำ + ปลุก process + เผยแพร่รายงานที่ปิดข้อมูลลับไปยัง branch diag/revive-report
+on:
+  push:
+    paths:
+      - '.github/workflows/oneoff-revive-2.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  revive:
+    if: contains(github.event.head_commit.message, '[oneoff-revive]')
+    runs-on: ubuntu-latest
+    steps:
+      - name: SSH diagnose + revive
+        env:
+          SSH_HOST: ${{ secrets.SERVER_HOST }}
+          SSH_USER: ${{ secrets.SERVER_USER }}
+          SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          SSH_PORT: ${{ secrets.SERVER_PORT }}
+        run: |
+          set +e
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          PORT="${SSH_PORT:-22}"
+          ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=25 \
+            -i ~/.ssh/id_deploy -p "$PORT" "$SSH_USER@$SSH_HOST" 'bash -s' > /tmp/revive-report.txt 2>&1 <<'EOS'
+          set +e
+          export PATH="/usr/local/bin:/usr/bin:/bin:$PATH"
+          APP="$HOME/domains/p2-smart.phrae2.go.th/app/backend"
+
+          echo "== TIME =="
+          date -u; uptime; cat /proc/uptime; who -b 2>/dev/null || true
+          echo "== DISK =="
+          df -h "$HOME" /tmp 2>/dev/null
+          echo "== MEM =="
+          free -m 2>/dev/null || true
+          echo "== PM2 BEFORE =="
+          pm2 list 2>&1
+          pm2 describe ph2-api 2>&1 | sed -n '1,60p'
+          echo "== PM2 LOG FILES =="
+          ls -lh "$HOME/.pm2/logs/" 2>/dev/null | grep -i ph2 || true
+          echo "== LOG ERROR TAIL BEFORE =="
+          tail -n 35 "$HOME/.pm2/logs/ph2-api-error.log" 2>/dev/null || true
+          echo "== LOG OUT TAIL BEFORE =="
+          tail -n 25 "$HOME/.pm2/logs/ph2-api-out.log" 2>/dev/null || true
+          echo "== SYSTEMD PM2 =="
+          systemctl is-enabled "pm2-$(id -un)" 2>&1 || true
+          systemctl is-active "pm2-$(id -un)" 2>&1 || true
+          echo "== GIT =="
+          cd "$APP" && git log -1 --oneline 2>&1 || true
+          echo "== LOCAL BEFORE =="
+          curl -s -o /dev/null -w 'local /api/office before: %{http_code}\n' --max-time 5 http://127.0.0.1:3000/api/office || true
+          echo "== REVIVE =="
+          if pm2 describe ph2-api > /dev/null 2>&1; then
+            pm2 reload ph2-api --update-env 2>&1 || pm2 restart ph2-api --update-env 2>&1 || true
+          else
+            cd "$APP" && pm2 start server.js --name ph2-api --update-env 2>&1 || true
+          fi
+          pm2 save 2>&1 || true
+          echo "== WAIT LOCAL =="
+          CODE=000
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:3000/api/office || echo 000)
+            echo "attempt $i -> $CODE"
+            [ "$CODE" = "200" ] && break
+            sleep 3
+          done
+          echo "== PM2 AFTER =="
+          pm2 list 2>&1
+          echo "== POST LOGIN DUMMY =="
+          curl -s -o /dev/null -w 'POST login: %{http_code}\n' --max-time 10 -X POST -H 'Content-Type: application/json' -d '{"username":"__healthcheck__","password":"__wrong__"}' http://127.0.0.1:3000/api/auth/login || true
+          echo "== LOG TAIL AFTER =="
+          tail -n 25 "$HOME/.pm2/logs/ph2-api-error.log" 2>/dev/null || true
+          tail -n 15 "$HOME/.pm2/logs/ph2-api-out.log" 2>/dev/null || true
+          echo "== DONE =="
+          EOS
+          echo "ssh exit=$?"
+          head -c 1200 /tmp/revive-report.txt || true
+
+      - name: Publish sanitized report to diag branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -e
+          if [ ! -f /tmp/revive-report.txt ]; then echo "no report"; exit 0; fi
+          sed -E -i \
+            -e 's#(mysql|mariadb)://[^[:space:]]+#\1://[REDACTED]#Ig' \
+            -e 's#([A-Za-z0-9_]*(token|password|passwd|secret|api[_-]?key)[A-Za-z0-9_]*[=:])[[:space:]]*[^[:space:],;"]+#\1[REDACTED]#Ig' \
+            -e 's#Bearer[[:space:]]+[A-Za-z0-9._-]+#Bearer [REDACTED]#Ig' \
+            -e 's#[0-9]{6,12}:[A-Za-z0-9_-]{20,}#[REDACTED_TOKEN]#g' \
+            /tmp/revive-report.txt
+          head -c 16000 /tmp/revive-report.txt > revive-report.txt
+          rm -rf /tmp/diagrepo && mkdir -p /tmp/diagrepo && cd /tmp/diagrepo
+          git init -q
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+          git checkout -q -b diag/revive-report
+          cp /tmp/revive-report.txt ./revive-report.txt
+          git add revive-report.txt
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -q -m "diag: revive report"
+          git push -q -f origin HEAD:refs/heads/diag/revive-report
+          echo "pushed diag branch"
