@@ -1,0 +1,54 @@
+name: One-off check cron heartbeat + pm2 startup state
+
+on:
+  push:
+    paths:
+      - '.github/workflows/oneoff-check-setup.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: contains(github.event.head_commit.message, '[oneoff-check]')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check DirectAdmin cron heartbeat and pm2 startup
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          port: ${{ secrets.SERVER_PORT }}
+          command_timeout: 3m
+          script_stop: false
+          script: |
+            set +e
+            export HOME="/home/${{ secrets.SERVER_USER }}"
+            export PATH="/usr/local/bin:/usr/bin:/bin:$PATH"
+
+            echo "== HEARTBEAT TEST (รอ cron เรียก self-heal ~75 วิ) =="
+            mkdir -p "$HOME/p2-backups"
+            rm -f "$HOME/p2-backups/self-heal-heartbeat.log"
+            touch "$HOME/p2-backups/.self-heal-heartbeat"
+            date -u
+            sleep 75
+            echo "heartbeat log:"
+            cat "$HOME/p2-backups/self-heal-heartbeat.log" 2>&1 || true
+            echo "heartbeat lines=$(wc -l < "$HOME/p2-backups/self-heal-heartbeat.log" 2>/dev/null || echo 0)"
+            rm -f "$HOME/p2-backups/.self-heal-heartbeat"
+
+            echo "== PM2 STARTUP STATE =="
+            echo "enabled=$(systemctl is-enabled pm2-admin 2>&1) active=$(systemctl is-active pm2-admin 2>&1)"
+            systemctl show pm2-admin -p Result -p ExecMainStatus -p ActiveState -p SubState -p MainPID -p ExecMainPID 2>&1 || true
+            echo "== PM2 PROCESS / PID FILE =="
+            ls -la "$HOME/.pm2" 2>&1 | head -n 30
+            ps -eo pid,ppid,user,lstart,cmd 2>/dev/null | grep -E 'PM2|pm2 resurrect|pm2 start' | grep -v grep | head -n 10 || true
+            grep -n "pm2.pid" /usr/lib/node_modules/pm2/lib/*.js 2>/dev/null | head -n 10 || true
+            echo "== UNIT PATH / NODE =="
+            grep -E "Environment=|ExecStart=|PIDFile=|Type=|User=" /etc/systemd/system/pm2-admin.service 2>&1 || true
+            which node; node -v; head -n 1 /usr/lib/node_modules/pm2/bin/pm2 2>&1
+            echo "== SAVE / HEALTH =="
+            pm2 save 2>&1
+            curl -s -o /dev/null -w 'health: %{http_code}\n' --max-time 5 http://127.0.0.1:3000/api/health
+            echo "== DONE =="
