@@ -87,18 +87,20 @@
   z-index: 190;
   overflow: hidden;
   pointer-events: none;
+  /* เพิ่มความเข้มของพื้นหลังให้ลึก/ชัดขึ้นเล็กน้อย (ผู้ใช้สั่ง 26 ธ.ค. 2569) */
   background:
-    radial-gradient(circle at 18% 12%, rgba(255, 255, 255, 0.16) 0 1px, transparent 2px),
-    radial-gradient(circle at 72% 8%, rgba(255, 255, 255, 0.14) 0 1px, transparent 2px),
-    radial-gradient(circle at 36% 26%, rgba(255, 255, 255, 0.1) 0 1px, transparent 2px),
-    radial-gradient(1200px 600px at 50% 110%, #1d5c55 0%, transparent 60%),
-    linear-gradient(160deg, #062e2c 0%, #0b4f4a 46%, #083a38 100%);
+    radial-gradient(circle at 18% 12%, rgba(255, 255, 255, 0.2) 0 1px, transparent 2px),
+    radial-gradient(circle at 72% 8%, rgba(255, 255, 255, 0.18) 0 1px, transparent 2px),
+    radial-gradient(circle at 36% 26%, rgba(255, 255, 255, 0.13) 0 1px, transparent 2px),
+    radial-gradient(1200px 600px at 50% 110%, #12645c 0%, transparent 60%),
+    linear-gradient(160deg, #021a19 0%, #063e3a 46%, #032725 100%);
+  box-shadow: inset 0 0 190px 55px rgba(0, 0, 0, 0.36);
 }
 .xmas-login-scene::before {
   content: "";
   position: absolute;
   inset: 0;
-  background: radial-gradient(520px 260px at 78% 2%, rgba(253, 230, 138, 0.16), transparent 70%);
+  background: radial-gradient(520px 260px at 78% 2%, rgba(253, 230, 138, 0.2), transparent 70%);
   pointer-events: none;
 }
 .snow-ground {

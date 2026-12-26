@@ -2714,12 +2714,16 @@ check(/:class="\{ clickable: !!c\.key, 'xmas-card': christmasActive \}"/.test(ho
   /\.xmas-card::before \{[\s\S]{0,800}?data:image\/svg\+xml/.test(homeThemeSrc) &&
   /pointer-events: none/.test(homeThemeSrc),
   'การ์ดทุกใบ (การ์ดเมนูหลัก + การ์ดสถิติ/สถานะวันนี้) มีหมวกซานต้ามุมบนซ้ายตอนธีมคริสต์มาส');
-check(/mode\.value === 'login'[\s\S]{0,120}?snowTarget = 0\.85/.test(christmasEffectsSrc) &&
-  /scheduleBurst\(26000 \+ Math\.random\(\) \* 8000\)/.test(christmasEffectsSrc) &&
-  /9000\)/.test(christmasEffectsSrc) &&
+check(/mode\.value === 'login'[\s\S]{0,160}?snowTarget = reduceMotion \? 0\.55 : 0\.85/.test(christmasEffectsSrc) &&
+  /else if \(mode\.value === 'app'\)[\s\S]{0,80}?snowTarget = reduceMotion \? 0\.35 : 0\.5/.test(christmasEffectsSrc) &&
+  !/scheduleBurst|burstTimeout/.test(christmasEffectsSrc) &&
   /pointer-events: none/.test(christmasEffectsSrc) &&
   /prefers-reduced-motion: reduce/.test(christmasEffectsSrc),
-  'ChristmasEffects: หิมะหน้า login ต่อเนื่อง · หลังล็อกอินตกเป็นช่วง 9 วิ เว้น 26–34 วิ · pointer-events none · เคารพ reduced-motion');
+  'ChristmasEffects: หิมะตกต่อเนื่องตลอด (login 0.85 · หลังล็อกอิน 0.5) ไม่มีช่วงหยุด · pointer-events none · เคารพ reduced-motion');
+check(/document\.body\.classList\.toggle\('xmas-app-bg', !!\(active && logged && !isLoginOpen\)\)/.test(appThemeSrc) &&
+  /body\.xmas-app-bg \{[\s\S]{0,240}?linear-gradient\(180deg, #d7e8e6/.test(appThemeSrc) &&
+  /box-shadow: inset 0 0 190px 55px rgba\(0, 0, 0, 0\.36\)/.test(christmasSceneSrc),
+  'เพิ่มความเข้มพื้นหลัง: ฉาก login เข้มขึ้น + พื้นหลังหน้าแอปโทนฤดูหนาว (body.xmas-app-bg)');
 check(/class="tree-wrap left"/.test(christmasSceneSrc) &&
   /class="gift g1"/.test(christmasSceneSrc) &&
   /class="santa-stand">🎅<\/div>/.test(christmasSceneSrc) &&

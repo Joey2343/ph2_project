@@ -2598,7 +2598,9 @@ ph2_project/
     · `.modal-backdrop.xmas-login-backdrop` พื้นหลังโปร่งใส + การ์ด modal โทนครีม/ทอง (`App.vue` `<style>` global)
     · ข้อความ `สวัสดีปีใหม่ 2570` เอฟเฟกต์ไล่สีทองเรืองแสง (`.ny-greeting.ny-greeting-login`)
   - หลังเข้าสู่ระบบ (`ChristmasEffects.vue` ใน `App.vue`):
-    · หิมะ canvas `pointer-events:none` — หน้า login ตกต่อเนื่อง · หลังล็อกอินตกเป็นช่วง (9 วิ เว้น 26–34 วิ)
+    · หิมะ canvas `pointer-events:none` — ตกต่อเนื่องตลอดทั้งช่วงธีม (login 0.85 · หลังล็อกอิน 0.5) **ไม่มีช่วงหยุด** (ผู้ใช้สั่ง 26 ธ.ค. 2569)
+      · หลังล็อกอินเพิ่มพื้นหลังโทนฤดูหนาวเข้มขึ้นเล็กน้อย `body.xmas-app-bg` (ปิดในโหมดพิมพ์)
+      · ฉาก login เข้มขึ้น: gradient เขียวเข้ม + `inset box-shadow` ขอบมืด
     · ซานต้าขี่รถกวางบินผ่านแถบบนเป็นครั้งคราว (Web Animations API · ไม่บังคลิก/พิมพ์)
     · ไฟกระพริบ `.xmas-topbar-lights` บนแถบหัวเว็บ (เฉพาะล็อกอิน) + กล่องของขวัญมุมล่างขวา
     · เคารพ `prefers-reduced-motion`

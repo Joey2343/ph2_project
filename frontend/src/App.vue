@@ -11,7 +11,7 @@
  * ต่างเพียงว่าส่วนที่ต้อง reactive (สิทธิ์ผู้ใช้, เส้นทาง) ย้ายมาอยู่ใน Vue
  * ส่วนเนื้อหาของแต่ละหน้ายังคงเป็นโค้ดเดิมที่ ViewHost เป็นคนเรียก
  */
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import { RouterView } from 'vue-router';
 import TopBar from './components/TopBar.vue';
 import AuthModals from './components/auth/AuthModals.vue';
@@ -29,6 +29,15 @@ const authStore = useAuthStore();
 const { christmasActive } = useChristmasTheme();
 const loginOpen = computed(() => authStore.loginOpen);
 const showTopbarLights = computed(() => christmasActive.value && session.loggedIn);
+
+/* เพิ่มความเข้มพื้นหลังหน้าแอประหว่างช่วงธีมคริสต์มาส (เฉพาะตอนล็อกอินและไม่ได้เปิดหน้าต่าง login) */
+watch(
+  [christmasActive, () => session.loggedIn, loginOpen],
+  ([active, logged, isLoginOpen]) => {
+    document.body.classList.toggle('xmas-app-bg', !!(active && logged && !isLoginOpen));
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
@@ -185,6 +194,18 @@ const showTopbarLights = computed(() => christmasActive.value && session.loggedI
 /* ============================================================
    ธีมคริสต์มาส / ปีใหม่ 2570 ชั่วคราว (26 ธ.ค. 69 – 4 ม.ค. 70)
    ============================================================ */
+
+/* ---------- พื้นหลังหน้าแอปโทนฤดูหนาว (เข้มขึ้นเล็กน้อยระหว่างธีมคริสต์มาส) ---------- */
+body.xmas-app-bg {
+  background:
+    radial-gradient(1200px 520px at 50% -8%, rgba(15, 118, 110, 0.18), transparent 65%),
+    linear-gradient(180deg, #d7e8e6 0%, #e2efed 45%, #e9f3f2 100%);
+  background-attachment: fixed;
+  min-height: 100vh;
+}
+@media print {
+  body.xmas-app-bg { background: #fff; }
+}
 
 /* ---------- ไฟกระพริบบนแถบหัวเว็บ (เฉพาะเมื่อเข้าสู่ระบบแล้ว) ---------- */
 .topbar .xmas-topbar-lights {

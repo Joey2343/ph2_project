@@ -3,7 +3,7 @@
  * ChristmasEffects — เอฟเฟกต์ธีมคริสต์มาส/ปีใหม่ชั่วคราว (26 ธ.ค. 69 – 4 ม.ค. 70)
  *
  *   · หน้าเข้าสู่ระบบ (loginOpen): หิมะตกต่อเนื่องเบา ๆ + ซานตาบินผ่านแถบด้านบน
- *   · หลังเข้าสู่ระบบ: หิมะตกเป็นช่วง ๆ (9 วินาที แล้วเงียบ ~26–34 วินาที),
+ *   · หลังเข้าสู่ระบบ: หิมะตกต่อเนื่องตลอด (บางกว่าหน้า login — ผู้ใช้สั่ง 26 ธ.ค. 2569),
  *     ซานตาบินผ่านช่องว่างใต้แถบบนเป็นครั้งคราว, กล่องของขวัญมุมล่างขวา
  *
  * ทุก layer เป็น pointer-events: none และไม่บังการคลิก/พิมพ์
@@ -36,8 +36,6 @@ let rafId = null;
 let lastT = 0;
 let snowTarget = 0;
 let snowStrength = 0;
-let burstTimeout = null;
-let nextBurstTimeout = null;
 const reduceMotion = (() => {
   try {
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -106,31 +104,12 @@ function frame(now) {
   rafId = requestAnimationFrame(frame);
 }
 
-function clearBursts() {
-  if (burstTimeout) clearTimeout(burstTimeout);
-  if (nextBurstTimeout) clearTimeout(nextBurstTimeout);
-  burstTimeout = null;
-  nextBurstTimeout = null;
-}
-
-function scheduleBurst(delay) {
-  nextBurstTimeout = setTimeout(() => {
-    if (mode.value !== 'app') return;
-    snowTarget = reduceMotion ? 0.35 : 0.55;
-    burstTimeout = setTimeout(() => {
-      if (mode.value === 'app') snowTarget = 0;
-    }, 9000);
-    scheduleBurst(26000 + Math.random() * 8000);
-  }, delay);
-}
-
 function configureSnow() {
-  clearBursts();
+  // หิมะตกต่อเนื่องตลอดทั้งช่วงธีม Christmas — ไม่มีช่วงหยุด (ผู้ใช้สั่ง 26 ธ.ค. 2569)
   if (mode.value === 'login') {
-    snowTarget = 0.85;
+    snowTarget = reduceMotion ? 0.55 : 0.85;
   } else if (mode.value === 'app') {
-    snowTarget = 0;
-    scheduleBurst(3500);
+    snowTarget = reduceMotion ? 0.35 : 0.5;
   } else {
     snowTarget = 0;
   }
@@ -198,7 +177,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('resize', resize);
   if (rafId) cancelAnimationFrame(rafId);
-  clearBursts();
   if (santaTimer) clearInterval(santaTimer);
   if (santaFirstTimer) clearTimeout(santaFirstTimer);
   if (santaAnim) santaAnim.cancel();
