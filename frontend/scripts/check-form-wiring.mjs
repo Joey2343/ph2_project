@@ -2709,6 +2709,11 @@ check(/backdrop-class="christmasActive \? 'xmas-login-backdrop' : ''"/.test(logi
 check(/class="ny-greeting ny-greeting-app">สวัสดีปีใหม่ 2570<\/div>/.test(homeThemeSrc) &&
   /import \{ useChristmasTheme \} from '\.\.\/lib\/use-christmas-theme\.js'/.test(homeThemeSrc),
   'หน้าแรก: แสดงข้อความเอฟเฟกต์ สวัสดีปีใหม่ 2570 ในกล่องต้อนรับ');
+check(/:class="\{ clickable: !!c\.key, 'xmas-card': christmasActive \}"/.test(homeThemeSrc) &&
+  /:class="\{ 'xmas-card': christmasActive \}"/.test(homeThemeSrc) &&
+  /\.xmas-card::before \{[\s\S]{0,800}?data:image\/svg\+xml/.test(homeThemeSrc) &&
+  /pointer-events: none/.test(homeThemeSrc),
+  'การ์ดทุกใบ (การ์ดเมนูหลัก + การ์ดสถิติ/สถานะวันนี้) มีหมวกซานต้ามุมบนซ้ายตอนธีมคริสต์มาส');
 check(/mode\.value === 'login'[\s\S]{0,120}?snowTarget = 0\.85/.test(christmasEffectsSrc) &&
   /scheduleBurst\(26000 \+ Math\.random\(\) \* 8000\)/.test(christmasEffectsSrc) &&
   /9000\)/.test(christmasEffectsSrc) &&

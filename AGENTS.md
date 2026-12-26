@@ -2603,6 +2603,7 @@ ph2_project/
     · ไฟกระพริบ `.xmas-topbar-lights` บนแถบหัวเว็บ (เฉพาะล็อกอิน) + กล่องของขวัญมุมล่างขวา
     · เคารพ `prefers-reduced-motion`
   - `HomePage.vue`: ข้อความ `สวัสดีปีใหม่ 2570` ในกล่องต้อนรับ (`.ny-greeting.ny-greeting-app`)
+    · การ์ดทุกใบ (`.menu-card` + `.stat-card`) ได้คลาส `xmas-card` → `::before` เป็นหมวกซานต้า SVG มุมบนซ้าย (pointer-events none)
   - **ไม่แสดงป้าย/ชิป "ธีมคริสต์มาส" บนหน้าเว็บ** (ผู้ใช้สั่งซ่อน)
   - ไม่แก้ `theme.css` · เทสต์: `frontend/scripts/check-form-wiring.mjs` หัวข้อ [89]
 

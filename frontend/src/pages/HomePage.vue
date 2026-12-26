@@ -613,7 +613,7 @@ const greeting = computed(() => {
       v-for="(c, i) in managerRow"
       :key="c.label"
       class="stat-card"
-      :class="{ clickable: !!c.key }"
+      :class="{ clickable: !!c.key, 'xmas-card': christmasActive }"
       :title="c.key ? 'ดูรายละเอียด' : undefined"
       @click="c.key && openList(c)"
     >
@@ -637,6 +637,7 @@ const greeting = computed(() => {
       v-for="m in gridMenus"
       :key="m.key"
       class="menu-card"
+      :class="{ 'xmas-card': christmasActive }"
       @click="goTo(m.key)"
     >
       <!-- ป้ายแจ้งเตือนมุมขวาบน: รายการที่รอฉันอนุมัติ/ตรวจสอบ
@@ -773,6 +774,29 @@ const greeting = computed(() => {
 
 <style scoped>
 /* ใช้คลาสจาก theme.css ของเดิมทั้งหมด */
+
+/*
+ * ธีมคริสต์มาสชั่วคราว (26 ธ.ค. 69 – 4 ม.ค. 70): หมวกซานต้ามุมบนซ้ายของการ์ดแต่ละใบ
+ * (การ์ดเมนูหลัก + การ์ดสถิติ/สถานะวันนี้) — SVG inline ไม่ต้องโหลดไฟล์เพิ่ม
+ * pointer-events: none ไม่บังการคลิก และไม่แตะ theme.css
+ */
+.xmas-card {
+  position: relative;
+}
+.xmas-card::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  width: 34px;
+  height: 27px;
+  background: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2040%2032'%3E%3Cpath%20d='M5%2022C7%2012%2015%204%2028%205c5%20.5%208%204%207%209-8-3-18-1-23%2010z'%20fill='%23dc2626'/%3E%3Cpath%20d='M4%2021c8-3%2019-2%2032-7l1%206c-13%205-24%205-32%206z'%20fill='%23ffffff'/%3E%3Ccircle%20cx='34'%20cy='12'%20r='4.5'%20fill='%23ffffff'/%3E%3Cpath%20d='M8%2020C10%2012%2017%206%2027%206'%20fill='none'%20stroke='%23fca5a5'%20stroke-width='1.5'%20opacity='.55'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  pointer-events: none;
+  z-index: 4;
+  transform: rotate(-8deg);
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.2));
+}
 
 /*
  * ป้ายวงกลมสีแดงอันที่สองบนการ์ดหนังสือราชการ
