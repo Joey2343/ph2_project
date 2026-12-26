@@ -1,0 +1,68 @@
+name: One-off verify resilience v2 (pm2 startup + cron heartbeat)
+
+on:
+  push:
+    paths:
+      - '.github/workflows/oneoff-final-check2.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: contains(github.event.head_commit.message, '[oneoff-verify2]')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify pm2 startup, cron deny, heartbeat, reboot history
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          port: ${{ secrets.SERVER_PORT }}
+          command_timeout: 3m
+          script_stop: false
+          script: |
+            set +e
+            export HOME="/home/${{ secrets.SERVER_USER }}"
+            export PATH="/usr/local/bin:/usr/bin:/bin:$PATH"
+
+            echo "== TIME / UPTIME / REBOOTS =="
+            date -u; uptime; who -b 2>/dev/null || true
+            last reboot 2>/dev/null | head -n 5 || true
+
+            echo "== PM2 STARTUP SERVICE =="
+            echo "is-enabled: $(systemctl is-enabled pm2-admin 2>&1)"
+            echo "is-active: $(systemctl is-active pm2-admin 2>&1)"
+            systemctl show pm2-admin -p ActiveState -p SubState -p Result -p RemainAfterExit -p Type -p ExecMainStatus 2>&1
+            grep -E "^(Type|RemainAfterExit|PIDFile|ExecStart|User)=" /etc/systemd/system/pm2-admin.service 2>&1 || true
+
+            echo "== CRON DENY / ALLOW =="
+            echo "cron.deny:"; cat /etc/cron.deny 2>&1
+            echo "cron.allow:"; cat /etc/cron.allow 2>&1
+
+            echo "== DIRECTADMIN CRON HEARTBEAT (70s) =="
+            mkdir -p "$HOME/p2-backups"
+            rm -f "$HOME/p2-backups/self-heal-heartbeat.log"
+            touch "$HOME/p2-backups/.self-heal-heartbeat"
+            sleep 70
+            if [ -f "$HOME/p2-backups/self-heal-heartbeat.log" ]; then
+              echo "heartbeat log:"
+              cat "$HOME/p2-backups/self-heal-heartbeat.log"
+              echo "heartbeat lines=$(wc -l < "$HOME/p2-backups/self-heal-heartbeat.log")"
+            else
+              echo "NO_HEARTBEAT_LOG"
+            fi
+            rm -f "$HOME/p2-backups/.self-heal-heartbeat"
+
+            echo "== SELF-HEAL LOG / SCRIPT =="
+            ls -l "$HOME/domains/p2-smart.phrae2.go.th/app/scripts/self-heal.sh" 2>&1 || true
+            ls -l "$HOME/p2-backups/self-heal.log" 2>&1 || true
+            tail -n 15 "$HOME/p2-backups/self-heal.log" 2>&1 || true
+
+            echo "== PM2 / HEALTH =="
+            pm2 list 2>&1
+            pm2 save 2>&1
+            curl -s -o /dev/null -w 'local health: %{http_code}\n' --max-time 5 http://127.0.0.1:3000/api/health
+            curl -s -o /dev/null -w 'local office: %{http_code}\n' --max-time 5 http://127.0.0.1:3000/api/office
+            echo "== DONE =="
