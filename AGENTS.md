@@ -513,6 +513,10 @@ cd backend  && npm start       # Express เสิร์ฟเองที่ ht
       → แก้ unit เป็น `Type=oneshot` + `RemainAfterExit=yes` และลบ `PIDFile=` แล้ว `daemon-reload`
       `sudo sed -i 's/^Type=forking/Type=oneshot\\nRemainAfterExit=yes/; /^PIDFile=/d' /etc/systemd/system/pm2-admin.service`
       `sudo systemctl daemon-reload && sudo systemctl restart pm2-admin`
+    · ✅ แก้ครบแล้ว (ตรวจ 26 ธ.ค. 2569 09:09): `cron.deny` ไม่มี `admin` · `pm2-admin` = `Type=oneshot`, `RemainAfterExit=yes`,
+      `enabled`, `active` (Result=success, ไม่มี `PIDFile=`) · DirectAdmin cron heartbeat เวลา 09:10:01 ผ่าน
+    · ✅ พิสูจน์การทำงานจริง: เซิร์ฟเวอร์รีบูต 25 ธ.ค. 18:38 → `ph2-api` กลับมาออนไลน์เอง (uptime 14 ชม. restarts 0)
+      และ `last reboot` แสดงการรีบูต 23 ธ.ค. 21:23 / 24 ธ.ค. 23:34 / 25 ธ.ค. 18:38 → ยังควรถามโฮสติ้งว่ามี automatic reboot หรือไม่
 
 ### 3.8 ตัวแปรแวดล้อม
 
