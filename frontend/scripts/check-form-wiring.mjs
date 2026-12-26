@@ -2667,6 +2667,65 @@ check(/fd\.append\('doc_no', fullDocNo\.value\)/.test(outgoingEditSrc) &&
   /if \(d\.value\.id \|\| isSchoolUser\.value\) return;/.test(outgoingEditSrc),
   'บันทึกส่งเลขที่หนังสือตามฟอร์ม (เลขเดิมเมื่อไม่ได้แก้) · เปลี่ยนวันที่ขณะแก้ไขไม่ดึงเลขรันใหม่');
 
+/* ── [89] ธีมคริสต์มาส/ปีใหม่ 2570 ชั่วคราว 26 ธ.ค. 69 – 4 ม.ค. 70 (ผู้ใช้สั่ง 26 ธ.ค. 2569) ── */
+console.log('\n[89] ธีมคริสต์มาส/ปีใหม่ 2570 ชั่วคราว (26 ธ.ค. 69 – 4 ม.ค. 70) + เอฟเฟกต์ไม่บังการใช้งาน');
+
+const christmasLibSrc = readFileSync(join(ROOT, 'src', 'lib', 'christmas-theme.js'), 'utf8');
+const christmasUseSrc = readFileSync(join(ROOT, 'src', 'lib', 'use-christmas-theme.js'), 'utf8');
+const christmasEffectsSrc = readFileSync(join(ROOT, 'src', 'components', 'ChristmasEffects.vue'), 'utf8');
+const christmasSceneSrc = readFileSync(join(ROOT, 'src', 'components', 'ChristmasLoginScene.vue'), 'utf8');
+const appThemeSrc = readFileSync(join(ROOT, 'src', 'App.vue'), 'utf8');
+const loginModalThemeSrc = readFileSync(join(ROOT, 'src', 'components', 'auth', 'LoginModal.vue'), 'utf8');
+const appModalThemeSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'AppModal.vue'), 'utf8');
+const homeThemeSrc = readFileSync(join(ROOT, 'src', 'pages', 'HomePage.vue'), 'utf8');
+check(/CHRISTMAS_THEME_START_ISO = '2026-12-25T17:00:00\.000Z'/.test(christmasLibSrc) &&
+  /CHRISTMAS_THEME_END_ISO = '2027-01-04T17:00:00\.000Z'/.test(christmasLibSrc) &&
+  /export function isChristmasThemeActive\(now = new Date\(\)\)/.test(christmasLibSrc),
+  'christmas-theme.js: ช่วงวันที่ 26 ธ.ค. 69 00:00 ถึง 4 ม.ค. 70 23:59:59 (+07)');
+{
+  const mod = await import('../src/lib/christmas-theme.js');
+  const fn = mod.isChristmasThemeActive;
+  const before = fn(Date.parse('2026-12-25T16:59:59.000Z')); // 25 ธ.ค. 23:59:59 +07
+  const start = fn(Date.parse('2026-12-25T17:00:00.000Z')); // 26 ธ.ค. 00:00:00 +07
+  const end = fn(Date.parse('2027-01-04T16:59:59.000Z')); // 4 ม.ค. 23:59:59 +07
+  const after = fn(Date.parse('2027-01-04T17:00:00.000Z')); // 5 ม.ค. 00:00:00 +07
+  check(before === false && start === true && end === true && after === false,
+    'isChristmasThemeActive: เปิด 26 ธ.ค. 69 00:00 น. · ปิดเองหลัง 4 ม.ค. 70 23:59:59 น.',
+    JSON.stringify({ before, start, end, after }));
+}
+check(/setInterval\([\s\S]{0,160}?isChristmasThemeActive\(\)/.test(christmasUseSrc) &&
+  /onBeforeUnmount\([\s\S]{0,120}?clearInterval\(timer\)/.test(christmasUseSrc),
+  'use-christmas-theme: ตรวจซ้ำทุก 30 วินาที → เลยกำหนดแล้วธีมหายเองโดยไม่ต้องรีเฟรช/Deploy');
+check(/<ChristmasLoginScene v-if="christmasActive && loginOpen" \/>/.test(appThemeSrc) &&
+  /<ChristmasEffects \/>/.test(appThemeSrc) &&
+  /const showTopbarLights = computed\(\(\) => christmasActive\.value && session\.loggedIn\)/.test(appThemeSrc) &&
+  /class="xmas-topbar-lights"/.test(appThemeSrc),
+  'App.vue: แสดงฉาก login + ChristmasEffects + ไฟกระพริบหัวเว็บเฉพาะเมื่อถึงกำหนด/ล็อกอิน');
+check(/backdrop-class="christmasActive \? 'xmas-login-backdrop' : ''"/.test(loginModalThemeSrc) &&
+  /class="ny-greeting ny-greeting-login">สวัสดีปีใหม่ 2570<\/div>/.test(loginModalThemeSrc) &&
+  /backdropClass: \{ type: String, default: '' \}/.test(appModalThemeSrc) &&
+  /:class="backdropClass"/.test(appModalThemeSrc),
+  'หน้าเข้าสู่ระบบ: ใช้ฉากหลังธีมคริสต์มาส + ข้อความ สวัสดีปีใหม่ 2570');
+check(/class="ny-greeting ny-greeting-app">สวัสดีปีใหม่ 2570<\/div>/.test(homeThemeSrc) &&
+  /import \{ useChristmasTheme \} from '\.\.\/lib\/use-christmas-theme\.js'/.test(homeThemeSrc),
+  'หน้าแรก: แสดงข้อความเอฟเฟกต์ สวัสดีปีใหม่ 2570 ในกล่องต้อนรับ');
+check(/mode\.value === 'login'[\s\S]{0,120}?snowTarget = 0\.85/.test(christmasEffectsSrc) &&
+  /scheduleBurst\(26000 \+ Math\.random\(\) \* 8000\)/.test(christmasEffectsSrc) &&
+  /9000\)/.test(christmasEffectsSrc) &&
+  /pointer-events: none/.test(christmasEffectsSrc) &&
+  /prefers-reduced-motion: reduce/.test(christmasEffectsSrc),
+  'ChristmasEffects: หิมะหน้า login ต่อเนื่อง · หลังล็อกอินตกเป็นช่วง 9 วิ เว้น 26–34 วิ · pointer-events none · เคารพ reduced-motion');
+check(/class="tree-wrap left"/.test(christmasSceneSrc) &&
+  /class="gift g1"/.test(christmasSceneSrc) &&
+  /class="santa-stand">🎅<\/div>/.test(christmasSceneSrc) &&
+  /class="xmas-login-scene"/.test(christmasSceneSrc) &&
+  /pointer-events: none/.test(christmasSceneSrc),
+  'ChristmasLoginScene: ต้นคริสต์มาส 3 ต้น + กล่องของขวัญ + ซานต้า + ไฟประดับ (ไม่บังการคลิก)');
+check(/\.modal-backdrop\.xmas-login-backdrop \{\s*background: transparent;/.test(appThemeSrc) &&
+  /\.ny-greeting\.ny-greeting-app/.test(appThemeSrc) &&
+  /\.xmas-mini-bulb \{/.test(appThemeSrc),
+  'CSS: การ์ด login โทนคริสต์มาส + ข้อความปีใหม่เรืองแสง + ไฟกระพริบหัวเว็บ');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);

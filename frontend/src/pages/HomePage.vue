@@ -21,6 +21,9 @@ import { MENUS, canAccess } from '../router/menus.js';
 // ขอตำแหน่ง GPS + แปลงชื่อสถานที่ทำงาน — ใช้ร่วมกับหน้า #/clock (src/lib/clock-geo.js)
 import { getPosition, geoErrorMessage, workSiteLabel } from '../lib/clock-geo.js';
 import AppModal from '../components/ui/AppModal.vue';
+import { useChristmasTheme } from '../lib/use-christmas-theme.js';
+
+const { christmasActive } = useChristmasTheme();
 
 /* ---------- กล่องลงเวลา ---------- */
 const isSchoolUser = computed(() => Auth.user && Auth.user.user_group === 'school');
@@ -547,6 +550,8 @@ const greeting = computed(() => {
     <div>
       <h2>{{ greeting.title }}</h2>
       <p>{{ greeting.desc }}</p>
+      <!-- ข้อความเอฟเฟกต์ปีใหม่ชั่วคราว 26 ธ.ค. 69 – 4 ม.ค. 70 -->
+      <div v-if="christmasActive" class="ny-greeting ny-greeting-app">สวัสดีปีใหม่ 2570</div>
 
       <!-- กล่องลงเวลา — สถานศึกษาไม่ใช้ระบบนี้ -->
       <div v-if="showClock" class="home-clock">

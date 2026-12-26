@@ -22,6 +22,8 @@ const props = defineProps({
   footer: { type: Boolean, default: false },
   /** ไม่แสดงเส้นคั่นใต้หัวเรื่อง */
   flatHead: { type: Boolean, default: false },
+  /** class เพิ่มเติมบน .modal-backdrop (เช่น ธีมคริสต์มาสของหน้าเข้าสู่ระบบ) */
+  backdropClass: { type: String, default: '' },
 });
 
 const emit = defineEmits(['close']);
@@ -50,7 +52,7 @@ const sizeClass = computed(() => ({ lg: 'lg', xxl: 'xxl', full: 'full' })[props.
 </script>
 
 <template>
-  <div ref="root" class="modal-backdrop" data-app-modal>
+  <div ref="root" class="modal-backdrop" :class="backdropClass" data-app-modal>
     <div class="modal" :class="sizeClass">
       <div class="modal-head" :class="{ 'modal-head-flat': flatHead }">
         <div class="modal-title">{{ title }}</div>

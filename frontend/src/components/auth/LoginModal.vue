@@ -9,6 +9,7 @@ import { ref, computed, nextTick, watch } from 'vue';
 import AppModal from '../ui/AppModal.vue';
 import { useAuthStore, Auth } from '../../stores/auth.js';
 import { UI } from '../../ui/ui.js';
+import { useChristmasTheme } from '../../lib/use-christmas-theme.js';
 
 /** โลโก้ผูกแบบ dynamic เพื่อไม่ให้ Vite พยายาม bundle (เสิร์ฟโดย backend) */
 const LOGO = '/logo.png';
@@ -21,6 +22,7 @@ const busy = ref(false);
 const userInput = ref(null);
 
 const open = computed(() => store.loginOpen);
+const { christmasActive } = useChristmasTheme();
 
 // โฟกัสช่องชื่อผู้ใช้ทันทีที่เปิด (ของเดิมใช้ setTimeout 50ms)
 watch(open, async (v) => {
@@ -64,10 +66,18 @@ function goRegister() {
 </script>
 
 <template>
-  <AppModal v-if="open" title="🔑 เข้าสู่ระบบ" footer @close="close">
+  <AppModal
+    v-if="open"
+    title="🔑 เข้าสู่ระบบ"
+    footer
+    :backdrop-class="christmasActive ? 'xmas-login-backdrop' : ''"
+    @close="close"
+  >
     <div style="text-align: center; margin-bottom: 14px">
       <img class="modal-logo" :src="LOGO" alt="สพป.แพร่ เขต 2" />
     </div>
+    <!-- ข้อความเอฟเฟกต์ปีใหม่ชั่วคราว 26 ธ.ค. 69 – 4 ม.ค. 70 (ซ่อนอัตโนมัติหลังวันที่กำหนด) -->
+    <div v-if="christmasActive" class="ny-greeting ny-greeting-login">สวัสดีปีใหม่ 2570</div>
 
     <!-- ปุ่ม "เข้าสู่ระบบ" อยู่ใน #footer ซึ่งอยู่นอก <form> นี้
          ถ้าไม่ผูก id + form="..." browser จะไม่มีปุ่ม submit ให้กด

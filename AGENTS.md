@@ -2590,6 +2590,22 @@ ph2_project/
 
 ---
 
+- **ธีมคริสต์มาส/ปีใหม่ 2570 ชั่วคราว — 26 ธ.ค. 2569 ถึง 4 ม.ค. 2570 (10 วัน · ปิดเองอัตโนมัติ)** (ผู้ใช้สั่ง 26 ธ.ค. 2569)
+  - `frontend/src/lib/christmas-theme.js` — `isChristmasThemeActive()` ช่วง `2026-12-26 00:00 +07` ถึงก่อน `2027-01-05 00:00 +07`
+    · ใช้เวลาจริง ไม่ผูกกับ sim-date · `frontend/src/lib/use-christmas-theme.js` ตรวจซ้ำทุก 30 วินาที → เลยกำหนดธีมหายเอง
+  - หน้าเข้าสู่ระบบ (`LoginModal.vue` + `AppModal.vue` prop `backdropClass`):
+    · `ChristmasLoginScene.vue` ฉากหลังเต็มจอ (z-index 190 · pointer-events none) — ต้นคริสต์มาส 3 ต้น กล่องของขวัญ ซานต้ายืน ไฟประดับ
+    · `.modal-backdrop.xmas-login-backdrop` พื้นหลังโปร่งใส + การ์ด modal โทนครีม/ทอง (`App.vue` `<style>` global)
+    · ข้อความ `สวัสดีปีใหม่ 2570` เอฟเฟกต์ไล่สีทองเรืองแสง (`.ny-greeting.ny-greeting-login`)
+  - หลังเข้าสู่ระบบ (`ChristmasEffects.vue` ใน `App.vue`):
+    · หิมะ canvas `pointer-events:none` — หน้า login ตกต่อเนื่อง · หลังล็อกอินตกเป็นช่วง (9 วิ เว้น 26–34 วิ)
+    · ซานต้าขี่รถกวางบินผ่านแถบบนเป็นครั้งคราว (Web Animations API · ไม่บังคลิก/พิมพ์)
+    · ไฟกระพริบ `.xmas-topbar-lights` บนแถบหัวเว็บ (เฉพาะล็อกอิน) + กล่องของขวัญมุมล่างขวา
+    · เคารพ `prefers-reduced-motion`
+  - `HomePage.vue`: ข้อความ `สวัสดีปีใหม่ 2570` ในกล่องต้อนรับ (`.ny-greeting.ny-greeting-app`)
+  - **ไม่แสดงป้าย/ชิป "ธีมคริสต์มาส" บนหน้าเว็บ** (ผู้ใช้สั่งซ่อน)
+  - ไม่แก้ `theme.css` · เทสต์: `frontend/scripts/check-form-wiring.mjs` หัวข้อ [89]
+
 ## 9. งานที่ทำแล้ว — อย่าย้อนกลับไปแก้ซ้ำ
 
 | เรื่อง | สถานะ |
