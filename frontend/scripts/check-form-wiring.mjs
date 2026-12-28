@@ -2912,6 +2912,21 @@ check(/\.xmas-santa-img \{[\s\S]{0,240}?height: 84px;[\s\S]{0,80}?width: auto;[\
   /duration: isApp \? 10000 : 11000/.test(xmasEffectsSvgSrc),
   'ChristmasEffects: รูปสูง 84px (login) / 64px (app) · กลับด้านรูป scaleX(-1) · เลื่อนช้าลง 10 วิ (app) / 11 วิ (login) · ยังซ่อนเมื่อ prefers-reduced-motion');
 
+/* ── [95] ดาวระยิบระยับเป็นทางยาวด้านหลังรูปซานต้า (ผู้ใช้สั่ง 28 ธ.ค. 2569) ── */
+console.log('\n[95] ดาวระยิบระยับเป็นทางยาวด้านหลังรูปซานต้า (เคลื่อนตามรูป)');
+
+check(/const trailStars = \[/.test(xmasEffectsSvgSrc) &&
+  (xmasEffectsSvgSrc.match(/\{ x: \d+, y: \d+, s: \d+, d: \d+\.\d+, dl: \d+\.\d+, ch: '[✦✧★]', c: '#[0-9a-f]{6}' \}/g) || []).length === 18,
+  'ChristmasEffects: trailStars = ดาว 18 ดวง (ตำแหน่ง/ขนาด/จังหวะกระพริบ/สี ครบทุกดวง)');
+check(/<div class="xmas-star-trail" aria-hidden="true">[\s\S]{0,420}?v-for="\(st, i\) in trailStars"[\s\S]{0,420}?class="trail-star"[\s\S]{0,360}?animationDuration: st\.d \+ 's'[\s\S]{0,120}?animationDelay: '-' \+ st\.dl \+ 's'/.test(xmasEffectsSvgSrc),
+  'ChristmasEffects: template มี .xmas-star-trail + v-for trailStars + class .trail-star พร้อม style ตำแหน่ง/ขนาด/สี/จังหวะกระพริบ');
+check(/\.xmas-star-trail \{[\s\S]{0,160}?right: 100%;[\s\S]{0,80}?width: 320px;/.test(xmasEffectsSvgSrc) &&
+  /\.xmas-santa-flight\.xmas-santa-app \.xmas-star-trail \{ width: 240px; \}/.test(xmasEffectsSvgSrc) &&
+  /\.trail-star \{[\s\S]{0,260}?animation-name: xmasStarTwinkle;[\s\S]{0,140}?animation-iteration-count: infinite;/.test(xmasEffectsSvgSrc) &&
+  /@keyframes xmasStarTwinkle \{[\s\S]{0,100}?opacity: 0\.12; transform: translate\(-50%, -50%\) scale\(0\.55\) rotate\(0deg\);[\s\S]{0,100}?opacity: 1; transform: translate\(-50%, -50%\) scale\(1\.2\) rotate\(25deg\);/.test(xmasEffectsSvgSrc) &&
+  /@media \(prefers-reduced-motion: reduce\) \{\s*\.xmas-santa-flight \{ display: none !important; \}/.test(xmasEffectsSvgSrc),
+  'ChristmasEffects: ทางดาวยาว 320px (login) / 240px (app) ต่อท้ายรูปทางซ้าย · กระพริบด้วย xmasStarTwinkle · reduced-motion ซ่อนทั้งรูปและทางดาว');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);

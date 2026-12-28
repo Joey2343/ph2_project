@@ -31,6 +31,33 @@ const mode = computed(() => {
 const canvasEl = ref(null);
 const santaEl = ref(null);
 
+/*
+ * ดาวระยิบระยับเป็นทางยาวด้านหลังรูปซานต้า (ผู้ใช้สั่ง 28 ธ.ค. 2569 · ดูตัวอย่างก่อนแล้วอนุมัติ)
+ *   x = 0% (ท้ายทางไกลสุด) → 100% (ใกล้ตัวเลื่อน) · y = 0% (บน) → 100% (ล่าง)
+ *   อยู่ภายใน div เดียวกับรูป (.xmas-santa-flight) → เคลื่อนที่ตามรูปอัตโนมัติ
+ *   แต่ละดวงกระพริบคนละจังหวะ (duration 1.4–2.6s · delay ต่างกัน) ด้วย @keyframes xmasStarTwinkle
+ */
+const trailStars = [
+  { x: 91, y: 56, s: 12, d: 1.5, dl: 0.2, ch: '✦', c: '#fef08a' },
+  { x: 84, y: 34, s: 9, d: 1.9, dl: 0.8, ch: '✧', c: '#ffffff' },
+  { x: 81, y: 68, s: 14, d: 1.6, dl: 0.4, ch: '✦', c: '#fde047' },
+  { x: 74, y: 48, s: 8, d: 2.1, dl: 1.1, ch: '✦', c: '#fff7c2' },
+  { x: 69, y: 28, s: 11, d: 1.7, dl: 0.0, ch: '★', c: '#fde047' },
+  { x: 65, y: 72, s: 10, d: 1.8, dl: 0.6, ch: '✧', c: '#ffffff' },
+  { x: 59, y: 49, s: 15, d: 1.4, dl: 0.9, ch: '✦', c: '#fde047' },
+  { x: 54, y: 30, s: 8, d: 2.2, dl: 0.3, ch: '✦', c: '#fef08a' },
+  { x: 49, y: 67, s: 9, d: 2.0, dl: 1.3, ch: '★', c: '#fde047' },
+  { x: 44, y: 44, s: 12, d: 1.6, dl: 0.5, ch: '✦', c: '#fff7c2' },
+  { x: 39, y: 76, s: 7, d: 2.3, dl: 0.1, ch: '✧', c: '#ffffff' },
+  { x: 35, y: 33, s: 10, d: 1.8, dl: 1.0, ch: '✦', c: '#fde047' },
+  { x: 29, y: 58, s: 9, d: 2.0, dl: 0.7, ch: '★', c: '#fef08a' },
+  { x: 24, y: 40, s: 7, d: 2.4, dl: 1.5, ch: '✦', c: '#ffffff' },
+  { x: 19, y: 70, s: 8, d: 2.1, dl: 0.2, ch: '✦', c: '#fde047' },
+  { x: 14, y: 50, s: 6, d: 2.5, dl: 1.2, ch: '✧', c: '#fff7c2' },
+  { x: 9, y: 63, s: 7, d: 2.2, dl: 0.9, ch: '✦', c: '#fde047' },
+  { x: 4, y: 46, s: 5, d: 2.6, dl: 0.4, ch: '✧', c: '#ffffff' },
+];
+
 /* ---------- หิมะ ---------- */
 let ctx = null;
 let flakes = [];
@@ -203,6 +230,21 @@ onBeforeUnmount(() => {
         'xmas-santa-idle': mode === 'off',
       }"
     >
+      <div class="xmas-star-trail" aria-hidden="true">
+        <span
+          v-for="(st, i) in trailStars"
+          :key="i"
+          class="trail-star"
+          :style="{
+            left: st.x + '%',
+            top: st.y + '%',
+            fontSize: st.s + 'px',
+            color: st.c,
+            animationDuration: st.d + 's',
+            animationDelay: '-' + st.dl + 's',
+          }"
+        >{{ st.ch }}</span>
+      </div>
       <img class="xmas-santa-img" :src="santaSleighUrl" alt="" draggable="false" />
     </div>
 
@@ -264,6 +306,32 @@ onBeforeUnmount(() => {
   -webkit-user-drag: none;
 }
 .xmas-santa-flight.xmas-santa-app .xmas-santa-img { height: 64px; }
+
+/* ดาวระยิบระยับเป็นทางยาวด้านหลังรูป (เคลื่อนตามรูปเพราะอยู่ใน .xmas-santa-flight เดียวกัน) */
+.xmas-star-trail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 100%;
+  width: 320px;
+  pointer-events: none;
+}
+.xmas-santa-flight.xmas-santa-app .xmas-star-trail { width: 240px; }
+.trail-star {
+  position: absolute;
+  line-height: 1;
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  text-shadow: 0 0 6px rgba(253, 224, 71, 0.95), 0 0 14px rgba(250, 204, 21, 0.65);
+  animation-name: xmasStarTwinkle;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+@keyframes xmasStarTwinkle {
+  0%, 100% { opacity: 0.12; transform: translate(-50%, -50%) scale(0.55) rotate(0deg); }
+  50% { opacity: 1; transform: translate(-50%, -50%) scale(1.2) rotate(25deg); }
+}
 
 .xmas-app-gifts {
   position: fixed;

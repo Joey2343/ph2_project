@@ -2674,7 +2674,11 @@ ph2_project/
     · `scaleX(-1)` อยู่บน `<img>` ด้านใน ส่วน `transform: translate(...)` ของแอนิเมชันอยู่บน div ด้านนอก ⇒ ไม่ตีกัน
     · `launchSanta()` บิน -22vw→118vw · **แก้ 28 ธ.ค. 2569: รูปใหญ่ขึ้น (84/64px) + เลื่อนช้าลง = 10,000 ms (app) / 11,000 ms (login)** · scale 0.82
     · `scheduleSanta()` ความถี่คงเดิม (23/38 วิ · ครั้งแรก 9/11 วิ) · reduced-motion ยังซ่อน
-  - เทสต์: `frontend/scripts/check-form-wiring.mjs` หัวข้อ [94]
+    · **ดาวระยิบระยับทางยาวด้านหลังรูป (ผู้ใช้สั่ง 28 ธ.ค. 2569)**: `trailStars` 18 ดวง (`✦ ✧ ★` สีทอง/ครีม/ขาว)
+      วางใน `.xmas-star-trail` (`right: 100%` ต่อท้ายรูปทางซ้าย · กว้าง 320px login / 240px app)
+      อยู่ภายใน `.xmas-santa-flight` เดียวกัน → เคลื่อนที่ตามรูป · กระพริบคนละจังหวะด้วย `@keyframes xmasStarTwinkle`
+      (`opacity .12→1`, `scale .55→1.2`, หมุน 25° · 1.4–2.6 วิ · delay ต่างกัน)
+  - เทสต์: `frontend/scripts/check-form-wiring.mjs` หัวข้อ [94] และ [95]
 
 ## 9. งานที่ทำแล้ว — อย่าย้อนกลับไปแก้ซ้ำ
 
