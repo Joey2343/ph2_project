@@ -2774,6 +2774,13 @@ check(/id="holiday-year"/.test(holidayPanelSrc) &&
   /api\.post\('\/holidays', \{ date: form\.value\.date, name \}\)/.test(holidayPanelSrc) &&
   /api\.del\('\/holidays\/' \+ h\.id\)/.test(holidayPanelSrc),
   'HolidayAdminPanel: ปฏิทิน 12 เดือนรายปี · เสาร์–อาทิตย์หยุดปกติ · คลิกวันเพื่อเพิ่ม/แก้ไข/ลบพร้อมชื่อวันหยุด');
+check(/id="holiday-summary"/.test(holidayPanelSrc) &&
+  /const yearStats = computed\(\(\) => \{/.test(holidayPanelSrc) &&
+  /workingDays: Math\.max\(0, weekdays - publicHolidays\)/.test(holidayPanelSrc) &&
+  /class="hs-label">วันทำการ<\/div>[\s\S]{0,100}?\{\{ yearStats\.workingDays \}\}/.test(holidayPanelSrc) &&
+  /class="hs-label">วันหยุดราชการ<\/div>[\s\S]{0,100}?\{\{ yearStats\.publicHolidays \}\}/.test(holidayPanelSrc) &&
+  /class="hs-label">เสาร์–อาทิตย์<\/div>[\s\S]{0,100}?\{\{ yearStats\.weekends \}\}/.test(holidayPanelSrc),
+  'HolidayAdminPanel: แสดงสรุปจำนวนวันทำการ / วันหยุดราชการ / เสาร์–อาทิตย์ ของปีที่เลือก (อัปเดตเมื่อเพิ่ม/ลบวันหยุด)');
 check(/if \(await holidays\.isPublicHoliday\(today\)\) return;/.test(reminderHolidaySrc) &&
   /const holidays = require\('\.\/holidays'\)/.test(reminderHolidaySrc),
   'clock-reminder: วันหยุดราชการ → ไม่ส่งข้อความเตือนลงเวลา');

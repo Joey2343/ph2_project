@@ -51,6 +51,43 @@ const holidayByDate = computed(() => {
   return map;
 });
 
+/** วันเสาร์–อาทิตย์จากวันที่ ISO (YYYY-MM-DD) */
+function isWeekendISO(iso) {
+  const parts = String(iso || '').split('-').map(Number);
+  if (parts.length !== 3) return false;
+  const dow = new Date(parts[0], parts[1] - 1, parts[2]).getDay();
+  return dow === 0 || dow === 6;
+}
+
+/**
+ * สรุปจำนวนวันของปีที่เลือก (ผู้ใช้สั่ง 28 ธ.ค. 2569)
+ *   · วันทำการ = วันจันทร์–ศุกร์ ที่ไม่ใช่ "วันหยุดราชการ" ที่ admin กำหนด
+ *   · วันหยุดราชการ = จำนวนวันหยุดที่ admin กำหนดเพิ่ม (ไม่รวมเสาร์–อาทิตย์)
+ *   · เสาร์–อาทิตย์ = วันหยุดปกติของปีนั้น
+ */
+const yearStats = computed(() => {
+  const ceYear = Number(year.value) - 543;
+  let weekdays = 0;
+  let weekends = 0;
+  for (let m = 0; m < 12; m++) {
+    const lastDay = new Date(ceYear, m + 1, 0).getDate();
+    for (let d = 1; d <= lastDay; d++) {
+      const dow = new Date(ceYear, m, d).getDay();
+      if (dow === 0 || dow === 6) weekends += 1;
+      else weekdays += 1;
+    }
+  }
+  const prefix = `${ceYear}-`;
+  const publicHolidays = holidays.value.filter(
+    (h) => String(h.date || '').startsWith(prefix) && !isWeekendISO(h.date),
+  ).length;
+  return {
+    workingDays: Math.max(0, weekdays - publicHolidays),
+    publicHolidays,
+    weekends,
+  };
+});
+
 const months = computed(() => {
   const ceYear = Number(year.value) - 543;
   const out = [];
@@ -188,6 +225,25 @@ onMounted(load);
     <div v-else-if="error" class="empty-state"><span class="em">⚠️</span>{{ error }}</div>
 
     <template v-else>
+      <!-- สรุปจำนวนวันของปีที่เลือก (อัปเดตทันทีเมื่อเพิ่ม/ลบวันหยุด) -->
+      <div id="holiday-summary" class="holiday-summary">
+        <div class="hs-card hs-work">
+          <div class="hs-label">วันทำการ</div>
+          <div class="hs-num">{{ yearStats.workingDays }}</div>
+          <div class="hs-sub">วัน (จ–ศ ที่ไม่ใช่วันหยุดราชการ)</div>
+        </div>
+        <div class="hs-card hs-holiday">
+          <div class="hs-label">วันหยุดราชการ</div>
+          <div class="hs-num">{{ yearStats.publicHolidays }}</div>
+          <div class="hs-sub">วันที่ admin กำหนดเพิ่ม</div>
+        </div>
+        <div class="hs-card hs-weekend">
+          <div class="hs-label">เสาร์–อาทิตย์</div>
+          <div class="hs-num">{{ yearStats.weekends }}</div>
+          <div class="hs-sub">วันหยุดปกติ</div>
+        </div>
+      </div>
+
       <div class="holiday-months">
         <div v-for="m in months" :key="m.month" class="holiday-month">
           <div class="month-title">{{ m.label }}</div>
@@ -303,6 +359,26 @@ onMounted(load);
 .lg-box.weekend { background: #fef2f2; border-color: #fecaca; }
 .lg-box.holiday { background: #fecaca; border-color: #f87171; }
 .lg-box.today { box-shadow: inset 0 0 0 2px #0f766e; }
+
+.holiday-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.hs-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 10px 14px;
+  background: #f8fafc;
+}
+.hs-card.hs-work { background: #f0fdfa; border-color: #99f6e4; }
+.hs-card.hs-holiday { background: #fef2f2; border-color: #fecaca; }
+.hs-label { font-size: 12.5px; color: #475569; font-weight: 700; }
+.hs-num { font-size: 26px; font-weight: 800; line-height: 1.15; margin: 2px 0; color: #0f172a; }
+.hs-card.hs-work .hs-num { color: #0f766e; }
+.hs-card.hs-holiday .hs-num { color: #b91c1c; }
+.hs-sub { font-size: 11px; color: #64748b; }
 
 .holiday-months {
   display: grid;
