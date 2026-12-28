@@ -145,18 +145,63 @@ function configureSnow() {
 }
 
 /* ---------- ซานต้าบิน ---------- */
+/*
+ * จังหวะการบิน (ผู้ใช้สั่ง 28 ธ.ค. 2569):
+ *   · ครั้งแรกหลังเข้าโหมด: หน้า login 9 วิ · หลัง login 11 วิ (เหมือนเดิม)
+ *   · เมื่อบินครบรอบ (animation จบจริงตาม duration 11 วิ / 10 วิ) → รอ 10 วินาที แล้วเริ่มรอบใหม่ทันที
+ *     (เดิมใช้ setInterval 23/38 วิ ทำให้หลังบินจบต้องรอนานถึง 12/28 วิ)
+ *   ใช้ recursive timeout ต่อจาก anim.finished แทน setInterval · มี token กัน callback เก่าทำงานหลังเปลี่ยนโหมด/ปิดธีม
+ */
+const NEXT_ROUND_DELAY_MS = 10000;
 let santaTimer = null;
-let santaFirstTimer = null;
+let santaToken = 0;
 let santaAnim = null;
 
-function launchSanta() {
+function clearSantaTimer() {
+  if (santaTimer) {
+    clearTimeout(santaTimer);
+    santaTimer = null;
+  }
+}
+
+function stopSanta() {
+  santaToken += 1;
+  clearSantaTimer();
+  if (santaAnim) {
+    const old = santaAnim;
+    santaAnim = null;
+    try { old.cancel(); } catch (e) { /* ignore */ }
+  }
+}
+
+function waitThenLaunch(delay, token) {
+  clearSantaTimer();
+  santaTimer = setTimeout(() => {
+    santaTimer = null;
+    if (token !== santaToken) return;
+    if (!christmasActive.value || mode.value === 'off' || reduceMotion) return;
+    if (document.hidden) {
+      // แท็บถูกซ่อนอยู่ → เลื่อนรอบใหม่ออกไปอีก 10 วินาที (ไม่ให้ซานต้า "บินเงียบ ๆ" ตอนมองไม่เห็น)
+      waitThenLaunch(NEXT_ROUND_DELAY_MS, token);
+      return;
+    }
+    launchSanta(token);
+  }, delay);
+}
+
+function launchSanta(token) {
   const el = santaEl.value;
   if (!el || !christmasActive.value || mode.value === 'off' || reduceMotion) return;
+  const myToken = typeof token === 'number' ? token : santaToken;
   const isApp = mode.value === 'app';
   const startY = isApp ? 72 + Math.random() * 10 : 64 + Math.random() * 24;
   const endY = startY - (isApp ? 14 : 22);
-  if (santaAnim) santaAnim.cancel();
-  santaAnim = el.animate(
+  if (santaAnim) {
+    const old = santaAnim;
+    santaAnim = null;
+    try { old.cancel(); } catch (e) { /* ignore */ }
+  }
+  const anim = el.animate(
     [
       { transform: `translate(${-22}vw, ${startY}px) scale(${isApp ? 0.82 : 1})`, opacity: 0 },
       { opacity: 1, offset: 0.12 },
@@ -166,24 +211,21 @@ function launchSanta() {
     // รูปใหญ่ขึ้น + เลื่อนช้าลง (ผู้ใช้สั่ง 28 ธ.ค. 2569): หลัง login 10 วิ · หน้า login 11 วิ
     { duration: isApp ? 10000 : 11000, easing: 'linear' },
   );
+  santaAnim = anim;
+  // เมื่อรอบนี้บินจบ → รอ 10 วินาที แล้วเริ่มรอบใหม่
+  anim.finished.then(() => {
+    if (myToken !== santaToken || santaAnim !== anim) return;
+    santaAnim = null;
+    waitThenLaunch(NEXT_ROUND_DELAY_MS, myToken);
+  }).catch(() => {});
 }
 
 function scheduleSanta() {
-  if (santaTimer) clearInterval(santaTimer);
-  if (santaFirstTimer) clearTimeout(santaFirstTimer);
-  santaTimer = null;
-  santaFirstTimer = null;
-  if (mode.value === 'off' || reduceMotion) {
-    if (santaAnim) santaAnim.cancel();
-    return;
-  }
+  stopSanta();
+  if (mode.value === 'off' || reduceMotion) return;
+  const token = santaToken;
   const isApp = mode.value === 'app';
-  santaFirstTimer = setTimeout(() => {
-    if (!document.hidden) launchSanta();
-  }, isApp ? 11000 : 9000);
-  santaTimer = setInterval(() => {
-    if (!document.hidden) launchSanta();
-  }, isApp ? 38000 : 23000);
+  waitThenLaunch(isApp ? 11000 : 9000, token);
 }
 
 function applyMode() {
@@ -207,9 +249,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('resize', resize);
   if (rafId) cancelAnimationFrame(rafId);
-  if (santaTimer) clearInterval(santaTimer);
-  if (santaFirstTimer) clearTimeout(santaFirstTimer);
-  if (santaAnim) santaAnim.cancel();
+  stopSanta();
 });
 </script>
 

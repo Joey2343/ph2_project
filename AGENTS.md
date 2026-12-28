@@ -2673,7 +2673,9 @@ ph2_project/
     · CSS: `.xmas-santa-img { height: 84px; width: auto; transform: scaleX(-1) }` (กลับด้านรูปซ้าย-ขวา → กวางหันขวา) · `.xmas-santa-app .xmas-santa-img { height: 64px }` · มือถือ 52px
     · `scaleX(-1)` อยู่บน `<img>` ด้านใน ส่วน `transform: translate(...)` ของแอนิเมชันอยู่บน div ด้านนอก ⇒ ไม่ตีกัน
     · `launchSanta()` บิน -22vw→118vw · **แก้ 28 ธ.ค. 2569: รูปใหญ่ขึ้น (84/64px) + เลื่อนช้าลง = 10,000 ms (app) / 11,000 ms (login)** · scale 0.82
-    · `scheduleSanta()` ความถี่คงเดิม (23/38 วิ · ครั้งแรก 9/11 วิ) · reduced-motion ยังซ่อน
+    · `scheduleSanta()` ครั้งแรกหลังเข้าโหมด 9/11 วิ (เหมือนเดิม) · **แก้ 28 ธ.ค. 2569: เมื่อบินจบรอบ → รอ 10 วินาที แล้วเริ่มรอบใหม่ทันที**
+      (`const NEXT_ROUND_DELAY_MS = 10000` · ใช้ `anim.finished.then(...)` → `waitThenLaunch(10000, token)` แทน `setInterval` 23/38 วิ เดิม)
+      · กัน callback เก่าด้วย `santaToken` · `stopSanta()` ยกเลิก timer + แอนิเมชันเมื่อเปลี่ยนโหมด/ปิดธีม/ออกจากหน้า · ถ้าแท็บซ่อนเลื่อนรอบออกไป 10 วิ
     · **ดาวระยิบระยับทางยาวด้านหลังรูป (ผู้ใช้สั่ง 28 ธ.ค. 2569)**: `trailStars` 18 ดวง (`✦ ✧ ★` สีทอง/ครีม/ขาว)
       วางใน `.xmas-star-trail` (`right: 100%` ต่อท้ายรูปทางซ้าย · กว้าง 320px login / 240px app)
       อยู่ภายใน `.xmas-santa-flight` เดียวกัน → เคลื่อนที่ตามรูป · กระพริบคนละจังหวะด้วย `@keyframes xmasStarTwinkle`

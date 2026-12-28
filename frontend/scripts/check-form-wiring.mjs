@@ -2927,6 +2927,23 @@ check(/\.xmas-star-trail \{[\s\S]{0,160}?right: 100%;[\s\S]{0,80}?width: 320px;/
   /@media \(prefers-reduced-motion: reduce\) \{\s*\.xmas-santa-flight \{ display: none !important; \}/.test(xmasEffectsSvgSrc),
   'ChristmasEffects: ทางดาวยาว 320px (login) / 240px (app) ต่อท้ายรูปทางซ้าย · กระพริบด้วย xmasStarTwinkle · reduced-motion ซ่อนทั้งรูปและทางดาว');
 
+/* ── [96] ซานต้า+กวาง+เลื่อนบิน: จบรอบแล้วเริ่มรอบใหม่ใน 10 วินาที (ผู้ใช้สั่ง 28 ธ.ค. 2569) ── */
+console.log('\n[96] ซานต้า+กวาง+เลื่อนบิน: บินจบรอบ → รอ 10 วินาที → เริ่มรอบใหม่ (ไม่ใช้ setInterval เดิม)');
+
+check(/const NEXT_ROUND_DELAY_MS = 10000;/.test(xmasEffectsSvgSrc) &&
+  /waitThenLaunch\(isApp \? 11000 : 9000, token\)/.test(xmasEffectsSvgSrc) &&
+  /anim\.finished\.then\(\(\) => \{[\s\S]{0,220}?santaAnim = null;[\s\S]{0,120}?waitThenLaunch\(NEXT_ROUND_DELAY_MS, myToken\);/.test(xmasEffectsSvgSrc) &&
+  /function launchSanta\(token\)/.test(xmasEffectsSvgSrc) &&
+  /if \(token !== santaToken\) return;/.test(xmasEffectsSvgSrc) &&
+  /if \(document\.hidden\) \{[\s\S]{0,200}?waitThenLaunch\(NEXT_ROUND_DELAY_MS, token\);/.test(xmasEffectsSvgSrc),
+  'ChristmasEffects: หลัง anim.finished ของแต่ละรอบ → waitThenLaunch(10000) เริ่มรอบใหม่ · ครั้งแรกยัง 9/11 วิ · ซ่อนแท็บเลื่อนรอบ · กัน callback เก่าด้วย santaToken');
+
+check(!/setInterval\(/.test(xmasEffectsSvgSrc) &&
+  !/santaFirstTimer/.test(xmasEffectsSvgSrc) &&
+  /function stopSanta\(\) \{[\s\S]{0,200}?santaToken \+= 1;[\s\S]{0,160}?clearSantaTimer\(\);[\s\S]{0,260}?old\.cancel\(\)/.test(xmasEffectsSvgSrc) &&
+  /onBeforeUnmount\(\(\) => \{[\s\S]{0,180}?stopSanta\(\);/.test(xmasEffectsSvgSrc),
+  'ChristmasEffects: เลิกใช้ setInterval เดิม (23/38 วิ) · เปลี่ยนโหมด/ปิดธีม/ออกจากหน้า → stopSanta ยกเลิก timer + แอนิเมชัน + token กันรอบเก่า');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);
