@@ -2609,6 +2609,27 @@ ph2_project/
   - **ไม่แสดงป้าย/ชิป "ธีมคริสต์มาส" บนหน้าเว็บ** (ผู้ใช้สั่งซ่อน)
   - ไม่แก้ `theme.css` · เทสต์: `frontend/scripts/check-form-wiring.mjs` หัวข้อ [89]
 
+- **เลขหนังสือรับ (`reg_no`) เริ่มนับ 1 ใหม่ทุกปี** (ผู้ใช้สั่ง 28 ธ.ค. 2569)
+  - `GET /next-doc-no` (ไม่มี type / type=incoming) นับเฉพาะรายการ `is_registered = 1` ที่
+    `SUBSTRING(COALESCE(NULLIF(date,''), created_at), 1, 4)` ตรงกับปี ค.ศ. ของ `req.query.date` หรือ `simdate.todayISO()`
+    → วันที่ 1 ม.ค. 2570 เริ่มที่ 1 ใหม่ · รองรับ `?date=YYYY-MM-DD` สำหรับทดสอบ/ระบุปี
+  - `GET /my-incoming-registered` เรียง `ปีของวันที่รับ DESC` ก่อน `CAST(reg_no AS UNSIGNED) DESC`
+    (เลข 1/2 ของปี 2570 อยู่เหนือเลข 16199 ของปี 2569) — ค่าที่ไม่ใช่ตัวเลขยังไว้ท้ายสุด
+  - เทสต์: `backend/scripts/test-incoming-reg-no.js` ข้อ ⑤
+- **ระบบวันหยุดราชการ (admin)** (ผู้ใช้สั่ง 28 ธ.ค. 2569)
+  - ตาราง `holidays` (`id`, `date` YYYY-MM-DD, `name`, `created_by`, `created_at`, UNIQUE `date`) · `backend/db.js`
+  - `backend/lib/holidays.js`: `isValidIsoDate`, `isWeekendDate` (ส–อา), `isPublicHoliday`, `isHolidayOrWeekend`, `listByYearBE`
+  - API (admin เท่านั้น · `routes/admin.js`): `GET /holidays?year=2570` · `POST /holidays {date,name}` ·
+    `PUT /holidays/:id {name}` · `DELETE /holidays/:id`
+    · ปฏิเสธวันเสาร์–อาทิตย์ (400) · วันที่ผิด/ชื่อว่าง (400) · วันที่ซ้ำ (409)
+  - หน้า `HolidayAdminPanel.vue` ใน **`StaffPage` แท็บ "🎌 วันหยุดราชการ"** (admin):
+    · ปฏิทิน 12 เดือนของปี พ.ศ. ที่เลือก (‹ ปีก่อนหน้า / ปีถัดไป ›) · เสาร์–อาทิตย์แสดงเป็นวันหยุดปกติ
+    · คลิกวัน จ–ศ เพื่อเพิ่ม/แก้ไข/ลบวันหยุดพร้อมชื่อ · มีรายการวันหยุดด้านล่าง
+  - **เมื่อเป็นวันหยุดราชการ**:
+    · `clock-reminder.tick()` → `if (await holidays.isPublicHoliday(today)) return;` ไม่ส่งข้อความเตือนลงเวลา
+    · `ops.absentStaffOn(date, have)` → คืน `[]` ไม่แสดงแถว "ไม่ได้ลงชื่อปฏิบัติงาน"
+  - เทสต์: `backend/scripts/test-holidays.js` (ใน `npm run verify`) + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [90]
+
 ## 9. งานที่ทำแล้ว — อย่าย้อนกลับไปแก้ซ้ำ
 
 | เรื่อง | สถานะ |

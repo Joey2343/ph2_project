@@ -531,6 +531,16 @@ CREATE TABLE IF NOT EXISTS \`vehicle_bookings\` (
   PRIMARY KEY (\`id\`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
+CREATE TABLE IF NOT EXISTS \`holidays\` (
+  \`id\` int(11) NOT NULL AUTO_INCREMENT,
+  \`date\` varchar(10) COLLATE utf8mb4_bin NOT NULL,
+  \`name\` varchar(255) COLLATE utf8mb4_bin NOT NULL,
+  \`created_by\` int(11) DEFAULT NULL,
+  \`created_at\` varchar(30) NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (\`id\`),
+  UNIQUE KEY \`holiday_date\` (\`date\`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
 CREATE TABLE IF NOT EXISTS \`vehicle_notices\` (
   \`id\` int(11) NOT NULL AUTO_INCREMENT,
   \`booking_id\` int(11) DEFAULT NULL,

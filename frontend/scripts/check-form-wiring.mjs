@@ -2735,6 +2735,51 @@ check(/\.modal-backdrop\.xmas-login-backdrop \{\s*background: transparent;/.test
   /\.xmas-mini-bulb \{/.test(appThemeSrc),
   'CSS: การ์ด login โทนคริสต์มาส + ข้อความปีใหม่เรืองแสง + ไฟกระพริบหัวเว็บ');
 
+/* ── [90] เลขหนังสือรับเริ่ม 1 ใหม่ทุกปี + ระบบวันหยุดราชการ (admin) (ผู้ใช้สั่ง 28 ธ.ค. 2569) ── */
+console.log('\n[90] เลขหนังสือรับเริ่ม 1 ใหม่ทุกปี + ระบบวันหยุดราชการในเมนู admin');
+
+const adminHolidaySrc = adminRouteSrc;
+const opsHolidaySrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'ops.js'), 'utf8');
+const reminderHolidaySrc = readFileSync(join(ROOT, '..', 'backend', 'lib', 'clock-reminder.js'), 'utf8');
+const dbHolidaySrc = readFileSync(join(ROOT, '..', 'backend', 'db.js'), 'utf8');
+const holidaysLibSrc = readFileSync(join(ROOT, '..', 'backend', 'lib', 'holidays.js'), 'utf8');
+const holidayPanelSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'HolidayAdminPanel.vue'), 'utf8');
+const staffHolidaySrc = readFileSync(join(ROOT, 'src', 'pages', 'StaffPage.vue'), 'utf8');
+
+check(/AND SUBSTRING\(COALESCE\(NULLIF\(date, ''\), created_at\), 1, 4\) = \?/.test(adminHolidaySrc) &&
+  /var yCE2 = simdate\.todayISO\(\)\.slice\(0, 4\);/.test(adminHolidaySrc) &&
+  /req\.query\.date \|\| ''\)\.match\(\/\^\(\\d\{4\}\)-/.test(adminHolidaySrc),
+  'backend /next-doc-no (incoming): นับเฉพาะ reg_no ของปีวันที่รับ → ขึ้นปีใหม่เริ่มที่ 1 (รองรับ ?date=YYYY-MM-DD)');
+check(/SUBSTRING\(COALESCE\(NULLIF\(d\.date, ''\), d\.created_at\), 1, 4\) DESC/.test(adminHolidaySrc),
+  'ทะเบียนหนังสือรับ: เรียงปีของวันที่รับใหม่→เก่า ก่อนเลขหนังสือรับ (เลขปีใหม่ขึ้นบนสุด)');
+check(/CREATE TABLE IF NOT EXISTS \\`holidays\\`/.test(dbHolidaySrc) &&
+  /UNIQUE KEY \\`holiday_date\\` \(\\`date\\`\)/.test(dbHolidaySrc) &&
+  /async function isPublicHoliday\(iso\)/.test(holidaysLibSrc),
+  'db.js/holidays.js: ตาราง holidays + helper ตรวจวันหยุด/เสาร์–อาทิตย์');
+check(/router\.get\('\/holidays', auth\.requireAdmin/.test(adminHolidaySrc) &&
+  /router\.post\('\/holidays', auth\.requireAdmin/.test(adminHolidaySrc) &&
+  /router\.put\('\/holidays\/:id', auth\.requireAdmin/.test(adminHolidaySrc) &&
+  /router\.delete\('\/holidays\/:id', auth\.requireAdmin/.test(adminHolidaySrc) &&
+  /วันเสาร์–อาทิตย์เป็นวันหยุดปกติอยู่แล้ว/.test(adminHolidaySrc),
+  'API /holidays (admin เท่านั้น): GET ตามปี · POST/PUT/DELETE · กันเพิ่มวันเสาร์–อาทิตย์');
+check(/import HolidayAdminPanel from '\.\.\/components\/ui\/HolidayAdminPanel\.vue'/.test(staffHolidaySrc) &&
+  /key: 'holidays', label: '🎌 วันหยุดราชการ'/.test(staffHolidaySrc) &&
+  /<HolidayAdminPanel v-else-if="tab === 'holidays'" \/>/.test(staffHolidaySrc),
+  'StaffPage: แท็บ "🎌 วันหยุดราชการ" ในเมนู admin');
+check(/id="holiday-year"/.test(holidayPanelSrc) &&
+  /v-for="m in months"/.test(holidayPanelSrc) &&
+  /class="day-cell"/.test(holidayPanelSrc) &&
+  /:class="\{ empty: !c\.day, weekend: c\.isWeekend, holiday: !!c\.holiday, today: c\.isToday \}"/.test(holidayPanelSrc) &&
+  /id="holiday-name"/.test(holidayPanelSrc) &&
+  /api\.post\('\/holidays', \{ date: form\.value\.date, name \}\)/.test(holidayPanelSrc) &&
+  /api\.del\('\/holidays\/' \+ h\.id\)/.test(holidayPanelSrc),
+  'HolidayAdminPanel: ปฏิทิน 12 เดือนรายปี · เสาร์–อาทิตย์หยุดปกติ · คลิกวันเพื่อเพิ่ม/แก้ไข/ลบพร้อมชื่อวันหยุด');
+check(/if \(await holidays\.isPublicHoliday\(today\)\) return;/.test(reminderHolidaySrc) &&
+  /const holidays = require\('\.\/holidays'\)/.test(reminderHolidaySrc),
+  'clock-reminder: วันหยุดราชการ → ไม่ส่งข้อความเตือนลงเวลา');
+check(/async function absentStaffOn\(date, have\) \{[\s\S]{0,220}?if \(await holidays\.isPublicHoliday\(date\)\) return \[\];/.test(opsHolidaySrc),
+  'ops.absentStaffOn: วันหยุดราชการ → ไม่แสดง "ไม่ได้ลงชื่อปฏิบัติงาน"');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);

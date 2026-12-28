@@ -619,6 +619,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบวันหยุดราชการ — admin เพิ่ม/แก้ไข/ลบ + งดเตือนลงเวลาในวันหยุด]');
+  results.push(run('test-holidays', [path.join(__dirname, 'test-holidays.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบ endpoint บน MariaDB]');
   const smokeUrl = process.env.SMOKE_DATABASE_URL || '';
   if (!smokeUrl) {

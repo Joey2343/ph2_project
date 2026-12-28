@@ -170,6 +170,25 @@ const jput = async (p, cookie, body) => {
     const firstReg = ((regSorted.body && regSorted.body.documents) || [])[0] || {};
     check(Number(firstReg.id) === newId && String(firstReg.reg_no || '') === String(nextNo),
       `ทะเบียนหนังสือรับเรียงเลขล่าสุด (${nextNo}) ขึ้นบนสุด`, JSON.stringify({ id: firstReg.id, reg_no: firstReg.reg_no }));
+
+    console.log('');
+    console.log('⑤ ขึ้นปีใหม่: เลขหนังสือรับเริ่มที่ 1 ใหม่ และรายการปีใหม่ขึ้นก่อน');
+    const y2027 = '2027-01-01';
+    const ins2027 = await db.prepare(`INSERT INTO documents
+      (doc_type, doc_no, reg_no, title, from_org, to_org, date, created_by, sender_type, school_code, is_registered, created_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      'incoming', 'ทดสอบ/ปีใหม่/1', '1', 'ทดสอบเลขรับปี 2570', 'หน่วยงานทดสอบ', 'สพป.แพร่ เขต 2',
+      y2027, clerkOffice, 'office', '', 1, '2027-01-01 09:00:00');
+    const id2027 = Number(ins2027.insertId);
+    madeDocs.push(id2027);
+    const next2027 = await jget('/api/next-doc-no?type=incoming&date=' + y2027, cOffice);
+    check(next2027.body && String(next2027.body.next) === '2',
+      'next-doc-no type=incoming&date=2027-01-01 → 2 (เริ่ม 1 ใหม่ ไม่ปนกับปีก่อน)', JSON.stringify(next2027.body));
+    const regSorted2 = await jget('/api/my-incoming-registered', cOffice);
+    const first2027 = ((regSorted2.body && regSorted2.body.documents) || [])[0] || {};
+    check(Number(first2027.id) === id2027 && String(first2027.reg_no || '') === '1',
+      'ทะเบียนหนังสือรับเรียงรายการของปีใหม่ (2570) ขึ้นก่อนเลขปีเก่า',
+      JSON.stringify({ id: first2027.id, reg_no: first2027.reg_no }));
   } catch (e) {
     check(false, 'ทดสอบไม่จบ', e && e.stack ? e.stack.split('\n').slice(0, 4).join('\n') : String(e));
   } finally {

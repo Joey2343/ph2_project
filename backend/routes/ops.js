@@ -8,6 +8,7 @@ const auth = require('../lib/auth');
 
 const approvals = require('../lib/approvals');
 const { applyYearFilter } = require('../lib/year-filter');
+const holidays = require('../lib/holidays');
 const telegram = require('../lib/telegram');
 const cleanup = require('../lib/cleanup');
 const staffSort = require('../lib/staff-sort');
@@ -284,6 +285,8 @@ function isDayOver(date) {
  * @returns {Promise<Array>} แถวข้อมูล (work_site = "ไม่ได้ลงชื่อปฏิบัติงาน", is_absent = 1)
  */
 async function absentStaffOn(date, have) {
+  // วันหยุดราชการที่ admin กำหนด → ไม่ถือว่า "ไม่ได้ลงชื่อปฏิบัติงาน" (ผู้ใช้สั่ง 28 ธ.ค. 2569)
+  if (await holidays.isPublicHoliday(date)) return [];
   const staff = await db.prepare(`SELECT id, title, full_name, first_name, last_name, username, workplace
     FROM users WHERE status = 'active'
       AND COALESCE(user_group, 'office') = 'office'

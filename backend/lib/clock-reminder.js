@@ -27,6 +27,7 @@
 const db = require('../db');
 const telegram = require('./telegram');
 const simdate = require('./simdate');
+const holidays = require('./holidays');
 
 const IN_HOUR = 8, IN_MIN = 20;
 const OUT_HOUR = 16, OUT_MIN = 30;
@@ -170,6 +171,8 @@ async function tick() {
     const now = new Date(); // simulated (simdate patches Date)
     if (!isWeekday(now)) return;
     const today = simdate.todayISO();
+    // วันหยุดราชการที่ admin กำหนด → ไม่ส่งข้อความเตือนลงเวลา (ผู้ใช้สั่ง 28 ธ.ค. 2569)
+    if (await holidays.isPublicHoliday(today)) return;
     // 8:20 น. เตือนเข้างาน
     if (timePassed(now, IN_HOUR, IN_MIN) && (await lastRunDate('in')) !== today) {
       await setLastRunDate('in', today);

@@ -12,6 +12,7 @@ const staffSort = require('../lib/staff-sort');
 const docKeywords = require('../lib/doc-keywords');
 const telegram = require('../lib/telegram');
 const maintenance = require('../lib/maintenance');
+const holidays = require('../lib/holidays');
 const { schoolCodeOf, eightDigits } = require('../lib/school-code');
 /*
  * ไฟล์แนบของหนังสือราชการ — แต่ละไฟล์ไม่เกิน 20 MB (ผู้ใช้สั่ง 3 ธ.ค. 2569)
@@ -168,15 +169,19 @@ router.get('/next-doc-no', auth.requireAuth, async (req, res) => {
     res.json({ next: String(max + 1) });
   } else {
     /*
-     * เลขหนังสือรับถัดไปของ "▼ ลงทะเบียนรับหนังสือ" (ผู้ใช้สั่ง 17 ธ.ค. 2569)
+     * เลขหนังสือรับถัดไปของ "▼ ลงทะเบียนรับหนังสือ" (ผู้ใช้สั่ง 17 ธ.ค. 2569 · แก้ให้เริ่ม 1 ใหม่ทุกปี 28 ธ.ค. 2569)
      *   ดึงจากคอลัมน์เลขหนังสือรับของรายการใน "▭ ทะเบียนหนังสือรับ" (is_registered = 1)
      *   = หนังสือรับ (doc_type incoming) + หนังสือจากโรงเรียนที่ลงทะเบียนรับแล้ว
      *     (doc_type outgoing, sender_type school)
-     *   → เลขหนังสือรับล่าสุดในทะเบียน + 1 · โรงเรียนแยกตาม school_code
+     *   → นับเฉพาะรายการของปี พ.ศ. ปัจจุบัน (ตามวันที่รับ d.date / สำรอง created_at)
+     *     เมื่อขึ้นปีใหม่ (1 ม.ค.) จะเริ่มที่ 1 ใหม่ · โรงเรียนแยกตาม school_code
      */
+    var yCE2 = simdate.todayISO().slice(0, 4);
+    try { var _dm2 = String(req.query.date || '').match(/^(\d{4})-/); if (_dm2) yCE2 = _dm2[1]; } catch (e) {}
     var sql2 = "SELECT reg_no FROM documents WHERE is_registered = 1"
-      + " AND (doc_type = 'incoming' OR (doc_type = 'outgoing' AND sender_type = 'school'))";
-    var args2 = [];
+      + " AND (doc_type = 'incoming' OR (doc_type = 'outgoing' AND sender_type = 'school'))"
+      + " AND SUBSTRING(COALESCE(NULLIF(date, ''), created_at), 1, 4) = ?";
+    var args2 = [yCE2];
     if (isSchool && schoolCode) {
       sql2 += ' AND school_code = ?';
       args2.push(schoolCode);
@@ -2823,13 +2828,15 @@ router.get('/my-incoming-registered', auth.requireAuth, async (req, res) => {
   sql += " AND NOT EXISTS (SELECT 1 FROM document_hides h WHERE h.document_id = d.id AND h.side = 'recipient' AND h.party = ?)";
   params.push(docRecipientParty(req.user));
   /*
-   * เรียงตาม "เลขหนังสือรับ" ล่าสุด (ค่าตัวเลขมากสุด) ขึ้นบนสุด — ผู้ใช้สั่ง 17 ธ.ค. 2569
-   *   เดิมเรียงตาม d.id DESC ทำให้เลข 16199 (บันทึกก่อน) จมอยู่ใต้ 16197/16198 ที่บันทึกทีหลัง
-   *   · เลขที่เป็นตัวเลขล้วน → เรียงจากมากไปน้อย
+   * เรียงตาม "ปีของวันที่รับ" ใหม่→เก่า แล้วตามด้วยเลขหนังสือรับล่าสุด (ค่าตัวเลขมากสุด) — ผู้ใช้สั่ง 17 ธ.ค. 2569
+   *   · แก้ 28 ธ.ค. 2569: เลขหนังสือรับเริ่มนับ 1 ใหม่ทุกปี → ต้องเรียงปีใหม่ขึ้นก่อน
+   *     (เลข 1/2 ของปี 2570 ต้องอยู่เหนือเลข 16199 ของปี 2569)
+   *   · เลขที่เป็นตัวเลขล้วน → เรียงจากมากไปน้อยภายในปีเดียวกัน
    *   · ค่าที่ไม่ใช่ตัวเลขล้วน (เช่น "ทดสอบรับ 12/2569") → ไว้ท้ายสุด เรียงตาม id ใหม่→เก่า
    *   (frontend กลับลำดับก่อนแบ่งหน้า → หน้าสุดท้าย/หน้าที่เปิดเริ่มต้น จึงมีเลขล่าสุดอยู่บนสุด)
    */
   sql += ` ORDER BY (TRIM(COALESCE(d.reg_no, '')) REGEXP '^[0-9]+$') DESC,
+                   SUBSTRING(COALESCE(NULLIF(d.date, ''), d.created_at), 1, 4) DESC,
                    CASE WHEN TRIM(COALESCE(d.reg_no, '')) REGEXP '^[0-9]+$' THEN CAST(TRIM(d.reg_no) AS UNSIGNED) ELSE 0 END DESC,
                    d.id DESC`;
   const docs = await db.prepare(sql).all(...params);
@@ -2921,6 +2928,68 @@ router.get('/my-honors', auth.requireAuth, async (req, res) => {
 router.get('/workplace-groups', auth.requireAuth, async (req, res) => {
   const groups = await db.prepare("SELECT DISTINCT workplace FROM users WHERE workplace IS NOT NULL AND workplace != '' AND user_group = 'office' ORDER BY workplace").all();
   res.json({ groups: groups.map(g => g.workplace) });
+});
+
+/* ---------- ผู้ดูแลระบบ: วันหยุดราชการ (ผู้ใช้สั่ง 28 ธ.ค. 2569) ---------- */
+// GET /holidays?year=2570 (พ.ศ.) → รายการวันหยุดราชการของปีนั้น (ไม่รวมเสาร์–อาทิตย์)
+router.get('/holidays', auth.requireAdmin, async (req, res) => {
+  const yearBE = Number(req.query.year) || getCurrentYearBE();
+  if (!Number.isInteger(yearBE) || yearBE < 2400 || yearBE > 2700) {
+    return res.status(400).json({ error: 'ปี พ.ศ. ไม่ถูกต้อง' });
+  }
+  const rows = await holidays.listByYearBE(yearBE);
+  res.json({
+    year: yearBE,
+    holidays: rows.map((r) => ({ id: Number(r.id), date: String(r.date), name: String(r.name) })),
+    weekendsAreHolidays: true,
+  });
+});
+
+// POST /holidays { date: 'YYYY-MM-DD', name } → เพิ่มวันหยุดราชการ (admin)
+router.post('/holidays', auth.requireAdmin, async (req, res) => {
+  const b = req.body || {};
+  const date = String(b.date || '').trim();
+  const name = String(b.name || '').trim().slice(0, 200);
+  if (!holidays.isValidIsoDate(date)) return res.status(400).json({ error: 'วันที่ไม่ถูกต้อง (รูปแบบ YYYY-MM-DD)' });
+  if (holidays.isWeekendDate(date)) {
+    return res.status(400).json({ error: 'วันเสาร์–อาทิตย์เป็นวันหยุดปกติอยู่แล้ว ไม่ต้องเพิ่มในรายการวันหยุดราชการ' });
+  }
+  if (!name) return res.status(400).json({ error: 'กรุณากรอกชื่อวันหยุด' });
+  const dup = await db.prepare('SELECT id FROM holidays WHERE date = ?').get(date);
+  if (dup) return res.status(409).json({ error: `วันที่ ${date} ถูกกำหนดเป็นวันหยุดอยู่แล้ว` });
+  try {
+    const info = await db.prepare('INSERT INTO holidays (date, name, created_by) VALUES (?,?,?)').run(date, name, req.user.id);
+    res.json({
+      ok: true,
+      message: 'เพิ่มวันหยุดราชการเรียบร้อย',
+      holiday: { id: Number(info.insertId), date, name },
+    });
+  } catch (e) {
+    if (e && /Duplicate|ER_DUP/i.test(String(e.code || e.message || ''))) {
+      return res.status(409).json({ error: `วันที่ ${date} ถูกกำหนดเป็นวันหยุดอยู่แล้ว` });
+    }
+    throw e;
+  }
+});
+
+// PUT /holidays/:id { name } → แก้ไขชื่อวันหยุด (admin)
+router.put('/holidays/:id', auth.requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  const row = await db.prepare('SELECT * FROM holidays WHERE id = ?').get(id);
+  if (!row) return res.status(404).json({ error: 'ไม่พบวันหยุดราชการ' });
+  const name = String((req.body || {}).name || '').trim().slice(0, 200);
+  if (!name) return res.status(400).json({ error: 'กรุณากรอกชื่อวันหยุด' });
+  await db.prepare('UPDATE holidays SET name = ? WHERE id = ?').run(name, id);
+  res.json({ ok: true, message: 'แก้ไขวันหยุดราชการเรียบร้อย', holiday: { id, date: String(row.date), name } });
+});
+
+// DELETE /holidays/:id → ลบวันหยุดราชการ (admin)
+router.delete('/holidays/:id', auth.requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  const row = await db.prepare('SELECT id FROM holidays WHERE id = ?').get(id);
+  if (!row) return res.status(404).json({ error: 'ไม่พบวันหยุดราชการ' });
+  await db.prepare('DELETE FROM holidays WHERE id = ?').run(id);
+  res.json({ ok: true, message: 'ลบวันหยุดราชการเรียบร้อย' });
 });
 
 /* ---------- ผู้ดูแลระบบ: ความปลอดภัย & สำรองข้อมูล (เรียกสคริปต์ใน scripts/) ---------- */
