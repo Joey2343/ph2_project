@@ -2116,9 +2116,11 @@ ph2_project/
     ด่วนมาก `#f97316` · ด่วนที่สุด `#ef4444` (ค่าเดียวกับปุ่มในฟอร์มส่งหนังสือ) · ค่าว่าง/ไม่รู้จัก → ปกติ
   - `DocumentsPage.vue` (เฉพาะ `currentType === 'incoming' && isSchoolUser`):
     · คอลัมน์ "เรื่อง" ใช้ `kind: 'subject'` → ป้าย `.priority-badge` แสดงก่อน `r.title` (ทุกแถว รวม ปกติ)
-    · คอลัมน์ "สถานะ" ของแถว `is_secret = 1` → คืน `{ ...base, secret: true }` → แสดงป้าย `🔒 ลับ` เหนือสถานะอ่าน/ใหม่
-    · CSS: ป้ายระดับความสำคัญเล็กลง ~70% (`font-size: 8.5px`) · `.p-very_urgent`/`.p-most_urgent` และ `.secret-status`
-      กระพริบช้า `priorityBlinkSlow 2.4s ease-in-out infinite` (opacity 1 → .35 → 1) · `prefers-reduced-motion` ปิด animation
+    · **แก้ 28 ธ.ค. 2569**: หนังสือลับ (`is_secret = 1`) → ในคอลัมน์ "เรื่อง" แสดงป้าย **`🔒 ลับ`** `.priority-badge.secret-subject-badge`
+      (พื้นขาว ตัวหนังสือแดง `#b91c1c` กรอบแดง `1.5px solid #dc2626` + รูปกุญแจ) **แทนป้ายระดับความสำคัญ** (ไม่ขึ้น "ปกติ" อีก)
+      กระพริบช้า `priorityBlinkSlow 2.4s ease-in-out infinite` · `prefers-reduced-motion` ปิด animation
+    · **คอลัมน์ "สถานะ" ไม่มี "🔒 ลับ" แล้ว** (เอา `status-stack`/`secret-status`/`c.cell(r).secret` ออก) — แสดงเฉพาะอ่านแล้ว/ใหม่/ส่งกลับ
+    · CSS: ป้ายระดับความสำคัญเล็กลง ~70% (`font-size: 8.5px`) · `.p-very_urgent`/`.p-most_urgent` กระพริบช้าเหมือนเดิม
   - ไม่แก้ฝั่ง backend (บันทึก `priority` อยู่แล้วใน `POST/PUT /documents`; `GET /my-incoming` ส่ง `d.*` รวม priority/is_secret)
   - เทสต์: `frontend/scripts/check-form-wiring.mjs` หัวข้อ [86]
 - **✎ แก้ไขการจองยานพาหนะ: เพิ่มช่อง "กรณีเปลี่ยนแปลงพนักงานขับรถ (ใส่ชื่อพนักงานขับรถ พร้อมเหตุผลที่เปลี่ยน)" ต่อจากส่วนพนักงานขับรถ**

@@ -2590,24 +2590,27 @@ check(/export const DOC_PRIORITY_META = \{[\s\S]{0,260}?normal: \{ label: 'ป�
 }
 check(/import \{ docTypeMeta, parseFiles, docPriorityMeta \} from '\.\.\/lib\/documents\.js'/.test(docsPagePrioritySrc) &&
   /function priorityOf\(r\) \{\s*\n\s*return docPriorityMeta\(r && r\.priority\);/.test(docsPagePrioritySrc) &&
+  /function isSecretDoc\(r\) \{\s*\n\s*return Number\(r && r\.is_secret\) === 1;/.test(docsPagePrioritySrc) &&
   /if \(t === 'incoming' && isSchoolUser\.value\) \{\s*\n\s*cols\.push\(\{ key: 'title', label: 'เรื่อง', kind: 'subject' \}\)/.test(docsPagePrioritySrc) &&
-  /if \(isSchoolUser\.value && Number\(r\.is_secret\) === 1\) return \{ \.\.\.base, secret: true \}/.test(docsPagePrioritySrc),
-  'DocumentsPage: ใช้ป้ายระดับความสำคัญเฉพาะแท็บ incoming ของสถานศึกษา + สถานะลับเฉพาะหนังสือลับในหนังสือรับสถานศึกษา');
+  !/return \{ \.\.\.base, secret: true \}/.test(docsPagePrioritySrc),
+  'DocumentsPage: ใช้ป้ายระดับความสำคัญเฉพาะแท็บ incoming ของสถานศึกษา · ไม่มีสถานะลับในคอลัมน์สถานะแล้ว');
 check(/<template v-else-if="c\.kind === 'subject'">/.test(docsPagePrioritySrc) &&
-  /class="priority-badge"/.test(docsPagePrioritySrc) &&
+  /<template v-if="isSecretDoc\(r\)">[\s\S]{0,260}?<span class="priority-badge secret-subject-badge" title="หนังสือลับ">🔒 ลับ<\/span\s*>[\s\S]{0,120}?<span class="subject-text">\{\{ r\.title \}\}<\/span>/.test(docsPagePrioritySrc) &&
   /:class="'p-' \+ priorityOf\(r\)\.key"/.test(docsPagePrioritySrc) &&
   /:style="\{ background: priorityOf\(r\)\.color \}"/.test(docsPagePrioritySrc) &&
   /\{\{ priorityOf\(r\)\.label \}\}[\s\S]{0,80}?<span class="subject-text">\{\{ r\.title \}\}<\/span>/.test(docsPagePrioritySrc),
-  'DocumentsPage template: ป้ายระดับความสำคัญแสดงก่อนชื่อเรื่อง (r.title)');
-check(/<template v-else-if="c\.cell && c\.cell\(r\)\.secret">/.test(docsPagePrioritySrc) &&
-  /<div class="status-stack">[\s\S]{0,120}?<span class="secret-status">🔒 ลับ<\/span>/.test(docsPagePrioritySrc),
-  'DocumentsPage template: หนังสือลับแสดงป้าย 🔒 ลับ เหนือสถานะอ่าน/ใหม่');
+  'DocumentsPage template: หนังสือลับแสดงป้าย 🔒 ลับ กรอบแดงในคอลัมน์ "เรื่อง" แทนป้ายระดับความสำคัญ (ไม่ใช่ ปกติ)');
+check(!/c\.cell\(r\)\.secret/.test(docsPagePrioritySrc) &&
+  !/status-stack/.test(docsPagePrioritySrc) &&
+  !/secret-status/.test(docsPagePrioritySrc) &&
+  /if \(t === 'incoming'\) \{[\s\S]{0,900}?return base;[\s\S]{0,40}?\n\s*\},/.test(docsPagePrioritySrc),
+  'DocumentsPage: เอา "🔒 ลับ" ออกจากคอลัมน์ "สถานะ" แล้ว (แสดงเฉพาะ อ่านแล้ว/ใหม่/ส่งกลับ)');
 check(/font-size: 8\.5px;/.test(docsPagePrioritySrc) &&
   /@keyframes priorityBlinkSlow \{[\s\S]{0,120}?0%, 100% \{ opacity: 1; \}[\s\S]{0,80}?50% \{ opacity: \.35; \}/.test(docsPagePrioritySrc) &&
   /\.priority-badge\.p-very_urgent,\s*\n\.priority-badge\.p-most_urgent \{\s*\n\s*animation: priorityBlinkSlow 2\.4s ease-in-out infinite;/.test(docsPagePrioritySrc) &&
-  /\.secret-status \{[\s\S]{0,360}?animation: priorityBlinkSlow 2\.4s ease-in-out infinite;/.test(docsPagePrioritySrc) &&
-  /@media \(prefers-reduced-motion: reduce\) \{[\s\S]{0,200}?\.secret-status \{ animation: none; \}/.test(docsPagePrioritySrc),
-  'CSS: ป้ายเล็กลง 70% · ด่วนมาก/ด่วนที่สุด และ 🔒 ลับ กระพริบช้า 2.4 วินาที + เคารพ reduced-motion');
+  /\.priority-badge\.secret-subject-badge \{[\s\S]{0,420}?border: 1\.5px solid #dc2626;[\s\S]{0,260}?animation: priorityBlinkSlow 2\.4s ease-in-out infinite;/.test(docsPagePrioritySrc) &&
+  /@media \(prefers-reduced-motion: reduce\) \{[\s\S]{0,260}?\.priority-badge\.secret-subject-badge \{ animation: none; \}/.test(docsPagePrioritySrc),
+  'CSS: 🔒 ลับ กรอบสีแดงตัวหนังสือแดง กระพริบช้า 2.4 วินาที + เคารพ reduced-motion');
 
 /* ── [87] ✎ แก้ไขการจองยานพาหนะ: ช่อง "กรณีเปลี่ยนแปลงพนักงานขับรถ" ต่อจากส่วนพนักงานขับรถ (ผู้ใช้สั่ง 23 ธ.ค. 2569) ── */
 console.log('\n[87] ✎ แก้ไขการจองยานพาหนะ: เพิ่มช่อง "กรณีเปลี่ยนแปลงพนักงานขับรถ" ต่อจากพนักงานขับรถ');

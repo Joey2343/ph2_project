@@ -930,6 +930,11 @@ function priorityOf(r) {
   return docPriorityMeta(r && r.priority);
 }
 
+/** หนังสือลับ (is_secret=1) — ใช้แสดงป้าย 🔒 ลับ กรอบแดงกระพริบช้า ๆ ในคอลัมน์ "เรื่อง" (ผู้ใช้สั่ง 28 ธ.ค. 2569) */
+function isSecretDoc(r) {
+  return Number(r && r.is_secret) === 1;
+}
+
 /**
  * เปิดหน้าต่างดูไฟล์แนบทั้งหมดของหนังสือ 1 ฉบับ (ผู้ใช้สั่ง 3 ธ.ค. 2569)
  *   คอลัมน์ "ไฟล์" แสดงไอค่อนเอกสาร + จำนวนไฟล์ → คลิกแล้วเห็นทุกไฟล์ในเอกสารนั้น
@@ -986,8 +991,7 @@ const columns = computed(() => {
               : r.is_read
                 ? { text: '● อ่านแล้ว', color: '#10b981', bold: true }
                 : { text: '🆕 ใหม่', color: '#f59e0b', bold: true };
-        // หนังสือลับของสถานศึกษา: แสดงสถานะ 🔒 ลับ เหนือสถานะอ่าน/ใหม่ (ผู้ใช้สั่ง 23 ธ.ค. 2569)
-        if (isSchoolUser.value && Number(r.is_secret) === 1) return { ...base, secret: true };
+        // หมายเหตุ (ผู้ใช้สั่ง 28 ธ.ค. 2569): เอา "🔒 ลับ" ออกจากคอลัมน์สถานะ — ย้ายไปแสดงในคอลัมน์ "เรื่อง" แทนป้ายระดับความสำคัญ
         return base;
       },
     });
@@ -1351,22 +1355,20 @@ function showAllYears() {
                 >{{ c.cell(r).cert }}</span
               >
 
-              <!-- ---------- เรื่อง (หนังสือรับของสถานศึกษา): ป้ายระดับความสำคัญก่อนชื่อเรื่อง ---------- -->
+              <!-- ---------- เรื่อง (หนังสือรับของสถานศึกษา): ป้ายระดับความสำคัญ/🔒 ลับ ก่อนชื่อเรื่อง ---------- -->
               <template v-else-if="c.kind === 'subject'">
-                <span
-                  class="priority-badge"
-                  :class="'p-' + priorityOf(r).key"
-                  :style="{ background: priorityOf(r).color }"
-                  >{{ priorityOf(r).label }}</span
-                ><span class="subject-text">{{ r.title }}</span>
-              </template>
-
-              <!-- ---------- สถานะหนังสือรับของสถานศึกษา: 🔒 ลับ (กระพริบช้า ๆ) + อ่าน/ใหม่ ---------- -->
-              <template v-else-if="c.cell && c.cell(r).secret">
-                <div class="status-stack">
-                  <span class="secret-status">🔒 ลับ</span>
-                  <span :style="{ color: c.cell(r).color, fontWeight: c.cell(r).bold ? 600 : '' }">{{ c.cell(r).text }}</span>
-                </div>
+                <template v-if="isSecretDoc(r)">
+                  <span class="priority-badge secret-subject-badge" title="หนังสือลับ">🔒 ลับ</span
+                  ><span class="subject-text">{{ r.title }}</span>
+                </template>
+                <template v-else>
+                  <span
+                    class="priority-badge"
+                    :class="'p-' + priorityOf(r).key"
+                    :style="{ background: priorityOf(r).color }"
+                    >{{ priorityOf(r).label }}</span
+                  ><span class="subject-text">{{ r.title }}</span>
+                </template>
               </template>
 
               <!-- ---------- คอลัมน์ "ถึง" (ย่อเมื่อเกิน 3 รายการ · คลิกดูทั้งหมด) ---------- -->
@@ -1828,30 +1830,23 @@ function showAllYears() {
 .subject-text {
   color: #0f172a;
 }
-/* สถานะ 🔒 ลับ ของหนังสือลับในหนังสือรับสถานศึกษา — กระพริบช้า ๆ (~2.4 วินาที/รอบ) */
-.status-stack {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-}
-.secret-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: #7f1d1d;
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1.5;
-  white-space: nowrap;
+/*
+ * ป้าย 🔒 ลับ ในคอลัมน์ "เรื่อง" (หนังสือรับของสถานศึกษา — ผู้ใช้สั่ง 28 ธ.ค. 2569)
+ *   · กรอบสีแดง + ตัวหนังสือแดง + รูปกุญแจ 🔒 · กระพริบช้า ๆ ~2.4 วินาที/รอบ
+ *   · แสดงแทนป้ายระดับความสำคัญเมื่อหนังสือเป็นหนังสือลับ (is_secret = 1)
+ */
+.priority-badge.secret-subject-badge {
+  background: #fff;
+  color: #b91c1c;
+  border: 1.5px solid #dc2626;
+  box-shadow: 0 0 0 1px rgba(220, 38, 38, 0.12);
+  padding: 1px 7px;
+  font-size: 9px;
   animation: priorityBlinkSlow 2.4s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   .priority-badge.p-very_urgent,
   .priority-badge.p-most_urgent,
-  .secret-status { animation: none; }
+  .priority-badge.secret-subject-badge { animation: none; }
 }
 </style>
