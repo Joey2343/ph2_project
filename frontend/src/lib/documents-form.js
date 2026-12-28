@@ -9,10 +9,19 @@
 import api from '../api/client.js';
 import { UI } from '../ui/ui.js';
 
-/** เลขที่หนังสือรับรอง/คำสั่ง/เกียรติบัตรที่ระบบจะรันให้ */
-export async function fetchNextDocNo(type) {
+/**
+ * เลขที่หนังสือรับรอง/คำสั่ง/เกียรติบัตร/หนังสือส่ง ที่ระบบจะรันให้
+ * @param {string} type  ประเภท เช่น 'outgoing' | 'order' | ...
+ * @param {string} [date] วันที่ ISO (YYYY-MM-DD) ของหนังสือ — ส่งเป็น query param แยก
+ *   ⚠️ เดิมผู้เรียกส่งมาเป็น 'outgoing&date=...' แล้วถูก encodeURIComponent ทั้งก้อน
+ *      → server ได้ type = 'outgoing&date=...' ไม่ตรงกับ 'outgoing' จึงคืนเลขหนังสือรับผิดชุด
+ *      (ผู้ใช้สั่งแก้ 28 ธ.ค. 2569)
+ */
+export async function fetchNextDocNo(type, date) {
   try {
-    const d = await api.get('/next-doc-no?type=' + encodeURIComponent(type));
+    let url = '/next-doc-no?type=' + encodeURIComponent(type);
+    if (date) url += '&date=' + encodeURIComponent(String(date));
+    const d = await api.get(url);
     return (d && d.next) || '';
   } catch {
     return '';

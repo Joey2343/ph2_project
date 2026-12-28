@@ -2849,6 +2849,45 @@ check(/is_secret=1 \+ secret_no_code=1/.test(secretNoCodeTestSrc) &&
   /ปลดล็อกด้วยรหัสถูก → 200/.test(secretNoCodeTestSrc),
   'มีเทสต์ test-doc-secret-no-code (ไม่ใส่รหัสเปิดได้ทันที · ตั้งรหัสยังต้องปลดล็อก)');
 
+/* ── [93] กันเลขที่หนังสือส่ง (ของ สพป.) ซ้ำ — แก้ URL date + ตรวจซ้ำฝั่งเซิร์ฟเวอร์ (ผู้ใช้สั่ง 28 ธ.ค. 2569) ── */
+console.log('\n[93] กันเลขที่หนังสือส่งของ สพป. ซ้ำ: fetchNextDocNo แยก date + เซิร์ฟเวอร์ตอบ 409 พร้อมเลขถัดไป');
+
+const docNoDupFormLibSrc = readFileSync(join(ROOT, 'src', 'lib', 'documents-form.js'), 'utf8');
+const docNoDupModalSrc = readFileSync(join(ROOT, 'src', 'components', 'documents', 'DocumentsOutgoingFormModal.vue'), 'utf8');
+const docNoDupClientSrc = readFileSync(join(ROOT, 'src', 'api', 'client.js'), 'utf8');
+const docNoDupBackendSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'admin.js'), 'utf8');
+const docNoDupTestSrc = readFileSync(join(ROOT, '..', 'backend', 'scripts', 'test-outgoing-doc-no-dup.js'), 'utf8');
+
+check(/export async function fetchNextDocNo\(type, date\)/.test(docNoDupFormLibSrc) &&
+  /url \+= '&date=' \+ encodeURIComponent\(String\(date\)\)/.test(docNoDupFormLibSrc) &&
+  /fetchNextDocNo\('outgoing', iso\)/.test(docNoDupModalSrc) &&
+  !/fetchNextDocNo\('outgoing&date='/.test(docNoDupModalSrc),
+  'documents-form.js: fetchNextDocNo(type, date) ส่ง &date แยกเป็น query param · ฟอร์มเปลี่ยนวันที่เรียก fetchNextDocNo(\'outgoing\', iso) (ไม่ตกไปคืนเลขหนังสือรับ)');
+check(/if \(e && e\.status === 409 && e\.data && e\.data\.next && !isSchoolUser\.value\)/.test(docNoDupModalSrc) &&
+  /noMain\.value = String\(e\.data\.next\)/.test(docNoDupModalSrc) &&
+  /err\.data = data;/.test(docNoDupClientSrc),
+  'DocumentsOutgoingFormModal: เจอ 409 ที่มี next → เปลี่ยนช่องเลขเป็นเลขถัดไป + แจ้งเตือนให้กดบันทึกอีกครั้ง · client.js แนบ err.data');
+check(/function outgoingDocNoKey\(docNo\)/.test(docNoDupBackendSrc) &&
+  /const OFFICE_OUTGOING_DOC_NO_RE = \/\^ที่\\s\*ศธ\\s\*04110\\s\*\\\/\\s\*\(ว\?\)\\s\*\(\[0-9\]\+\)\$\/;/.test(docNoDupBackendSrc) &&
+  /return 'office:' \+ String\(parseInt\(m\[2\], 10\)\);/.test(docNoDupBackendSrc) &&
+  /function withOutgoingDocNoLock\(task\)/.test(docNoDupBackendSrc),
+  'admin.js: normalize เลขหนังสือส่ง สพป. (มี/ไม่มี ว = ชุดเดียวกัน) + คิวล็อกตรวจ+บันทึก');
+check(/const isOfficeRegisteredOutgoing = b\.doc_type === 'outgoing' && senderTypeVal === 'registered'/.test(docNoDupBackendSrc) &&
+  /if \(insertOutcome\.conflict\) \{[\s\S]{0,160}?return sendOfficeOutgoingDocNoConflict\(res, insertOutcome\.conflict\);/.test(docNoDupBackendSrc) &&
+  /code: 'OUTGOING_DOC_NO_DUPLICATE'/.test(docNoDupBackendSrc) &&
+  /next: c\.next,/.test(docNoDupBackendSrc),
+  'POST /documents: หนังสือส่งทะเบียนของ สพป. เลขซ้ำ → 409 { code: OUTGOING_DOC_NO_DUPLICATE, next } (ลบไฟล์แนบใหม่ด้วย)');
+check(/const upIsOfficeRegisteredOutgoing = upDocType === 'outgoing'/.test(docNoDupBackendSrc) &&
+  /sameNumberAndYear = outgoingDocNoKey\(upDocNo\) === outgoingDocNoKey\(row\.doc_no\)/.test(docNoDupBackendSrc) &&
+  /if \(!sameNumberAndYear\) \{[\s\S]{0,200}?const conflict = await findOfficeOutgoingDocNoConflict\(upDocNo, upDate, id\);/.test(docNoDupBackendSrc) &&
+  /if \(updateOutcome\.conflict\) \{/.test(docNoDupBackendSrc) &&
+  /return sendOfficeOutgoingDocNoConflict\(res, updateOutcome\.conflict\);/.test(docNoDupBackendSrc),
+  'PUT /documents/:id: ตรวจเลขซ้ำเมื่อเปลี่ยนเลข/ปี (แถวเก่าที่ซ้ำยังแก้หัวเรื่องได้) → 409 + next');
+check(/POST พร้อมกันสองคำขอเลขเดียวกัน → สำเร็จ 1 · 409 1/.test(docNoDupTestSrc) &&
+  /OUTGOING_DOC_NO_DUPLICATE/.test(docNoDupTestSrc) &&
+  /แถวเก่าที่ซ้ำอยู่ก่อนแล้ว/.test(docNoDupTestSrc),
+  'มีเทสต์ test-outgoing-doc-no-dup (ซ้ำ→409, มี/ไม่มี ว, ยิงพร้อมกัน, ปีอื่น, แก้แถวเก่า, PUT ชนเลข)');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);

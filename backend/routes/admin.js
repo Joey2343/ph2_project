@@ -959,6 +959,89 @@ async function recordSchoolTargets(docId, codes) {
   }
 }
 
+/* ───────────── กันเลขที่หนังสือส่ง (ทะเบียนหนังสือส่งของ สพป.) ซ้ำ ─────────────
+ * ปัญหาที่พบ (28 ธ.ค. 2569): ฟอร์มดึงเลข "ถัดไป" ครั้งเดียวตอนเปิด แล้วไม่จองเลข
+ *   → ถ้าเปิดฟอร์มค้างไว้จนมีคนอื่นบันทึกเลขเดียวกันไปก่อน พอบันทึกทีหลังจะได้เลขซ้ำ
+ *   และเดิมเซิร์ฟเวอร์INSERT ตรง ๆ ไม่ตรวจซ้ำ (ตาราง documents ไม่มี UNIQUE บน doc_no)
+ *
+ * แก้ที่ต้นเหตุ:
+ *   ① ตรวจเลขซ้ำก่อน INSERT/UPDATE ของทะเบียนหนังสือส่งฝั่ง สพป. (school_code ว่าง)
+ *      ในปีเดียวกับวันที่ของหนังสือ — ซ้ำ → 409 พร้อมเลขถัดไปที่ว่าง (next)
+ *   ② ล็อกคิวสั้น ๆ ครอบ "ตรวจ + บันทึก" กันคำขอพร้อมกันสองคนผ่านการตรวจไปพร้อมกัน
+ *      (single process ของ pm2 → คิวในหน่วยความจำเพียงพอ; ไม่แตะแถวเก่าที่ซ้ำอยู่แล้ว
+ *       เพื่อให้แก้ไขแถวเดิมได้ตามปกติ)
+ */
+const OFFICE_OUTGOING_DOC_NO_RE = /^ที่\s*ศธ\s*04110\s*\/\s*(ว?)\s*([0-9]+)$/;
+
+function outgoingDocNoKey(docNo) {
+  const raw = String(docNo || '').trim();
+  if (!raw) return '';
+  const m = raw.match(OFFICE_OUTGOING_DOC_NO_RE);
+  // "ที่ ศธ 04110/ว123" กับ "ที่ ศธ 04110/123" ใช้ชุดเลขรันเดียวกัน → ถือเป็นเลขเดียวกัน
+  if (m) return 'office:' + String(parseInt(m[2], 10));
+  return 'raw:' + raw.replace(/\s+/g, ' ');
+}
+
+let outgoingDocNoQueue = Promise.resolve();
+function withOutgoingDocNoLock(task) {
+  const run = outgoingDocNoQueue.then(task, task);
+  outgoingDocNoQueue = run.then(() => {}, () => {});
+  return run;
+}
+
+async function officeOutgoingRowsOfYear(dateISO) {
+  const year = String(dateISO || simdate.todayISO()).slice(0, 4);
+  return db.prepare(
+    "SELECT id, doc_no, date, created_at FROM documents"
+    + " WHERE doc_type = 'outgoing' AND sender_type = 'registered'"
+    + " AND (school_code IS NULL OR school_code = '')"
+    + " AND doc_no IS NOT NULL AND doc_no != ''"
+    + " AND SUBSTRING(COALESCE(NULLIF(date, ''), created_at), 1, 4) = ?"
+  ).all(year);
+}
+
+/**
+ * คืนข้อมูลเลขที่ซ้ำ (และเลขถัดไปที่ว่าง) หรือ null ถ้าไม่ซ้ำ
+ *   excludeId = แถวที่กำลังแก้ไข (ไม่ถือว่าซ้ำกับตัวเอง)
+ *   เลขถัดไปคำนวณจากทุกแถวรวมแถวที่แก้ไข → ได้เลขที่ว่างจริงหลังเปลี่ยนเลข (ไม่ใช่เลขเดิมของตัวเอง)
+ */
+async function findOfficeOutgoingDocNoConflict(docNo, dateISO, excludeId) {
+  const key = outgoingDocNoKey(docNo);
+  if (!key) return null;
+  const rows = await officeOutgoingRowsOfYear(dateISO);
+  const ex = Number(excludeId) || 0;
+  const hit = rows.find((r) => Number(r.id) !== ex && outgoingDocNoKey(r.doc_no) === key);
+  if (!hit) return null;
+  let max = 0;
+  const used = new Set();
+  for (const r of rows) {
+    const m = String(r.doc_no || '').trim().match(OFFICE_OUTGOING_DOC_NO_RE);
+    if (m) {
+      const n = parseInt(m[2], 10);
+      used.add(n);
+      if (n > max) max = n;
+    }
+  }
+  let next = max + 1;
+  while (used.has(next)) next += 1;
+  return {
+    docNo: String(docNo || '').trim(),
+    conflictId: Number(hit.id) || 0,
+    year: String(dateISO || simdate.todayISO()).slice(0, 4),
+    next: String(next),
+  };
+}
+
+function sendOfficeOutgoingDocNoConflict(res, c) {
+  return res.status(409).json({
+    error: 'เลขที่หนังสือ "' + c.docNo + '" ถูกใช้ไปแล้วในทะเบียนหนังสือส่งปี ' + c.year
+      + ' — เลขถัดไปที่ว่างคือ ' + c.next + ' กรุณาตรวจสอบแล้วบันทึกอีกครั้ง',
+    code: 'OUTGOING_DOC_NO_DUPLICATE',
+    conflictId: c.conflictId,
+    next: c.next,
+  });
+}
+
 router.post('/documents', auth.requireAuth, uploadDocDynamic.array('files', 7), uploadErrorHandler, async (req, res) => {
   const b = req.body || {};
   if (!DOC_TYPES.includes(b.doc_type)) return res.status(400).json({ error: 'กรุณาเลือกประเภทหนังสือ' });
@@ -1059,7 +1142,21 @@ router.post('/documents', auth.requireAuth, uploadDocDynamic.array('files', 7), 
     return res.status(400).json({ error: 'รหัสเปิดหนังสือต้องมีอย่างน้อย ' + SECRET_MIN_LEN + ' ตัวอักษร' });
   }
   const secretHash = isSecretVal && !secretNoCode ? await auth.hashPassword(secretCode) : null;
-  const info = await db.prepare(`INSERT INTO documents (doc_type, doc_no, reg_no, title, from_org, to_org, date, letter_date, category, file, file_names, note, created_by, body_text, priority, workgroup, sender_type, school_code, person_name, person_school, honor_signer, honor_template, honor_saved_file, is_registered, requester, cert_position, officer, owner_group, order_registrar, is_secret, secret_code_hash, is_dispatch)
+  /*
+   * กันเลขที่หนังสือส่งของ สพป. ซ้ำ (ผู้ใช้สั่ง 28 ธ.ค. 2569):
+   *   ตรวจ + INSERT อยู่ในคิวเดียวกัน → ถ้าเลขถูกใช้ไปแล้วตอบ 409 พร้อมเลขถัดไปที่ว่าง
+   *   (ไม่บันทึกแถวใหม่ · ไฟล์แนบที่เพิ่งอัปโหลดถูกลบออกจากดิสก์)
+   */
+  const isOfficeRegisteredOutgoing = b.doc_type === 'outgoing' && senderTypeVal === 'registered'
+    && !String(docSchoolCode || '').trim();
+  const insertOutcome = await withOutgoingDocNoLock(async () => {
+    if (isOfficeRegisteredOutgoing) {
+      const conflict = await findOfficeOutgoingDocNoConflict(
+        (b.doc_no || '').trim(), b.date || simdate.todayISO(), 0
+      );
+      if (conflict) return { conflict };
+    }
+    const info = await db.prepare(`INSERT INTO documents (doc_type, doc_no, reg_no, title, from_org, to_org, date, letter_date, category, file, file_names, note, created_by, body_text, priority, workgroup, sender_type, school_code, person_name, person_school, honor_signer, honor_template, honor_saved_file, is_registered, requester, cert_position, officer, owner_group, order_registrar, is_secret, secret_code_hash, is_dispatch)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(b.doc_type, (b.doc_no || '').trim(), autoRegNo, String(b.title).trim(),
     (b.from_org || '').trim(), (b.to_org || '').trim(), (b.date || simdate.todayISO()), (b.letter_date || '').trim(),
     (b.category || '').trim(), file, (b.file_names || '').trim(), (b.note || '').trim(), req.user.id,
@@ -1067,6 +1164,13 @@ router.post('/documents', auth.requireAuth, uploadDocDynamic.array('files', 7), 
     (b.person_name || '').trim(), (b.person_school || '').trim(), (b.honor_signer || '').trim(), (b.honor_template || '').trim(), (b.honor_saved_file || '').trim(), isRegisteredVal,
     (b.requester || '').trim(), (b.cert_position || '').trim(), (b.officer || '').trim(), (b.owner_group || '').trim(), (b.order_registrar || '').trim(),
     isSecretVal, secretHash, isDispatchVal);
+    return { info };
+  });
+  if (insertOutcome.conflict) {
+    if (file) deleteUploadedFile(file);
+    return sendOfficeOutgoingDocNoConflict(res, insertOutcome.conflict);
+  }
+  const info = insertOutcome.info;
   const docId = info.lastInsertRowid;
   // Add recipients based on to_org
   const toOrg = (b.to_org || '').trim();
@@ -1358,17 +1462,50 @@ router.put('/documents/:id', auth.requireAuth, uploadDocDynamic.array('files', 7
   // ไฟล์เกียรติบัตรที่ถูกแทนที่ก็ต้องลบของเดิม (ไม่ให้ค้างเป็นขยะบนดิสก์)
   const oldHonorFile = row.honor_saved_file || '';
   const newHonorFile = (b.honor_saved_file ?? (row.honor_saved_file || '')).trim();
-  await db.prepare(`UPDATE documents SET doc_type=?, doc_no=?, title=?, from_org=?, to_org=?, date=?, letter_date=?, category=?, file=?, file_names=?, note=?, body_text=?, priority=?, person_name=?, person_school=?, honor_signer=?, honor_template=?, honor_saved_file=?, reg_no=?, workgroup=?, is_registered=?, requester=?, cert_position=?, officer=?, owner_group=?, order_registrar=? WHERE id=?`)
-    .run(b.doc_type || row.doc_type, (b.doc_no ?? (row.doc_no || '')).trim(), String(b.title || row.title).trim(),
-      (b.from_org ?? (row.from_org || '')).trim(), (b.to_org ?? (row.to_org || '')).trim(),
-      b.date || row.date || simdate.todayISO(), (b.letter_date ?? (row.letter_date || '')).trim(), (b.category ?? (row.category || '')).trim(),
-      file, (b.file_names ?? (row.file_names || '')).toString().trim(), (b.note ?? (row.note || '')).trim(),
-      (b.body_text ?? (row.body_text || '')).trim(), (b.priority ?? (row.priority || 'normal')).trim(),
-      (b.person_name ?? (row.person_name || '')).trim(), (b.person_school ?? (row.person_school || '')).trim(),
-      (b.honor_signer ?? (row.honor_signer || '')).trim(), (b.honor_template ?? (row.honor_template || '')).trim(), newHonorFile,
-      (b.reg_no ?? row.reg_no ?? '').toString().trim(), (b.workgroup ?? row.workgroup ?? '').toString().trim(),
-      (b.is_registered !== undefined ? (Number(b.is_registered) ? 1 : 0) : (row.is_registered ? 1 : 0)),
-      (b.requester ?? (row.requester || '')).trim(), (b.cert_position ?? (row.cert_position || '')).trim(), (b.officer ?? (row.officer || '')).trim(), (b.owner_group ?? (row.owner_group || '')).trim(), (b.order_registrar ?? (row.order_registrar || '')).trim(), id);
+  /*
+   * กันเลขที่หนังสือส่งของ สพป. ซ้ำตอนแก้ไข (ผู้ใช้สั่ง 28 ธ.ค. 2569):
+   *   ตรวจเฉพาะเมื่อ "เปลี่ยนเลขที่หนังสือ" หรือ "ย้ายปีของวันที่" — การแก้หัวเรื่อง/รายละเอียด
+   *   ของแถวเก่า (รวมแถวที่ซ้ำอยู่ก่อนแล้ว) ต้องทำได้ตามปกติ ไม่ถูกล็อกจนแก้เลขไม่ได้
+   *   ตรวจ + UPDATE อยู่ในคิวเดียวกับ POST กันคำขอพร้อมกันบันทึกเลขเดียวกัน
+   */
+  const upDocType = b.doc_type || row.doc_type;
+  const upDocNo = (b.doc_no ?? (row.doc_no || '')).trim();
+  const upDate = b.date || row.date || simdate.todayISO();
+  const upIsOfficeRegisteredOutgoing = upDocType === 'outgoing'
+    && String(row.sender_type || '') === 'registered'
+    && !String(row.school_code || '').trim();
+  const updateOutcome = await withOutgoingDocNoLock(async () => {
+    if (upIsOfficeRegisteredOutgoing) {
+      const sameNumberAndYear = outgoingDocNoKey(upDocNo) === outgoingDocNoKey(row.doc_no)
+        && String(upDate).slice(0, 4) === String(row.date || '').slice(0, 4);
+      if (!sameNumberAndYear) {
+        const conflict = await findOfficeOutgoingDocNoConflict(upDocNo, upDate, id);
+        if (conflict) return { conflict };
+      }
+    }
+    await db.prepare(`UPDATE documents SET doc_type=?, doc_no=?, title=?, from_org=?, to_org=?, date=?, letter_date=?, category=?, file=?, file_names=?, note=?, body_text=?, priority=?, person_name=?, person_school=?, honor_signer=?, honor_template=?, honor_saved_file=?, reg_no=?, workgroup=?, is_registered=?, requester=?, cert_position=?, officer=?, owner_group=?, order_registrar=? WHERE id=?`)
+      .run(b.doc_type || row.doc_type, (b.doc_no ?? (row.doc_no || '')).trim(), String(b.title || row.title).trim(),
+        (b.from_org ?? (row.from_org || '')).trim(), (b.to_org ?? (row.to_org || '')).trim(),
+        b.date || row.date || simdate.todayISO(), (b.letter_date ?? (row.letter_date || '')).trim(), (b.category ?? (row.category || '')).trim(),
+        file, (b.file_names ?? (row.file_names || '')).toString().trim(), (b.note ?? (row.note || '')).trim(),
+        (b.body_text ?? (row.body_text || '')).trim(), (b.priority ?? (row.priority || 'normal')).trim(),
+        (b.person_name ?? (row.person_name || '')).trim(), (b.person_school ?? (row.person_school || '')).trim(),
+        (b.honor_signer ?? (row.honor_signer || '')).trim(), (b.honor_template ?? (row.honor_template || '')).trim(), newHonorFile,
+        (b.reg_no ?? row.reg_no ?? '').toString().trim(), (b.workgroup ?? row.workgroup ?? '').toString().trim(),
+        (b.is_registered !== undefined ? (Number(b.is_registered) ? 1 : 0) : (row.is_registered ? 1 : 0)),
+        (b.requester ?? (row.requester || '')).trim(), (b.cert_position ?? (row.cert_position || '')).trim(), (b.officer ?? (row.officer || '')).trim(), (b.owner_group ?? (row.owner_group || '')).trim(), (b.order_registrar ?? (row.order_registrar || '')).trim(), id);
+    return {};
+  });
+  if (updateOutcome.conflict) {
+    // ไฟล์ใหม่ที่เพิ่งอัปโหลดในคำขอนี้ยังไม่ถูกผูกกับแถว → ลบออก (ไฟล์เดิมของแถวไม่ถูกแตะ)
+    if (req.files && req.files.length) {
+      const upPrefix = getSchoolPrefix(req);
+      for (const f of req.files) deleteUploadedFile(upPrefix + 'documents/' + f.filename);
+    } else if (req.file) {
+      deleteUploadedFile(getSchoolPrefix(req) + 'documents/' + req.file.filename);
+    }
+    return sendOfficeOutgoingDocNoConflict(res, updateOutcome.conflict);
+  }
 
   /*
    * เก็บคีย์เวิร์ดที่เพิ่งบันทึก (ผู้ใช้สั่ง 15 ธ.ค. 2569) — ข้ามหนังสือลับ

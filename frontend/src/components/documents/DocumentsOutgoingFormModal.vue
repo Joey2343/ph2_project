@@ -179,7 +179,7 @@ onMounted(async () => {
 watch(dateTH, async (iso) => {
   if (d.value.id || isSchoolUser.value) return;
   if (!iso) return;
-  const next = await fetchNextDocNo('outgoing&date=' + iso);
+  const next = await fetchNextDocNo('outgoing', iso);
   if (next) noMain.value = next;
 });
 
@@ -227,6 +227,16 @@ async function save() {
     UI.toast('บันทึกเรียบร้อย');
     emit('saved');
   } catch (e) {
+    /*
+     * เซิร์ฟเวอร์กันเลขที่หนังสือส่งซ้ำ (409 + next = เลขถัดไปที่ว่าง):
+     * ฟอร์มนี้อาจเปิดค้างไว้จนมีคนอื่นใช้เลขเดียวกันไปแล้ว → เปลี่ยนช่องเลขเป็นเลขถัดไปให้
+     * แล้วให้ผู้ใช้ตรวจสอบเรื่อง/ผู้รับก่อนกดบันทึกอีกครั้ง (ไม่บันทึกซ้ำอัตโนมัติ)
+     */
+    if (e && e.status === 409 && e.data && e.data.next && !isSchoolUser.value) {
+      noMain.value = String(e.data.next);
+      UI.toast(e.message || 'เลขที่หนังสือถูกใช้ไปแล้ว — ระบบเปลี่ยนเป็นเลขถัดไปให้แล้ว กรุณากดบันทึกอีกครั้ง', 'error');
+      return;
+    }
     UI.toast(e.message || 'เกิดข้อผิดพลาด', 'error');
   } finally {
     saving.value = false;

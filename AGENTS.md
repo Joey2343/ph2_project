@@ -2649,6 +2649,23 @@ ph2_project/
     · `POST /documents/:id/unlock` รองรับหนังสือที่ไม่มี hash อยู่แล้ว (คืน row ปกติ)
   - เทสต์: `backend/scripts/test-doc-secret-no-code.js` (ใน `npm run verify`) + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [92]
 
+- **กันเลขที่หนังสือส่ง (ของ สพป. · ทะเบียนหนังสือส่ง) ซ้ำ** (ผู้ใช้สั่ง 28 ธ.ค. 2569)
+  - สาเหตุที่พบใน production: ฟอร์มดึงเลขถัดไปครั้งเดียวตอนเปิดแล้วไม่จองเลข → เปิดฟอร์มค้างไว้
+    แล้วมีคนอื่นบันทึกเลขเดียวกันไปก่อน (พบ 5 คู่ ต่างเวลากัน 2–27 นาที) · backend ไม่ตรวจซ้ำ
+  - `frontend/src/lib/documents-form.js`: `fetchNextDocNo(type, date)` ส่ง `&date=` เป็น query param แยก
+    (เดิมส่ง `'outgoing&date=...'` แล้วถูก encode ทั้งก้อน → server ตกไปคืนเลขหนังสือรับผิดชุด)
+  - `DocumentsOutgoingFormModal.vue`: เปลี่ยนวันที่เรียก `fetchNextDocNo('outgoing', iso)` ·
+    เจอ `409` + `next` → เปลี่ยนช่องเลขเป็นเลขถัดไป + แจ้งเตือนให้กดบันทึกอีกครั้ง
+  - `frontend/src/api/client.js`: แนบ `err.data = data` มากับ Error (ให้ฟอร์มอ่าน `next` ได้)
+  - `backend/routes/admin.js`:
+    · `outgoingDocNoKey()` จับคู่เลข `ที่ ศธ 04110/[ว]<เลข>` (มี/ไม่มี ว = ชุดเลขเดียวกัน · เว้นวรรคต่างกันก็ถือซ้ำ)
+    · `POST /documents` (outgoing + sender_type registered + school_code ว่าง): ซ้ำในปีเดียวกัน → **409**
+      `{ code: 'OUTGOING_DOC_NO_DUPLICATE', next }` + ลบไฟล์แนบที่เพิ่งอัปโหลด
+    · `PUT /documents/:id`: ตรวจเมื่อเปลี่ยนเลข/ปีเท่านั้น (แถวเก่าที่ซ้ำอยู่แล้วยังแก้หัวเรื่องได้) → 409 + `next`
+    · `withOutgoingDocNoLock()` คิวล็อกตรวจ+บันทึกกันคำขอพร้อมกันสองคน
+  - เทสต์: `backend/scripts/test-outgoing-doc-no-dup.js` (ใน `npm run verify`) + `check-form-wiring.mjs` หัวข้อ [93]
+  - ยังไม่แก้ข้อมูลซ้ำ 5 คู่เดิมใน production (ต้องให้เจ้าหน้าที่ตรวจสอบ/ยืนยันก่อนเลือกเลขใหม่)
+
 ## 9. งานที่ทำแล้ว — อย่าย้อนกลับไปแก้ซ้ำ
 
 | เรื่อง | สถานะ |

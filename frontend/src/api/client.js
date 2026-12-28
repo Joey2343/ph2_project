@@ -83,6 +83,8 @@ const api = {
       const err = new Error(base + ' [' + where + ' · HTTP ' + res.status + ']');
       err.status = res.status;
       err.url = where;
+      // แนบ body ที่เซิร์ฟเวอร์ตอบ (เช่น next = เลขถัดไปที่ว่างตอนได้ 409 เลขหนังสือซ้ำ)
+      err.data = data;
       throw err;
     }
     return data;

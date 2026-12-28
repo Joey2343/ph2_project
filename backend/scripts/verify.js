@@ -629,6 +629,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบกันเลขที่หนังสือส่งของ สพป. ซ้ำ — เซิร์ฟเวอร์ตอบ 409 + เลขถัดไปที่ว่าง]');
+  results.push(run('test-outgoing-doc-no-dup', [path.join(__dirname, 'test-outgoing-doc-no-dup.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบ endpoint บน MariaDB]');
   const smokeUrl = process.env.SMOKE_DATABASE_URL || '';
   if (!smokeUrl) {
