@@ -2904,12 +2904,13 @@ check(/import santaSleighUrl from '\.\.\/assets\/xmas-santa-sleigh\.png'/.test(x
   !/\.xmas-santa-flight \.sleigh/.test(xmasEffectsSvgSrc),
   'ChristmasEffects.vue: ใช้ <img :src="santaSleighUrl"> จาก PNG แทน emoji 🎅🛷🦌🦌 และเอา CSS .sleigh/.magic เดิมออก');
 
-check(/\.xmas-santa-img \{[\s\S]{0,240}?height: 60px;[\s\S]{0,80}?width: auto;[\s\S]{0,80}?transform: scaleX\(-1\);/.test(xmasEffectsSvgSrc) &&
-  /\.xmas-santa-flight\.xmas-santa-app \.xmas-santa-img \{ height: 46px; \}/.test(xmasEffectsSvgSrc) &&
+check(/\.xmas-santa-img \{[\s\S]{0,240}?height: 84px;[\s\S]{0,80}?width: auto;[\s\S]{0,80}?transform: scaleX\(-1\);/.test(xmasEffectsSvgSrc) &&
+  /\.xmas-santa-flight\.xmas-santa-app \.xmas-santa-img \{ height: 64px; \}/.test(xmasEffectsSvgSrc) &&
+  /\.xmas-santa-flight\.xmas-santa-app \.xmas-santa-img \{ height: 52px; \}/.test(xmasEffectsSvgSrc) &&
   /translate\(\$\{-22\}vw, \$\{startY\}px\) scale\(\$\{isApp \? 0\.82 : 1\}\)/.test(xmasEffectsSvgSrc) &&
   /translate\(\$\{118\}vw, \$\{endY\}px\) scale\(\$\{isApp \? 0\.82 : 1\}\)/.test(xmasEffectsSvgSrc) &&
-  /duration: isApp \? 6500 : 7200/.test(xmasEffectsSvgSrc),
-  'ChristmasEffects: รูปสูง 60px (login) / 46px (app) · กลับด้านรูป scaleX(-1) · ใช้แอนิเมชันบินซ้าย→ขวา/ความเร็วเดิม · ยังซ่อนเมื่อ prefers-reduced-motion');
+  /duration: isApp \? 10000 : 11000/.test(xmasEffectsSvgSrc),
+  'ChristmasEffects: รูปสูง 84px (login) / 64px (app) · กลับด้านรูป scaleX(-1) · เลื่อนช้าลง 10 วิ (app) / 11 วิ (login) · ยังซ่อนเมื่อ prefers-reduced-motion');
 
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);

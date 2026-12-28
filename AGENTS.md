@@ -2670,9 +2670,10 @@ ph2_project/
   - `frontend/src/assets/xmas-santa-sleigh.png` (640×265 พื้นหลังโปร่งใส · ผู้ใช้ให้รูปมา แทน SVG ที่วาดเองรอบแรกซึ่งลบออกแล้ว)
   - `frontend/src/components/ChristmasEffects.vue`:
     · `import santaSleighUrl from '../assets/xmas-santa-sleigh.png'` → `<img class="xmas-santa-img" :src="santaSleighUrl">` แทน `✨🎅🛷🦌🦌✨`
-    · CSS: `.xmas-santa-img { height: 60px; width: auto; transform: scaleX(-1) }` (กลับด้านรูปซ้าย-ขวา → กวางหันขวา) · `.xmas-santa-app .xmas-santa-img { height: 46px }` · มือถือ 38px
+    · CSS: `.xmas-santa-img { height: 84px; width: auto; transform: scaleX(-1) }` (กลับด้านรูปซ้าย-ขวา → กวางหันขวา) · `.xmas-santa-app .xmas-santa-img { height: 64px }` · มือถือ 52px
     · `scaleX(-1)` อยู่บน `<img>` ด้านใน ส่วน `transform: translate(...)` ของแอนิเมชันอยู่บน div ด้านนอก ⇒ ไม่ตีกัน
-    · `launchSanta()` (บิน -22vw→118vw · 7200/6500ms · scale 0.82) และ `scheduleSanta()` คงเดิมทุกค่า · reduced-motion ยังซ่อน
+    · `launchSanta()` บิน -22vw→118vw · **แก้ 28 ธ.ค. 2569: รูปใหญ่ขึ้น (84/64px) + เลื่อนช้าลง = 10,000 ms (app) / 11,000 ms (login)** · scale 0.82
+    · `scheduleSanta()` ความถี่คงเดิม (23/38 วิ · ครั้งแรก 9/11 วิ) · reduced-motion ยังซ่อน
   - เทสต์: `frontend/scripts/check-form-wiring.mjs` หัวข้อ [94]
 
 ## 9. งานที่ทำแล้ว — อย่าย้อนกลับไปแก้ซ้ำ

@@ -136,7 +136,8 @@ function launchSanta() {
       { opacity: 1, offset: 0.86 },
       { transform: `translate(${118}vw, ${endY}px) scale(${isApp ? 0.82 : 1})`, opacity: 0 },
     ],
-    { duration: isApp ? 6500 : 7200, easing: 'linear' },
+    // รูปใหญ่ขึ้น + เลื่อนช้าลง (ผู้ใช้สั่ง 28 ธ.ค. 2569): หลัง login 10 วิ · หน้า login 11 วิ
+    { duration: isApp ? 10000 : 11000, easing: 'linear' },
   );
 }
 
@@ -247,13 +248,14 @@ onBeforeUnmount(() => {
 .xmas-santa-flight.xmas-santa-idle { display: none; }
 /*
  * รูปซานต้า+กวาง+เลื่อน (PNG โปร่งใส 640×265) — กำหนดความสูงคุมขนาดทั้งภาพ
- *   หน้า login ใหญ่ 60px · หลัง login เล็กลง 46px (และถูก scale 0.82 ตอนบินอีกชั้น)
+ *   หน้า login ใหญ่ 84px · หลัง login เล็กลง 64px (และถูก scale 0.82 ตอนบินอีกชั้น)
  *   scaleX(-1) = กลับด้านรูปซ้าย-ขวา (ต้นฉบับกวางอยู่ซ้ายหันซ้าย → หันขวา)
  *   วางบน <img> ด้านใน ส่วนการเคลื่อนที่ translate อยู่ที่ div ด้านนอก จึงไม่ตีกัน
+ *   (ผู้ใช้สั่ง 28 ธ.ค. 2569: รูปใหญ่ขึ้น + เลื่อนช้าลง)
  */
 .xmas-santa-img {
   display: block;
-  height: 60px;
+  height: 84px;
   width: auto;
   max-width: none;
   transform: scaleX(-1);
@@ -261,7 +263,7 @@ onBeforeUnmount(() => {
   user-select: none;
   -webkit-user-drag: none;
 }
-.xmas-santa-flight.xmas-santa-app .xmas-santa-img { height: 46px; }
+.xmas-santa-flight.xmas-santa-app .xmas-santa-img { height: 64px; }
 
 .xmas-app-gifts {
   position: fixed;
@@ -313,7 +315,7 @@ onBeforeUnmount(() => {
 
 @media (max-width: 700px) {
   .xmas-app-gifts { right: 10px; bottom: 8px; transform: scale(0.85); transform-origin: bottom right; }
-  .xmas-santa-flight.xmas-santa-app .xmas-santa-img { height: 38px; }
+  .xmas-santa-flight.xmas-santa-app .xmas-santa-img { height: 52px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .xmas-santa-flight { display: none !important; }
