@@ -13,6 +13,8 @@ import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { session } from '../stores/session.js';
 import { useAuthStore } from '../stores/auth.js';
 import { useChristmasTheme } from '../lib/use-christmas-theme.js';
+// รูปซานตาคลอส + กวาง 2 ตัว + เลื่อน + ดาวหาง (ผู้ใช้ให้รูปมา 28 ธ.ค. 2569 · พลิกซ้าย-ขวาให้กวางหันขวา)
+import santaSleighUrl from '../assets/xmas-santa-sleigh.png';
 
 const authStore = useAuthStore();
 const { christmasActive } = useChristmasTheme();
@@ -200,7 +202,7 @@ onBeforeUnmount(() => {
         'xmas-santa-idle': mode === 'off',
       }"
     >
-      <span class="magic">✨</span>🎅<span class="sleigh">🛷</span>🦌🦌<span class="magic">✨</span>
+      <img class="xmas-santa-img" :src="santaSleighUrl" alt="" draggable="false" />
     </div>
 
     <div v-if="loggedIn && !loginOpen && mode === 'app'" class="xmas-app-gifts">
@@ -236,19 +238,30 @@ onBeforeUnmount(() => {
   pointer-events: none;
   opacity: 0;
   white-space: nowrap;
-  font-size: 40px;
   line-height: 1;
   filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.25));
-  text-shadow: 0 0 16px rgba(255, 255, 255, 0.35);
   will-change: transform, opacity;
 }
 /* หน้า login: บินเหนือฉากหลัง (z 190) และหิมะ (z 195) แต่ใต้ modal backdrop (z 200) */
 .xmas-santa-flight.xmas-santa-login { z-index: 196; }
-.xmas-santa-flight.xmas-santa-app { font-size: 30px; }
 .xmas-santa-flight.xmas-santa-idle { display: none; }
-.xmas-santa-flight .magic { font-size: 18px; opacity: 0.9; vertical-align: middle; margin-right: 2px; }
-.xmas-santa-flight .sleigh { font-size: 34px; }
-.xmas-santa-flight.xmas-santa-app .sleigh { font-size: 26px; }
+/*
+ * รูปซานต้า+กวาง+เลื่อน (PNG โปร่งใส 640×265) — กำหนดความสูงคุมขนาดทั้งภาพ
+ *   หน้า login ใหญ่ 60px · หลัง login เล็กลง 46px (และถูก scale 0.82 ตอนบินอีกชั้น)
+ *   scaleX(-1) = กลับด้านรูปซ้าย-ขวา (ต้นฉบับกวางอยู่ซ้ายหันซ้าย → หันขวา)
+ *   วางบน <img> ด้านใน ส่วนการเคลื่อนที่ translate อยู่ที่ div ด้านนอก จึงไม่ตีกัน
+ */
+.xmas-santa-img {
+  display: block;
+  height: 60px;
+  width: auto;
+  max-width: none;
+  transform: scaleX(-1);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.xmas-santa-flight.xmas-santa-app .xmas-santa-img { height: 46px; }
 
 .xmas-app-gifts {
   position: fixed;
@@ -300,7 +313,7 @@ onBeforeUnmount(() => {
 
 @media (max-width: 700px) {
   .xmas-app-gifts { right: 10px; bottom: 8px; transform: scale(0.85); transform-origin: bottom right; }
-  .xmas-santa-flight.xmas-santa-app { font-size: 24px; }
+  .xmas-santa-flight.xmas-santa-app .xmas-santa-img { height: 38px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .xmas-santa-flight { display: none !important; }

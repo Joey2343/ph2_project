@@ -2888,6 +2888,29 @@ check(/POST พร้อมกันสองคำขอเลขเดีย�
   /แถวเก่าที่ซ้ำอยู่ก่อนแล้ว/.test(docNoDupTestSrc),
   'มีเทสต์ test-outgoing-doc-no-dup (ซ้ำ→409, มี/ไม่มี ว, ยิงพร้อมกัน, ปีอื่น, แก้แถวเก่า, PUT ชนเลข)');
 
+/* ── [94] ซานตาคอส + กวาง + เลื่อนบิน: ใช้รูป PNG ที่ผู้ใช้ให้มา (กลับด้าน) แทน emoji (ผู้ใช้สั่ง 28 ธ.ค. 2569) ── */
+console.log('\n[94] ซานตาคอส + กวาง + เลื่อนบิน: ใช้รูป PNG xmas-santa-sleigh.png (กลับด้าน) แทน emoji');
+
+const xmasEffectsSvgSrc = readFileSync(join(ROOT, 'src', 'components', 'ChristmasEffects.vue'), 'utf8');
+const xmasSleighPng = readFileSync(join(ROOT, 'src', 'assets', 'xmas-santa-sleigh.png'));
+
+check(xmasSleighPng.length > 10000 &&
+  xmasSleighPng.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+  'assets/xmas-santa-sleigh.png: ไฟล์ PNG จริง (มีหัวไฟล์ PNG · ผู้ใช้ให้รูปมา)');
+
+check(/import santaSleighUrl from '\.\.\/assets\/xmas-santa-sleigh\.png'/.test(xmasEffectsSvgSrc) &&
+  /<img class="xmas-santa-img" :src="santaSleighUrl" alt="" draggable="false" \/>/.test(xmasEffectsSvgSrc) &&
+  !/🎅<span class="sleigh">/.test(xmasEffectsSvgSrc) &&
+  !/\.xmas-santa-flight \.sleigh/.test(xmasEffectsSvgSrc),
+  'ChristmasEffects.vue: ใช้ <img :src="santaSleighUrl"> จาก PNG แทน emoji 🎅🛷🦌🦌 และเอา CSS .sleigh/.magic เดิมออก');
+
+check(/\.xmas-santa-img \{[\s\S]{0,240}?height: 60px;[\s\S]{0,80}?width: auto;[\s\S]{0,80}?transform: scaleX\(-1\);/.test(xmasEffectsSvgSrc) &&
+  /\.xmas-santa-flight\.xmas-santa-app \.xmas-santa-img \{ height: 46px; \}/.test(xmasEffectsSvgSrc) &&
+  /translate\(\$\{-22\}vw, \$\{startY\}px\) scale\(\$\{isApp \? 0\.82 : 1\}\)/.test(xmasEffectsSvgSrc) &&
+  /translate\(\$\{118\}vw, \$\{endY\}px\) scale\(\$\{isApp \? 0\.82 : 1\}\)/.test(xmasEffectsSvgSrc) &&
+  /duration: isApp \? 6500 : 7200/.test(xmasEffectsSvgSrc),
+  'ChristmasEffects: รูปสูง 60px (login) / 46px (app) · กลับด้านรูป scaleX(-1) · ใช้แอนิเมชันบินซ้าย→ขวา/ความเร็วเดิม · ยังซ่อนเมื่อ prefers-reduced-motion');
+
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);
 process.exit(fail ? 1 : 0);

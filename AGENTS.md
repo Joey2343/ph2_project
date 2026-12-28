@@ -2666,6 +2666,15 @@ ph2_project/
   - เทสต์: `backend/scripts/test-outgoing-doc-no-dup.js` (ใน `npm run verify`) + `check-form-wiring.mjs` หัวข้อ [93]
   - ยังไม่แก้ข้อมูลซ้ำ 5 คู่เดิมใน production (ต้องให้เจ้าหน้าที่ตรวจสอบ/ยืนยันก่อนเลือกเลขใหม่)
 
+- **ซานตาคอส + กวาง + เลื่อนบิน ใช้รูปแทน emoji** (ผู้ใช้สั่ง 28 ธ.ค. 2569 · ปรับมาใช้ PNG ที่ผู้ใช้ให้มา + กลับด้าน)
+  - `frontend/src/assets/xmas-santa-sleigh.png` (640×265 พื้นหลังโปร่งใส · ผู้ใช้ให้รูปมา แทน SVG ที่วาดเองรอบแรกซึ่งลบออกแล้ว)
+  - `frontend/src/components/ChristmasEffects.vue`:
+    · `import santaSleighUrl from '../assets/xmas-santa-sleigh.png'` → `<img class="xmas-santa-img" :src="santaSleighUrl">` แทน `✨🎅🛷🦌🦌✨`
+    · CSS: `.xmas-santa-img { height: 60px; width: auto; transform: scaleX(-1) }` (กลับด้านรูปซ้าย-ขวา → กวางหันขวา) · `.xmas-santa-app .xmas-santa-img { height: 46px }` · มือถือ 38px
+    · `scaleX(-1)` อยู่บน `<img>` ด้านใน ส่วน `transform: translate(...)` ของแอนิเมชันอยู่บน div ด้านนอก ⇒ ไม่ตีกัน
+    · `launchSanta()` (บิน -22vw→118vw · 7200/6500ms · scale 0.82) และ `scheduleSanta()` คงเดิมทุกค่า · reduced-motion ยังซ่อน
+  - เทสต์: `frontend/scripts/check-form-wiring.mjs` หัวข้อ [94]
+
 ## 9. งานที่ทำแล้ว — อย่าย้อนกลับไปแก้ซ้ำ
 
 | เรื่อง | สถานะ |
