@@ -2634,6 +2634,19 @@ ph2_project/
     · `ops.absentStaffOn(date, have)` → คืน `[]` ไม่แสดงแถว "ไม่ได้ลงชื่อปฏิบัติงาน"
   - เทสต์: `backend/scripts/test-holidays.js` (ใน `npm run verify`) + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [90]
 
+- **หนังสือลับแบบ "ไม่ใส่รหัส" ในหน้า ▲ ส่งหนังสือไปสถานศึกษา** (ผู้ใช้สั่ง 28 ธ.ค. 2569)
+  - `frontend/src/views/DocumentsView.js` (`openSendForm` · secretPanel):
+    · เพิ่ม checkbox **`#send-secret-no-code` "ไม่ใส่รหัส"** ในกล่องหนังสือลับ (แสดงเมื่อกดปุ่ม 🔒 ลับ)
+    · ติ๊ก → ซ่อนช่องรหัส/ยืนยันรหัส + เปลี่ยนข้อความหัวเป็น "ไม่ใส่รหัส (ผู้รับเปิดอ่านได้ทันที)"
+      → ตอนบันทึกส่ง `is_secret=1` + `secret_no_code=1` (ไม่ต้องกรอกรหัส)
+    · ไม่ติ๊ก → ต้องตั้งรหัส ≥ 4 ตัว ยืนยันตรงกัน แล้วส่ง `secret_code` (พฤติกรรมเดิม)
+  - `backend/routes/admin.js`:
+    · `POST /documents`: รับ `secret_no_code`; ถ้า `is_secret=1` + `secret_no_code=1` → `secret_code_hash = NULL`
+    · `prepareDocRows`: `hasSecretHash` → `row.secret_no_code = !hasSecretHash`; ถ้าไม่มี hash → `locked=false` (เปิดได้ทันที)
+      แต่ยังคง `is_secret=1` → หน้าเว็บยังแสดงสถานะ 🔒 ลับ · ถ้ามี hash → ล็อก/ปิดบัง/ปลดล็อกด้วยรหัสเหมือนเดิม
+    · `POST /documents/:id/unlock` รองรับหนังสือที่ไม่มี hash อยู่แล้ว (คืน row ปกติ)
+  - เทสต์: `backend/scripts/test-doc-secret-no-code.js` (ใน `npm run verify`) + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [92]
+
 ## 9. งานที่ทำแล้ว — อย่าย้อนกลับไปแก้ซ้ำ
 
 | เรื่อง | สถานะ |

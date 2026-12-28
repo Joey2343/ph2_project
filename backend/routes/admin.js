@@ -476,6 +476,7 @@ async function prepareDocRows(rows, req) {
   const out = list.map((r) => {
     if (!r) return r;
     const row = Object.assign({}, r);
+    const hasSecretHash = !!row.secret_code_hash;
     delete row.secret_code_hash;
     // สังกัด/กลุ่มงาน (ของ สพป. = กลุ่มงาน · ของสถานศึกษา = ชื่อโรงเรียน)
     row.sangkad = docSangkad(row);
@@ -484,16 +485,28 @@ async function prepareDocRows(rows, req) {
       || (row.doc_type === 'outgoing' && String(row.sender_type || '') === 'school' && Number(row.is_registered) === 1);
     if (!Number(row.is_secret)) {
       row.locked = false;
+      row.secret_no_code = false;
     } else {
-      // ผู้ส่ง (เจ้าของหนังสือ) และ admin เปิดได้เลย — คนอื่นต้องปลดล็อกด้วยรหัสในเซสชันนี้
-      row.locked = !(isAdmin || Number(row.created_by) === uid || unlocked.has(Number(row.id)));
-      if (row.locked) {
-        row.title = SECRET_TITLE;
-        row.body_text = '';
-        row.note = '';
-        row.file = null;
-        row.file_names = '';
-        row.honor_saved_file = '';
+      /*
+       * หนังสือลับ 2 แบบ (ผู้ใช้สั่ง 28 ธ.ค. 2569):
+       *   · secret_code_hash = NULL → "ลับแบบไม่ใส่รหัส" (secret_no_code = true)
+       *     ยังคงสถานะลับ (is_secret=1 → หน้าเว็บแสดง 🔒 ลับ) แต่เปิดอ่านได้ทันทีโดยไม่ต้องกรอกรหัส
+       *   · มี secret_code_hash → ต้องปลดล็อกด้วยรหัส (ผู้ส่ง/admin/unlocked ในเซสชันนี้เปิดได้เลย)
+       */
+      row.secret_no_code = !hasSecretHash;
+      if (!hasSecretHash) {
+        row.locked = false;
+      } else {
+        // ผู้ส่ง (เจ้าของหนังสือ) และ admin เปิดได้เลย — คนอื่นต้องปลดล็อกด้วยรหัสในเซสชันนี้
+        row.locked = !(isAdmin || Number(row.created_by) === uid || unlocked.has(Number(row.id)));
+        if (row.locked) {
+          row.title = SECRET_TITLE;
+          row.body_text = '';
+          row.note = '';
+          row.file = null;
+          row.file_names = '';
+          row.honor_saved_file = '';
+        }
       }
     }
     row.can_edit = !row.locked && (
@@ -1033,13 +1046,19 @@ router.post('/documents', auth.requireAuth, uploadDocDynamic.array('files', 7), 
    *   server รับธงจาก client (is_dispatch) เพื่อไม่ให้ไปโผล่ใน "หนังสือรับ" ของเจ้าหน้าที่ สพป.
    */
   const isDispatchVal = Number(b.is_dispatch) ? 1 : 0;
-  // หนังสือลับ: ต้องมีรหัสอย่างน้อย 4 ตัวอักษร — เก็บเฉพาะ hash (bcrypt) ไม่เก็บรหัสจริง
+  /*
+   * หนังสือลับ (ผู้ใช้สั่ง 28 ธ.ค. 2569):
+   *   · ปกติ (ไม่ติ๊ก "ไม่ใส่รหัส") → ต้องมีรหัสอย่างน้อย 4 ตัวอักษร เก็บเฉพาะ hash (bcrypt)
+   *   · ติ๊ก "ไม่ใส่รหัส" (secret_no_code=1) → is_secret=1 แต่ secret_code_hash = NULL
+   *     (ยังคงสถานะลับ แต่ผู้รับเปิดอ่านได้ทันทีโดยไม่ต้องใช้รหัส)
+   */
   const isSecretVal = Number(b.is_secret) ? 1 : 0;
+  const secretNoCode = b.secret_no_code === true || b.secret_no_code === 1 || b.secret_no_code === '1' || b.secret_no_code === 'true';
   const secretCode = String(b.secret_code || '').trim();
-  if (isSecretVal && secretCode.length < SECRET_MIN_LEN) {
+  if (isSecretVal && !secretNoCode && secretCode.length < SECRET_MIN_LEN) {
     return res.status(400).json({ error: 'รหัสเปิดหนังสือต้องมีอย่างน้อย ' + SECRET_MIN_LEN + ' ตัวอักษร' });
   }
-  const secretHash = isSecretVal ? await auth.hashPassword(secretCode) : null;
+  const secretHash = isSecretVal && !secretNoCode ? await auth.hashPassword(secretCode) : null;
   const info = await db.prepare(`INSERT INTO documents (doc_type, doc_no, reg_no, title, from_org, to_org, date, letter_date, category, file, file_names, note, created_by, body_text, priority, workgroup, sender_type, school_code, person_name, person_school, honor_signer, honor_template, honor_saved_file, is_registered, requester, cert_position, officer, owner_group, order_registrar, is_secret, secret_code_hash, is_dispatch)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(b.doc_type, (b.doc_no || '').trim(), autoRegNo, String(b.title).trim(),
     (b.from_org || '').trim(), (b.to_org || '').trim(), (b.date || simdate.todayISO()), (b.letter_date || '').trim(),

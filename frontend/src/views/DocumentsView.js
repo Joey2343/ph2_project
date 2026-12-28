@@ -157,19 +157,35 @@ export const DocumentsView = {
     // ผู้รับ (ปลายทาง) ต้องกรอกรหัสนี้ก่อนจึงจะเปิดหนังสือได้
     ensureSecretStyle();
     let secretOn = false;
-    const secretPanel = UI.h('div', {
-      id: 'send-secret-panel',
-      style: { display: 'none', marginTop: '8px', padding: '10px 12px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '6px' },
+    let secretNoCode = false;
+    const secretHead = UI.h('div', { id: 'send-secret-head', style: { fontSize: '13px', fontWeight: '600', color: '#b91c1c', marginBottom: '6px' } }, '🔒 หนังสือลับ — ผู้รับต้องกรอกรหัสนี้ก่อนเปิดหนังสือ');
+    const secretNoCodeChk = UI.h('input', {
+      id: 'send-secret-no-code',
+      type: 'checkbox',
+      style: { width: '16px', height: '16px', cursor: 'pointer', flexShrink: '0', accentColor: '#dc2626' },
+    });
+    const secretNoCodeBox = UI.h('div', {
+      id: 'send-secret-no-code-box',
+      style: { marginBottom: '8px', padding: '8px 10px', background: '#fff', border: '1px dashed #fca5a5', borderRadius: '6px' },
     },
-      UI.h('div', { style: { fontSize: '13px', fontWeight: '600', color: '#b91c1c', marginBottom: '6px' } }, '🔒 หนังสือลับ — ผู้รับต้องกรอกรหัสนี้ก่อนเปิดหนังสือ'),
+      UI.h('label', {
+        for: 'send-secret-no-code',
+        style: { display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: '700', color: '#7f1d1d', cursor: 'pointer' },
+      }, secretNoCodeChk, 'ไม่ใส่รหัส'),
+      UI.h('div', { style: { fontSize: '12px', color: '#991b1b', marginTop: '4px' } }, 'หนังสือยังคงสถานะ "ลับ" แต่ผู้รับเปิดอ่านได้ทันทีโดยไม่ต้องกรอกรหัส'));
+    const secretCodeFields = UI.h('div', { id: 'send-secret-code-fields' },
       UI.h('div', { style: { display: 'flex', gap: '10px', flexWrap: 'wrap' } },
         UI.h('div', { style: { flex: '1 1 180px' } },
           UI.h('label', { style: { fontSize: '13px', color: '#334155' } }, 'รหัสเปิดหนังสือ', UI.h('span', { className: 'req' }, ' *')),
           UI.h('input', { id: 'send-secret-code', type: 'password', autocomplete: 'new-password', placeholder: 'อย่างน้อย 4 ตัวอักษร', style: { width: '100%', boxSizing: 'border-box' } })),
         UI.h('div', { style: { flex: '1 1 180px' } },
           UI.h('label', { style: { fontSize: '13px', color: '#334155' } }, 'ยืนยันรหัส', UI.h('span', { className: 'req' }, ' *')),
-          UI.h('input', { id: 'send-secret-code2', type: 'password', autocomplete: 'new-password', placeholder: 'พิมพ์รหัสอีกครั้ง', style: { width: '100%', boxSizing: 'border-box' } }))),
-      UI.h('div', { style: { fontSize: '12.5px', color: '#991b1b', marginTop: '6px' } }, 'ต้องจำรหัสนี้ไว้ — ผู้รับจะเปิดได้เฉพาะเมื่อกรอกรหัสถูกต้อง'));
+          UI.h('input', { id: 'send-secret-code2', type: 'password', autocomplete: 'new-password', placeholder: 'พิมพ์รหัสอีกครั้ง', style: { width: '100%', boxSizing: 'border-box' } }))));
+    const secretHint = UI.h('div', { id: 'send-secret-hint', style: { fontSize: '12.5px', color: '#991b1b', marginTop: '6px' } }, 'ต้องจำรหัสนี้ไว้ — ผู้รับจะเปิดได้เฉพาะเมื่อกรอกรหัสถูกต้อง');
+    const secretPanel = UI.h('div', {
+      id: 'send-secret-panel',
+      style: { display: 'none', marginTop: '8px', padding: '10px 12px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '6px' },
+    }, secretHead, secretNoCodeBox, secretCodeFields, secretHint);
 
     const secretBtn = UI.h('button', {
       type: 'button',
@@ -178,18 +194,41 @@ export const DocumentsView = {
       style: { padding: '6px 16px', borderRadius: '6px', border: '2px dashed #dc2626', background: '#fff', color: '#dc2626', cursor: 'pointer', fontSize: '13px', fontWeight: '700' },
       onclick: function () {
         secretOn = !secretOn;
-        secretPanel.style.display = secretOn ? 'block' : 'none';
-        secretBtn.textContent = secretOn ? '🔒 ลับ (กำหนดรหัสแล้ว)' : '🔒 ลับ';
-        secretBtn.className = secretOn ? 'p2-secret-btn' : 'p2-secret-btn p2-blink';
-        secretBtn.style.background = secretOn ? '#dc2626' : '#fff';
-        secretBtn.style.color = secretOn ? '#fff' : '#dc2626';
-        secretBtn.style.borderStyle = secretOn ? 'solid' : 'dashed';
-        if (secretOn) {
+        if (!secretOn) {
+          secretNoCode = false;
+          secretNoCodeChk.checked = false;
+        }
+        syncSecretView();
+        if (secretOn && !secretNoCode) {
           const el = document.getElementById('send-secret-code');
           if (el) el.focus();
         }
       },
     }, '🔒 ลับ');
+
+    function syncSecretView() {
+      secretPanel.style.display = secretOn ? 'block' : 'none';
+      secretBtn.textContent = secretOn
+        ? (secretNoCode ? '🔒 ลับ (ไม่ใส่รหัส)' : '🔒 ลับ (กำหนดรหัสแล้ว)')
+        : '🔒 ลับ';
+      secretBtn.className = secretOn ? 'p2-secret-btn' : 'p2-secret-btn p2-blink';
+      secretBtn.style.background = secretOn ? '#dc2626' : '#fff';
+      secretBtn.style.color = secretOn ? '#fff' : '#dc2626';
+      secretBtn.style.borderStyle = secretOn ? 'solid' : 'dashed';
+      if (secretOn) {
+        secretHead.textContent = secretNoCode
+          ? '🔒 หนังสือลับ — ไม่ใส่รหัส (ผู้รับเปิดอ่านได้ทันที)'
+          : '🔒 หนังสือลับ — ผู้รับต้องกรอกรหัสนี้ก่อนเปิดหนังสือ';
+        secretHint.textContent = secretNoCode
+          ? 'หนังสือยังคงสถานะ "ลับ" โดยไม่ต้องใช้รหัสเปิด'
+          : 'ต้องจำรหัสนี้ไว้ — ผู้รับจะเปิดได้เฉพาะเมื่อกรอกรหัสถูกต้อง';
+        secretCodeFields.style.display = secretNoCode ? 'none' : 'block';
+      }
+    }
+    secretNoCodeChk.onchange = function () {
+      secretNoCode = !!secretNoCodeChk.checked;
+      syncSecretView();
+    };
 
     const priorityRow = UI.h('div', { style: { marginBottom: '10px' } },
       UI.h('label', { style: { fontSize: '13.5px', fontWeight: '600', color: '#334155', display: 'block', marginBottom: '4px' } }, 'ระดับความสำคัญ'),
@@ -602,14 +641,20 @@ export const DocumentsView = {
         || document.querySelector('.send-priority-btn[style*="rgb"]')
         || document.querySelector('.send-priority-btn');
       fd.append('priority', priorityBtn ? priorityBtn.getAttribute('data-value') : 'normal');
-      // หนังสือลับ: ส่งรหัสที่ผู้ส่งกำหนด (backend เก็บเป็น hash) — ผู้รับต้องกรอกก่อนเปิด
+      // หนังสือลับ (ผู้ใช้สั่ง 28 ธ.ค. 2569):
+      //   · ติ๊ก "ไม่ใส่รหัส" → is_secret=1 + secret_no_code=1 (สถานะลับ แต่เปิดได้ทันที)
+      //   · ไม่ติ๊ก → ต้องตั้งรหัส ≥ 4 ตัว และผู้รับต้องใช้รหัสเปิด (เหมือนเดิม)
       if (secretOn) {
-        const c1 = (document.getElementById('send-secret-code').value || '').trim();
-        const c2 = (document.getElementById('send-secret-code2').value || '').trim();
-        if (c1.length < 4) return UI.toast('รหัสเปิดหนังสือต้องมีอย่างน้อย 4 ตัวอักษร', 'error');
-        if (c1 !== c2) return UI.toast('รหัสเปิดหนังสือทั้งสองช่องไม่ตรงกัน', 'error');
         fd.append('is_secret', '1');
-        fd.append('secret_code', c1);
+        if (secretNoCode) {
+          fd.append('secret_no_code', '1');
+        } else {
+          const c1 = (document.getElementById('send-secret-code').value || '').trim();
+          const c2 = (document.getElementById('send-secret-code2').value || '').trim();
+          if (c1.length < 4) return UI.toast('รหัสเปิดหนังสือต้องมีอย่างน้อย 4 ตัวอักษร', 'error');
+          if (c1 !== c2) return UI.toast('รหัสเปิดหนังสือทั้งสองช่องไม่ตรงกัน', 'error');
+          fd.append('secret_code', c1);
+        }
       }
       try {
         const res = await api.postForm('/documents', fd);

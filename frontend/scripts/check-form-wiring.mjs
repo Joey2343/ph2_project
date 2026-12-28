@@ -1315,7 +1315,7 @@ check(/currentType\.value === 'incoming_reg' && !isAdmin\.value && !isOfficeDocS
 check(/v-if="currentType === 'incoming_reg' && \(isAdmin \|\| isOfficeDocStaff\)"/.test(docsPageRegSrc) &&
       (docsPageRegSrc.match(/v-if="currentType === 'incoming_reg' && \(isAdmin \|\| isOfficeDocStaff\)"/g) || []).length === 2,
   'ปุ่ม "นำออกจากทะเบียน" และ "ส่งไปรษณีย์" แสดงเฉพาะ admin/เจ้าหน้าที่สารบัญเขต');
-check(/const isIncomingRegistryRow =[\s\S]{0,900}?!isIncomingRegistryRow && Number\(row\.created_by\) === uid/.test(adminRouteUploadSrc) &&
+check(/const isIncomingRegistryRow =[\s\S]{0,1800}?!isIncomingRegistryRow && Number\(row\.created_by\) === uid/.test(adminRouteUploadSrc) &&
       /row\.can_edit = !row\.locked && \(\s*isAdmin \|\| officeClerk/.test(adminRouteUploadSrc),
   'เซิร์ฟเวอร์: can_edit ของแถวทะเบียนหนังสือรับ = admin/สารบัญเขตเท่านั้น');
 check(/เฉพาะเจ้าหน้าที่สารบัญเขตเท่านั้นที่แก้ไขหนังสือในทะเบียนหนังสือรับได้/.test(adminRouteUploadSrc) &&
@@ -2813,6 +2813,38 @@ check(/if \(Number\(row\.skip_level2\)\) levels = levels\.filter\(\(lv\) => Numb
 check(/for \(const lt of \['ลาป่วย', 'ลากิจ', 'ลาคลอดบุตร'\]\)/.test(vacationSkipTestSrc) &&
   /skip_level2: true, chosen_level3_id: chosen3/.test(vacationSkipTestSrc),
   'test-leave-vacation-skip-level2: เพิ่มทดสอบข้ามขั้นต้นของลาป่วย ลากิจ ลาคลอด');
+
+/* ── [92] ▲ ส่งหนังสือไปสถานศึกษา: หนังสือลับแบบ "ไม่ใส่รหัส" (ผู้ใช้สั่ง 28 ธ.ค. 2569) ── */
+console.log('\n[92] ▲ ส่งหนังสือไปสถานศึกษา: ตัวเลือก "ไม่ใส่รหัส" — คงสถานะลับแต่เปิดได้ทันที');
+
+const docsViewSecretSrc = readFileSync(join(ROOT, 'src', 'views', 'DocumentsView.js'), 'utf8');
+const adminSecretSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'admin.js'), 'utf8');
+const secretNoCodeTestSrc = readFileSync(join(ROOT, '..', 'backend', 'scripts', 'test-doc-secret-no-code.js'), 'utf8');
+
+check(/id: 'send-secret-no-code'/.test(docsViewSecretSrc) &&
+  /let secretNoCode = false;/.test(docsViewSecretSrc) &&
+  /'ไม่ใส่รหัส'/.test(docsViewSecretSrc) &&
+  /secretNoCodeChk\.onchange = function \(\) \{[\s\S]{0,160}?secretNoCode = !!secretNoCodeChk\.checked;/.test(docsViewSecretSrc),
+  'DocumentsView (ส่งหนังสือไปสถานศึกษา): secretPanel มี checkbox "ไม่ใส่รหัส" (#send-secret-no-code)');
+check(/fd\.append\('is_secret', '1'\);[\s\S]{0,160}?fd\.append\('secret_no_code', '1'\);/.test(docsViewSecretSrc) &&
+  /if \(c1\.length < 4\)[\s\S]{0,180}?fd\.append\('secret_code', c1\);/.test(docsViewSecretSrc) &&
+  /secretCodeFields\.style\.display = secretNoCode \? 'none' : 'block'/.test(docsViewSecretSrc),
+  'DocumentsView: ติ๊กไม่ใส่รหัส → ส่ง is_secret=1 + secret_no_code=1 (ไม่ต้องกรอกรหัส · ซ่อนช่องรหัส) · ไม่ติ๊ก → ต้องตั้งรหัส ≥4 และส่ง secret_code');
+check(/const secretNoCode = b\.secret_no_code === true/.test(adminSecretSrc) &&
+  /if \(isSecretVal && !secretNoCode && secretCode\.length < SECRET_MIN_LEN\)/.test(adminSecretSrc) &&
+  /const secretHash = isSecretVal && !secretNoCode \? await auth\.hashPassword\(secretCode\) : null;/.test(adminSecretSrc) &&
+  /const hasSecretHash = !!row\.secret_code_hash;/.test(adminSecretSrc) &&
+  /row\.secret_no_code = !hasSecretHash;/.test(adminSecretSrc) &&
+  /if \(!hasSecretHash\) \{\s*\n\s*row\.locked = false;/.test(adminSecretSrc) &&
+  /if \(!Number\(row\.is_secret\)\) \{\s*\n\s*row\.locked = false;/.test(adminSecretSrc),
+  'backend: secret_no_code → is_secret=1, secret_code_hash=NULL, prepareDocRows ไม่ล็อก (locked=false) แต่ยังคง is_secret=1');
+check(/if \(!hasSecretHash\) \{\s*\n\s*row\.locked = false;\s*\n\s*\} else \{[\s\S]{0,300}?row\.locked = !\(isAdmin \|\| Number\(row\.created_by\) === uid \|\| unlocked\.has\(Number\(row\.id\)\)\);/.test(adminSecretSrc) &&
+  /if \(row\.locked\) \{[\s\S]{0,160}?row\.title = SECRET_TITLE;/.test(adminSecretSrc),
+  'backend: หนังสือลับแบบตั้งรหัสยังปิดบังข้อมูลจนกว่าจะปลดล็อกด้วยรหัสเหมือนเดิม');
+check(/is_secret=1 \+ secret_no_code=1/.test(secretNoCodeTestSrc) &&
+  /locked=false/.test(secretNoCodeTestSrc) &&
+  /ปลดล็อกด้วยรหัสถูก → 200/.test(secretNoCodeTestSrc),
+  'มีเทสต์ test-doc-secret-no-code (ไม่ใส่รหัสเปิดได้ทันที · ตั้งรหัสยังต้องปลดล็อก)');
 
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);

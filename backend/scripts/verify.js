@@ -624,6 +624,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบหนังสือลับแบบไม่ใส่รหัส — สถานะลับแต่เปิดได้ทันที (secret_code_hash = NULL)]');
+  results.push(run('test-doc-secret-no-code', [path.join(__dirname, 'test-doc-secret-no-code.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบ endpoint บน MariaDB]');
   const smokeUrl = process.env.SMOKE_DATABASE_URL || '';
   if (!smokeUrl) {
