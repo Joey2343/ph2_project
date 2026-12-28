@@ -2150,16 +2150,17 @@ check(/if \(Number\(row\.skip_level2\)\) levels = levels\.filter\(\(lv\) => Numb
   /if \(row && lv === 2 && Number\(row\.skip_level2\)\) return \[\]/.test(approvalsSkipSrc),
   'approvals: skip_level2 ตัดขั้น 2 ออกจากสายและไม่มีผู้อนุมัติขั้น 2');
 check(/const skipLevel2 = b\.skip_level2 === true/.test(reqSkipSrc) &&
-  /row\.leave_type !== 'ลาพักผ่อน'/.test(reqSkipSrc) &&
+  !/row\.leave_type !== 'ลาพักผ่อน'/.test(reqSkipSrc) &&
   /UPDATE leave_requests SET skip_level2 = 1, chosen_level2_id = NULL, chosen_level3_id = \?/.test(reqSkipSrc) &&
   /leaveApproverCandidates\(scope, 3\)/.test(reqSkipSrc),
-  'เซิร์ฟเวอร์: PUT /leaves/:id/review รับ skip_level2 + chosen_level3_id (เฉพาะลาพักผ่อน)');
+  'เซิร์ฟเวอร์: PUT /leaves/:id/review รับ skip_level2 + chosen_level3_id ได้ทุกประเภทการลา (แก้ 28 ธ.ค. 2569)');
 check(/skip_level2: Number\(row\.skip_level2\) \|\| 0/.test(reqSkipSrc),
   'เซิร์ฟเวอร์: คืน skip_level2 ใน row ของ review/approve');
 
-check(/v-if="isVacation"[\s\S]{0,500}?id="lv-skip-level2"/.test(leaveReviewChooseSrc) &&
-  /ข้ามผู้อนุมัติขั้นต้น/.test(leaveReviewChooseSrc),
-  'หน้าตรวจสอบคำขอลาพักผ่อน: มีส่วน "ข้ามผู้อนุมัติขั้นต้น" (#lv-skip-level2 เฉพาะลาพักผ่อน)');
+check(/id="lv-skip-level2"/.test(leaveReviewChooseSrc) &&
+  /ข้ามผู้อนุมัติขั้นต้น/.test(leaveReviewChooseSrc) &&
+  !/<div v-if="isVacation" class="form-group full">\s*<label[^>]*>\s*<input\s+id="lv-skip-level2"/.test(leaveReviewChooseSrc),
+  'หน้าตรวจสอบคำขอลา: มีส่วน "ข้ามผู้อนุมัติขั้นต้น" (#lv-skip-level2) สำหรับทุกประเภทการลา (แก้ 28 ธ.ค. 2569)');
 check(/skipLevel2\.value \? 'เลือกผู้อนุมัติ' : 'เลือกผู้อนุมัติขั้นต้น'/.test(leaveReviewChooseSrc) &&
   /skipLevel2\.value \? 3 : 2/.test(leaveReviewChooseSrc),
   'หน้าตรวจสอบคำขอลาพักผ่อน: ติ๊กแล้วเปลี่ยนหัวข้อเป็น "เลือกผู้อนุมัติ" และดึงรายชื่อคอลัมน์ ❸');
@@ -2786,6 +2787,32 @@ check(/if \(await holidays\.isPublicHoliday\(today\)\) return;/.test(reminderHol
   'clock-reminder: วันหยุดราชการ → ไม่ส่งข้อความเตือนลงเวลา');
 check(/async function absentStaffOn\(date, have\) \{[\s\S]{0,220}?if \(await holidays\.isPublicHoliday\(date\)\) return \[\];/.test(opsHolidaySrc),
   'ops.absentStaffOn: วันหยุดราชการ → ไม่แสดง "ไม่ได้ลงชื่อปฏิบัติงาน"');
+
+/* ── [91] ตรวจสอบคำขอลาป่วย ลากิจ ลาคลอด: เพิ่ม "ข้ามผู้อนุมัติขั้นต้น" เหมือนลาพักผ่อน (ผู้ใช้สั่ง 28 ธ.ค. 2569) ── */
+console.log('\n[91] ตรวจสอบคำขอลาป่วย ลากิจ ลาคลอด: ข้ามผู้อนุมัติขั้นต้นได้เหมือนลาพักผ่อน');
+
+const leaveReviewSkipSrc = readFileSync(join(ROOT, 'src', 'components', 'ui', 'LeaveReview.vue'), 'utf8');
+const requestsSkipSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'requests.js'), 'utf8');
+const leaveSkipApprovalsSrc = readFileSync(join(ROOT, '..', 'backend', 'lib', 'approvals.js'), 'utf8');
+const vacationSkipTestSrc = readFileSync(join(ROOT, '..', 'backend', 'scripts', 'test-leave-vacation-skip-level2.js'), 'utf8');
+
+check(/<div class="form-group full">\s*<label[^>]*>\s*<input\s+id="lv-skip-level2"[\s\S]{0,400}?ข้ามผู้อนุมัติขั้นต้น/.test(leaveReviewSkipSrc) &&
+  !/<div v-if="isVacation" class="form-group full">\s*<label[^>]*>\s*<input\s+id="lv-skip-level2"/.test(leaveReviewSkipSrc),
+  'LeaveReview: แสดง checkbox "ข้ามผู้อนุมัติขั้นต้น" (#lv-skip-level2) สำหรับทุกประเภทการลา (ไม่จำกัดเฉพาะลาพักผ่อน)');
+check(/body\.skip_level2 = true;[\s\S]{0,160}?body\.chosen_level3_id = Number\(chosenApproverId\.value\);/.test(leaveReviewSkipSrc) &&
+  /if \(skipLevel2\.value && !chosenApproverId\.value\)[\s\S]{0,160}?กรุณาเลือกผู้อนุมัติของคำขอนี้/.test(leaveReviewSkipSrc),
+  'LeaveReview: ติ๊กข้ามขั้นต้น → ต้องเลือกผู้อนุมัติ (คอลัมน์ ❸) และส่ง skip_level2 + chosen_level3_id');
+check(!/row\.leave_type !== 'ลาพักผ่อน'/.test(requestsSkipSrc) &&
+  !/ข้ามผู้อนุมัติขั้นต้นใช้ได้เฉพาะคำขอลาพักผ่อนเท่านั้น/.test(requestsSkipSrc) &&
+  /if \(skipLevel2\) \{\s*\n\s*if \(!chosenLevel3Id\)/.test(requestsSkipSrc) &&
+  /UPDATE leave_requests SET skip_level2 = 1, chosen_level2_id = NULL, chosen_level3_id = \? WHERE id = \?/.test(requestsSkipSrc),
+  'backend PUT /leaves/:id/review: รับ skip_level2 ได้ทุกประเภทการลา (ลาป่วย/ลากิจ/ลาคลอด/ลาพักผ่อน) + ยังตรวจผู้อนุมัติคอลัมน์ ❸');
+check(/if \(Number\(row\.skip_level2\)\) levels = levels\.filter\(\(lv\) => Number\(lv\) !== 2\)/.test(leaveSkipApprovalsSrc) &&
+  /if \(row && lv === 2 && Number\(row\.skip_level2\)\) return \[\];/.test(leaveSkipApprovalsSrc),
+  'approvals.js: skip_level2 ตัดขั้น 2 ออกจากสายและไม่มีผู้อนุมัติขั้น 2 (ใช้ทุกประเภทการลา)');
+check(/for \(const lt of \['ลาป่วย', 'ลากิจ', 'ลาคลอดบุตร'\]\)/.test(vacationSkipTestSrc) &&
+  /skip_level2: true, chosen_level3_id: chosen3/.test(vacationSkipTestSrc),
+  'test-leave-vacation-skip-level2: เพิ่มทดสอบข้ามขั้นต้นของลาป่วย ลากิจ ลาคลอด');
 
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);

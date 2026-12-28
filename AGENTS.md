@@ -1213,7 +1213,8 @@ ph2_project/
     · `frontend/scripts/check-form-wiring.mjs` หัวข้อ [78]
 - **หน้าตรวจสอบคำขอลาพักผ่อน: ข้ามผู้อนุมัติขั้นต้น + เอาตัวเลือกตำแหน่งออกจากหน้าอนุมัติขั้นต้น** (ผู้ใช้สั่ง 18 ธ.ค. 2569)
   - **หน้าตรวจสอบคำขอลาพักผ่อน (`LeaveReview.vue` · `leave_type = 'ลาพักผ่อน'`)**
-    · เพิ่มส่วน **ข้ามผู้อนุมัติขั้นต้น** (`#lv-skip-level2` checkbox · แสดงเฉพาะ `isVacation`)
+    · เพิ่มส่วน **ข้ามผู้อนุมัติขั้นต้น** (`#lv-skip-level2` checkbox · เดิมแสดงเฉพาะ `isVacation`)
+      · **แก้ 28 ธ.ค. 2569**: แสดงทุกประเภทการลา รวมคำขอลาป่วย ลากิจ ลาคลอด (ทำงานเหมือนลาพักผ่อน)
     · ติ๊กแล้วส่วนเลือกจะเปลี่ยนหัวข้อจาก **เลือกผู้อนุมัติขั้นต้น** เป็น **เลือกผู้อนุมัติ**
       และดึงรายชื่อจากคอลัมน์ **❸ ผู้อนุมัติ** (level=3) แทนคอลัมน์ ❷ (level=2)
     · กด **● ตรวจสอบแล้ว** → ส่ง `skip_level2: true` + `chosen_level3_id` ไปกับ `PUT /leaves/:id/review`
@@ -1225,7 +1226,7 @@ ph2_project/
       → สายเป็น `[1,3]` (แม้ค่าตั้งรายคนจะเป็น `[1,2,3]` หรือ `[1]`)
     · `leaveApproverIdsForRequest()`: ขั้น 2 ที่ถูกข้าม = ไม่มีผู้อนุมัติ · ขั้น 3 = เฉพาะคนที่เลือก
     · `PUT /leaves/:id/review`: รับ `skip_level2` + `chosen_level3_id`
-      · ใช้ได้เฉพาะ `leave_type = 'ลาพักผ่อน'` (อื่น ๆ → 400) · ต้องเลือกและต้องอยู่ในคอลัมน์ ❸ (ไม่งั้น 400)
+      · **ใช้ได้ทุกประเภทการลา** (แก้ 28 ธ.ค. 2569 — เดิมจำกัดเฉพาะลาพักผ่อน) · ต้องเลือกและต้องอยู่ในคอลัมน์ ❸ (ไม่งั้น 400)
       · บันทึก `skip_level2 = 1, chosen_level2_id = NULL, chosen_level3_id = ...`
       · `row` ที่คืนมี `skip_level2`, `chosen_level3_id`, `chain = [1,3]`
     · `/my-pending`, Telegram (`notifyLeaveNextLevel`), การ์ด/ปุ่มในหน้า `#/leave` ใช้สาย `[1,3]` ตามเดิม
@@ -1233,8 +1234,8 @@ ph2_project/
     · **เอาส่วน "กรุณาเลือกตำแหน่งที่จะอนุมัติ/อนุญาต" (`#lv-level1-position`) ออกแล้ว**
       · ไม่มี `approvePositionOptions` / `position` ในหน้าต่างนี้ · `emit('confirm')` ส่ง `{ note, chosen_level3_id }`
       · (การส่ง `position` ไปกับ `PUT /leaves/:id/approve` จากหน้าอื่นยังทำงานเหมือนเดิม)
-  - เทสต์: `backend/scripts/test-leave-vacation-skip-level2.js` (19 ข้อ · อยู่ใน `npm run verify`)
-    + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [76]
+  - เทสต์: `backend/scripts/test-leave-vacation-skip-level2.js` (เพิ่มข้อ ⑤ ทดสอบลาป่วย/ลากิจ/ลาคลอด · อยู่ใน `npm run verify`)
+    + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [76] และ [91]
 - **ส่งต่อคำขอลาไปยังผู้อนุมัติที่เลือกได้** (ผู้ใช้สั่ง 18 ธ.ค. 2569)
   - **หน้าตรวจสอบคำขอลา (`LeaveReview.vue`)** — ปุ่ม `▭ ตรวจสอบ` ของทั้งแท็บ
     `🤒 ขออนุญาตลาป่วย ลากิจ ลาคลอด` · `🏖️ ขออนุญาตลาพักผ่อน` (สพป.) และ

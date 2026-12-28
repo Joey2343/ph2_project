@@ -35,10 +35,12 @@ const approverConfigLabel = computed(() =>
 );
 
 /*
- * เลือกผู้อนุมัติ:
+ * เลือกผู้อนุมัติ (ใช้ได้ทุกประเภทการลา — ลาป่วย/ลากิจ/ลาคลอด/ลาพักผ่อน):
  *   · ปกติ → ผู้อนุมัติขั้นต้น (คอลัมน์ ❷ → chosen_level2_id)
- *   · คำขอลาพักผ่อน + ติ๊ก "ข้ามผู้อนุมัติขั้นต้น" → ผู้อนุมัติ (คอลัมน์ ❸)
+ *   · ติ๊ก "ข้ามผู้อนุมัติขั้นต้น" → ผู้อนุมัติ (คอลัมน์ ❸)
  *     → ส่ง chosen_level3_id + skip_level2 ไปกับ PUT /review (ส่งถึงผู้อนุมัติทันที)
+ *   (ผู้ใช้สั่ง 28 ธ.ค. 2569: เพิ่มส่วนข้ามผู้อนุมัติขั้นต้นให้คำขอลาป่วย ลากิจ ลาคลอด
+ *    ทำงานเหมือนคำขอลาพักผ่อน)
  */
 const skipLevel2 = ref(false);
 const approvers = ref([]);
@@ -331,8 +333,8 @@ async function doReject() {
         <div style="padding: 4px 0">{{ UI.personName(r) }} ({{ r.position || '-' }})</div>
       </div>
 
-      <!-- ---------- ข้ามผู้อนุมัติขั้นต้น (เฉพาะคำขอลาพักผ่อน) ---------- -->
-      <div v-if="isVacation" class="form-group full">
+      <!-- ---------- ข้ามผู้อนุมัติขั้นต้น (ใช้ได้ทุกประเภทการลา: ป่วย/กิจ/คลอด/พักผ่อน) ---------- -->
+      <div class="form-group full">
         <label style="display: inline-flex; align-items: center; gap: 8px; font-weight: 700; cursor: pointer">
           <input
             id="lv-skip-level2"

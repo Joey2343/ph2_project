@@ -8,9 +8,10 @@
  *        → chain กลายเป็น [1,3] (ส่งถึงผู้อนุมัติทันที ไม่ผ่านขั้นอนุมัติขั้นต้น)
  *   ② ผู้อนุมัติขั้นต้น (ขั้น 2) กดไม่ได้ (403) · ผู้อนุมัติคนเดิมในสายก็กดไม่ได้ถ้ามีคนถูกเลือก (403)
  *   ③ ผู้อนุมัติที่เลือก (ขั้น 3) อนุมัติปิดเรื่องได้ → approved · approval_data = [1,3]
- *   ④ ไม่เลือกผู้อนุมัติ / เลือกคนนอกคอลัมน์ ❸ / ใช้กับคำขอที่ไม่ใช่ลาพักผ่อน → 400
+ *   ④ ไม่เลือกผู้อนุมัติ / เลือกคนนอกคอลัมน์ ❸ → 400
  *   ⑤ สายที่ตั้งไว้มีแค่ ❶ แต่ข้ามขั้นต้น + เลือกผู้อนุมัติ → chain เป็น [1,3]
  *   ⑥ ป้าย /my-pending ของคนที่ถูกเลือกเพิ่มขึ้น (ขั้น 3)
+ *   ⑦ คำขอลาป่วย/ลากิจ/ลาคลอด ข้ามผู้อนุมัติขั้นต้นได้เหมือนลาพักผ่อน (ผู้ใช้สั่ง 28 ธ.ค. 2569)
  *
  * ใช้: node scripts/test-leave-vacation-skip-level2.js
  */
@@ -122,17 +123,20 @@ const jput = async (p, cookie, body) => {
 
     /* ── ① validation ─────────────────────────────────────────────── */
     console.log('');
-    console.log('① ตรวจสอบเงื่อนไขก่อนบันทึก (เฉพาะลาพักผ่อน / ต้องเลือกผู้อนุมัติจากคอลัมน์ ❸)');
+    console.log('① ตรวจสอบเงื่อนไขก่อนบันทึก (ต้องเลือกผู้อนุมัติจากคอลัมน์ ❸)');
 
     const sickLeave = await mkLeave(requester, 'ลาป่วย');
-    const nonVac = await jput('/api/leaves/' + sickLeave + '/review', cReviewer, {
-      skip_level2: true, chosen_level3_id: chosen3,
+    const sickNoPick = await jput('/api/leaves/' + sickLeave + '/review', cReviewer, { skip_level2: true });
+    check(sickNoPick.status === 400, `ลาป่วย + ข้ามขั้นต้นแต่ไม่เลือกผู้อนุมัติ → 400 (ได้ ${sickNoPick.status})`,
+      JSON.stringify(sickNoPick.body));
+    const sickBadPick = await jput('/api/leaves/' + sickLeave + '/review', cReviewer, {
+      skip_level2: true, chosen_level3_id: configured2, // อยู่คอลัมน์ ❷ ไม่ใช่ ❸
     });
-    check(nonVac.status === 400, `คำขอที่ไม่ใช่ลาพักผ่อน + skip_level2 → 400 (ได้ ${nonVac.status})`,
-      JSON.stringify(nonVac.body));
+    check(sickBadPick.status === 400, `ลาป่วย + เลือกผู้อนุมัติที่ไม่อยู่ในคอลัมน์ ❸ → 400 (ได้ ${sickBadPick.status})`,
+      JSON.stringify(sickBadPick.body));
     const rowSick = await rowOf(sickLeave);
     check(!Number(rowSick.skip_level2) && !rowSick.chosen_level3_id && !Number(rowSick.reviewed),
-      'ไม่บันทึกอะไรกับคำขอที่ไม่ใช่ลาพักผ่อน', JSON.stringify({ skip: rowSick.skip_level2, c3: rowSick.chosen_level3_id }));
+      'ไม่บันทึกอะไรกับคำขอลาป่วยเมื่อเลือกผิด', JSON.stringify({ skip: rowSick.skip_level2, c3: rowSick.chosen_level3_id }));
 
     const vac1 = await mkLeave(requester, 'ลาพักผ่อน');
     const noPick = await jput('/api/leaves/' + vac1 + '/review', cReviewer, { skip_level2: true });
@@ -224,6 +228,29 @@ const jput = async (p, cookie, body) => {
     const a3b = await jput('/api/leaves/' + vac2 + '/approve', cChosen3, { note: 'อนุมัติ' });
     check(a3b.status === 200 && a3b.body && a3b.body.approved === true,
       'ผู้อนุมัติที่เลือกอนุมัติปิดเรื่องได้ (คำขอที่ 2)', JSON.stringify(a3b.body));
+
+    /* ── ⑤ ลาป่วย/ลากิจ/ลาคลอด ข้ามผู้อนุมัติขั้นต้นได้เหมือนลาพักผ่อน ── */
+    console.log('');
+    console.log('⑤ คำขอลาป่วย ลากิจ ลาคลอด ข้ามผู้อนุมัติขั้นต้นได้เหมือนลาพักผ่อน (ผู้ใช้สั่ง 28 ธ.ค. 2569)');
+
+    let lastGeneralId = 0;
+    for (const lt of ['ลาป่วย', 'ลากิจ', 'ลาคลอดบุตร']) {
+      const gid = await mkLeave(requester2, lt);
+      lastGeneralId = gid;
+      const revG = await jput('/api/leaves/' + gid + '/review', cReviewer, {
+        skip_level2: true, chosen_level3_id: chosen3,
+      });
+      check(revG.status === 200 && JSON.stringify(revG.body && revG.body.chain) === JSON.stringify([1, 3]),
+        `${lt} + skip_level2 + chosen_level3_id → 200 chain [1,3] (ได้ ${revG.status})`,
+        JSON.stringify(revG.body && { chain: revG.body.chain, error: revG.body.error }));
+      const rowG = await rowOf(gid);
+      check(Number(rowG.skip_level2) === 1 && Number(rowG.chosen_level3_id) === chosen3 && !rowG.chosen_level2_id,
+        `${lt}: บันทึก skip_level2=1 · chosen_level3_id=คนที่เลือก · chosen_level2_id=NULL`,
+        JSON.stringify({ skip: rowG.skip_level2, c2: rowG.chosen_level2_id, c3: rowG.chosen_level3_id }));
+    }
+    const aGen = await jput('/api/leaves/' + lastGeneralId + '/approve', cChosen3, { note: 'อนุมัติ' });
+    check(aGen.status === 200 && aGen.body && aGen.body.approved === true,
+      'ผู้อนุมัติที่เลือกอนุมัติใบลาทั่วไปที่ข้ามขั้นต้นได้ → approved', JSON.stringify(aGen.body));
   } catch (e) {
     check(false, 'ทดสอบไม่จบ', e && e.stack ? e.stack.split('\n').slice(0, 4).join('\n') : String(e));
   } finally {

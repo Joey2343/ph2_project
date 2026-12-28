@@ -1560,19 +1560,17 @@ router.put('/leaves/:id/review', auth.requireAuth, async (req, res) => {
   if (!isAdmin && !isInspector) return res.status(403).json({ error: 'คุณไม่มีสิทธิ์ตรวจสอบคำขอนี้' });
 
   /*
-   * ตัวเลือกของหน้าตรวจสอบ:
+   * ตัวเลือกของหน้าตรวจสอบ (ใช้ได้ทุกประเภทการลา — ลาป่วย/ลากิจ/ลาคลอด/ลาพักผ่อน):
    *   · ปกติ → เลือก "ผู้อนุมัติขั้นต้น" (คอลัมน์ ❷ → chosen_level2_id)
-   *   · คำขอลาพักผ่อน + ติ๊ก "ข้ามผู้อนุมัติขั้นต้น" → เลือก "ผู้อนุมัติ" (คอลัมน์ ❸ → chosen_level3_id)
+   *   · ติ๊ก "ข้ามผู้อนุมัติขั้นต้น" → เลือก "ผู้อนุมัติ" (คอลัมน์ ❸ → chosen_level3_id)
    *     และบันทึก skip_level2 = 1 เพื่อให้สายของคำขอเป็น [1,3] (ส่งถึงผู้อนุมัติเลย)
+   *   (ผู้ใช้สั่ง 28 ธ.ค. 2569: เพิ่มให้คำขอลาป่วย ลากิจ ลาคลอด ใช้ได้เหมือนลาพักผ่อน)
    */
   const b = req.body || {};
   const skipLevel2 = b.skip_level2 === true || b.skip_level2 === 1 || b.skip_level2 === '1' || b.skip_level2 === 'true';
   const chosenLevel2Id = Number(b.chosen_level2_id) || 0;
   const chosenLevel3Id = Number(b.chosen_level3_id) || 0;
   if (skipLevel2) {
-    if (row.leave_type !== 'ลาพักผ่อน') {
-      return res.status(400).json({ error: 'ข้ามผู้อนุมัติขั้นต้นใช้ได้เฉพาะคำขอลาพักผ่อนเท่านั้น' });
-    }
     if (!chosenLevel3Id) {
       return res.status(400).json({ error: 'กรุณาเลือกผู้อนุมัติเมื่อข้ามผู้อนุมัติขั้นต้น' });
     }
