@@ -2680,7 +2680,23 @@ ph2_project/
       วางใน `.xmas-star-trail` (`right: 100%` ต่อท้ายรูปทางซ้าย · กว้าง 320px login / 240px app)
       อยู่ภายใน `.xmas-santa-flight` เดียวกัน → เคลื่อนที่ตามรูป · กระพริบคนละจังหวะด้วย `@keyframes xmasStarTwinkle`
       (`opacity .12→1`, `scale .55→1.2`, หมุน 25° · 1.4–2.6 วิ · delay ต่างกัน)
-  - เทสต์: `frontend/scripts/check-form-wiring.mjs` หัวข้อ [94] และ [95]
+  - เทสต์: `frontend/scripts/check-form-wiring.mjs` หัวข้อ [94] และ [95] · จบรอบแล้วเริ่มใหม่ใน 10 วินาที หัวข้อ [96]
+
+- **✉ ส่งไปรษณีย์ภายในเขต: ตั้งชื่อไฟล์แนบได้ + อ่านชื่อไฟล์ไทย · ✎ แก้ไขหนังสือราชการ (outgoing): ดึงไฟล์เดิม+ชื่อ แล้วลบ/เพิ่ม/แก้ชื่อได้** (ผู้ใช้สั่ง 29 ธ.ค. 2569)
+  - `frontend/src/views/DocumentsView.js` (`openPostalForm` · `openPostalFromRegistry`):
+    · `fileRow` มี `<datalist id="postal-filename-list">` จาก `/doc-suggest?kind=filename` + ช่อง `ตั้งชื่อไฟล์ (ไม่บังคับ)` ต่อแถวไฟล์
+    · เลือกไฟล์ → `inp.onchange` อ่าน `f.name` (รองรับภาษาไทย) มาเติมช่องชื่ออัตโนมัติถ้ายังว่าง/ยังไม่แก้เอง + ตรวจขนาด 20MB (`docFileSizeError`) + `accept` เพิ่ม .txt/.zip
+    · บันทึกส่ง `files` + `file_names` (JSON array เฉพาะแถวที่มีไฟล์จริง เรียงตรงกัน)
+    · `openPostalFromRegistry(row)` ใช้ `loadDocAttachmentEntries(row)` (File + `givenName`) → prefill ฟอร์มส่งไปรษณีย์พร้อมชื่อไฟล์เดิม; `prefilledFiles` รับได้ทั้ง File และ `{ file, givenName }`
+  - `frontend/src/components/documents/DocumentsIncomingFormModal.vue`: `loadAttachmentEntries()` คืน `{ file, givenName }` → ส่ง `files` (มีชื่อเดิม) เข้า `open-postal` (ทั้งไฟล์เดิมและใหม่)
+  - `frontend/src/components/documents/DocumentsOutgoingFormModal.vue` (modal "✎ แก้ไขหนังสือราชการ" ของแท็บ ▲ หนังสือส่ง):
+    · ตอนแก้ไข (`isEdit`) อ่าน `d.file` (`parseFiles`) + `d.file_names` → `oldFileRows` (แสดงไฟล์เดิมเป็นลิงก์ + ช่องแก้ชื่อ + ปุ่ม ✕ ลบ) · ชื่อเก่าที่เป็น "????" เริ่มช่องว่าง
+    · `keptOldFiles` (ไฟล์เดิมที่ยังไม่ลบ เรียงลำดับเดิม) · `removedOld` (path ที่ลบ → ส่ง `remove_files`)
+    · แถวไฟล์ใหม่มีช่องเลือกไฟล์ + ช่อง `ตั้งชื่อไฟล์` (`list="of-filename-list"` จาก `/doc-suggest?kind=filename`) + ปุ่ม ✕ · เลือกไฟล์แล้วอ่าน `f.name` (ไทย) มาเติมช่อง setName อัตโนมัติ (`nameAuto`)
+    · จำกัดรวมไฟล์เดิมที่เหลือ + ไฟล์ใหม่ ≤ 7 · บันทึกส่ง `file_names` = `[...keptOld names, ...new names]` + `remove_files` + `merge_files=1`
+  - `backend/routes/admin.js` (`PUT /documents/:id`):
+    · `mergeKeepOld = b.merge_files === '1' ...` → ใช้บล็อกเดียวกับ flow `is_registered=1` (คงไฟล์เดิมที่เหลือตามลำดับ ตัด `remove_files` แล้วต่อไฟล์ใหม่ท้ายสุด · ลบไฟล์ที่เอาออกเฉพาะหลัง UPDATE สำเร็จ)
+  - เทสต์: `backend/scripts/test-outgoing-edit-files.js` (ใน `npm run verify` — เพิ่ม/ลบ/แก้ชื่อไฟล์, merge_files, ชื่อไทย, ชื่อไฟล์ตรง index, ไฟล์บนดิสก์) + `frontend/scripts/check-form-wiring.mjs` หัวข้อ [97]
 
 ## 9. งานที่ทำแล้ว — อย่าย้อนกลับไปแก้ซ้ำ
 

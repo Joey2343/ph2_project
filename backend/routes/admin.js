@@ -1392,12 +1392,21 @@ router.put('/documents/:id', auth.requireAuth, uploadDocDynamic.array('files', 7
     return String(v).split(',').map((s) => s.trim()).filter(Boolean);
   };
   const removePaths = parseRemoveList(b.remove_files);
+  /*
+   * merge_files=1 — ฟอร์ม ✎ แก้ไขหนังสือราชการ (outgoing) ส่งธงนี้มา:
+   *   ผู้ใช้จัดการไฟล์เดิมครบแล้ว (เก็บบางไฟล์/ลบผ่าน remove_files) + แนบไฟล์ใหม่ต่อท้าย
+   *   → เซิร์ฟเวอร์ต้อง "เก็บไฟล์เดิมที่เหลือไว้" แล้วต่อด้วยไฟล์ใหม่ (ไม่ลบ/ไม่แทนที่ทั้งหมด)
+   *   ใช้บล็อกเดียวกับ flow ลงทะเบียนรับ/ปั้มรับ (is_registered=1) ที่คงลำดับไฟล์เดิมและเก็บชื่อตรง index
+   *   (ผู้ใช้สั่ง 29 ธ.ค. 2569)
+   */
+  const mergeKeepOld = b.merge_files === true || b.merge_files === '1' || b.merge_files === 1 || b.merge_files === 'true';
   const removedOldFiles = [];
   if (req.files && req.files.length) {
     var fPrefixUp = getSchoolPrefix(req);
     var newFiles = req.files.map(f => fPrefixUp + 'documents/' + f.filename);
-    // Flow ลงทะเบียน/ปั้มรับ (is_registered=1): เก็บไฟล์เดิมไว้ครบ แล้วเพิ่มไฟล์ใหม่ต่อท้าย — ไม่ลบ/ไม่ทับไฟล์เดิม
-    if (Number(b.is_registered) === 1 && row.file) {
+    // Flow ลงทะเบียน/ปั้มรับ (is_registered=1) หรือ edit outgoing ที่ส่ง merge_files=1:
+    // เก็บไฟล์เดิมไว้ครบ (ยกเว้นที่สั่ง remove_files) แล้วเพิ่มไฟล์ใหม่ต่อท้าย — ไม่ลบ/ไม่ทับไฟล์เดิม
+    if ((Number(b.is_registered) === 1 && row.file) || mergeKeepOld) {
       var allOldFiles = parseFileList(row.file);
       // ไฟล์ที่ผู้ใช้กดลบในหน้าต่างลงทะเบียนรับหนังสือ → ตัดออกจากรายการ (ลบจริงหลัง UPDATE)
       var oldFiles = allOldFiles.filter(function (f) { return !removePaths.includes(f); });
@@ -1451,8 +1460,8 @@ router.put('/documents/:id', auth.requireAuth, uploadDocDynamic.array('files', 7
     fileToDelete = row.file;
   } else if (removePaths.length) {
     /*
-     * ไม่ได้แนบไฟล์ใหม่ แต่สั่งลบไฟล์เดิม (หน้าต่าง ▼ ลงทะเบียนรับหนังสือ)
-     *   → ตัดเฉพาะไฟล์ที่ถูกสั่งลบ เก็บไฟล์ที่เหลือไว้ตามเดิม
+     * ไม่ได้แนบไฟล์ใหม่ แต่สั่งลบไฟล์เดิม (หน้าต่าง ▼ ลงทะเบียนรับหนังสือ / ✎ แก้ไขหนังสือราชการ)
+     *   → ตัดเฉพาะไฟล์ที่ถูกสั่งลบ เก็บไฟล์ที่เหลือไว้ตามเดิม (เรียงลำดับเดิม)
      */
     var allOldNoNew = parseFileList(row.file);
     var keepFiles = allOldNoNew.filter(function (f) { return !removePaths.includes(f); });

@@ -15,7 +15,7 @@ import api from '../../api/client.js';
 import { UI } from '../../ui/ui.js';
 import { Auth } from '../../stores/auth.js';
 import { fetchNextDocNo, fetchWorkplaceGroups, fetchOfficeStaff, parseOutgoingDocNo } from '../../lib/documents-form.js';
-import { docFileSizeError } from '../../lib/documents.js';
+import { docFileSizeError, parseFiles } from '../../lib/documents.js';
 import ThaiDateField from '../ui/ThaiDateField.vue';
 import AppModal from '../ui/AppModal.vue';
 
@@ -66,25 +66,56 @@ const staffList = ref([]);
 
 /* ---------- ไฟล์แนบ ---------- */
 const fileRows = ref([]);
+/** ไฟล์เดิมของหนังสือ (ตอนแก้ไข) พร้อมชื่อที่ผู้ใช้ตั้งไว้ — ผู้ใช้สั่ง 29 ธ.ค. 2569 */
+const oldFileRows = ref([]);
+/** path ของไฟล์เดิมที่ผู้ใช้กดลบ (ส่ง remove_files ตอนบันทึก) */
+const removedOld = ref([]);
+/** ชื่อไฟล์ที่เคยตั้งไว้ → แนะนำในช่อง "ตั้งชื่อไฟล์" */
+const fileNameHistory = ref([]);
 let seq = 1;
 
 const MAX_FILES = 7;
 
-function addFileRow() {
-  if (fileRows.value.length >= MAX_FILES) {
-    UI.toast('แนบไฟล์ได้สูงสุด 7 ไฟล์', 'error');
-    return;
+/** ไฟล์เดิมที่ยังไม่ถูกลบ (คงลำดับเดิมไว้ → index ตรงกับ file_names) */
+const keptOldFiles = computed(() =>
+  oldFileRows.value.filter((o) => !removedOld.value.includes(o.path)),
+);
+
+/** อ่านชื่อไฟล์ที่ตั้งไว้เดิม (JSON array) */
+function parseNames(raw) {
+  if (!raw) return [];
+  try {
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr.map((x) => String(x || '')) : [];
+  } catch {
+    return [];
   }
-  fileRows.value.push({ key: seq++, file: null });
+}
+
+function addFileRow(silent) {
+  if (keptOldFiles.value.length + fileRows.value.length >= MAX_FILES) {
+    if (!silent) UI.toast('แนบไฟล์ได้สูงสุด 7 ไฟล์', 'error');
+    return false;
+  }
+  fileRows.value.push({ key: seq++, file: null, name: '', nameAuto: true });
+  return true;
 }
 
 function removeFileRow(key) {
   fileRows.value = fileRows.value.filter((r) => r.key !== key);
 }
 
+/** กด ✕ ที่ไฟล์เดิม → ตัดออกจากรายการ (ลบจริงบนเซิร์ฟเวอร์เมื่อกดบันทึก) */
+function removeOldFileRow(o) {
+  if (!o || !o.path) return;
+  if (!removedOld.value.includes(o.path)) removedOld.value.push(o.path);
+}
+
 /**
  * เลือกไฟล์แนบ → ตรวจขนาด "ต่อไฟล์" ไม่เกิน 20 MB (ผู้ใช้สั่ง 3 ธ.ค. 2569)
  *   ไฟล์ใหญ่เกิน → แจ้งเตือนและไม่รับไฟล์นั้น (กันการอัปโหลดที่ต้องรอแล้วล้มทีหลัง)
+ *   + อ่านชื่อไฟล์จริง (รองรับภาษาไทย) มาเติมช่อง "ตั้งชื่อไฟล์" อัตโนมัติถ้ายังว่าง/ยังไม่แก้เอง
+ *     (ผู้ใช้สั่ง 29 ธ.ค. 2569)
  */
 function pickFile(e, key) {
   const f = (e.target.files && e.target.files[0]) || null;
@@ -95,7 +126,12 @@ function pickFile(e, key) {
     return;
   }
   const row = fileRows.value.find((x) => x.key === key);
-  if (row) row.file = f;
+  if (!row) return;
+  row.file = f;
+  if (f && (!String(row.name || '').trim() || row.nameAuto)) {
+    row.name = String(f.name || '').trim();
+    row.nameAuto = true;
+  }
 }
 
 /* ---------- โหลด ---------- */
@@ -168,8 +204,30 @@ onMounted(async () => {
   // คำที่เคยพิมพ์ในช่อง "ถึง" / "หมายเหตุ" (ผู้ใช้สั่ง 15 ธ.ค. 2569)
   try { toHistory.value = (await api.get('/doc-suggest?kind=to')).items || []; } catch { toHistory.value = []; }
   try { noteHistory.value = (await api.get('/doc-suggest?kind=note')).items || []; } catch { noteHistory.value = []; }
+  // ชื่อไฟล์แนบที่เคยตั้งไว้ → แนะนำในช่อง "ตั้งชื่อไฟล์" (ผู้ใช้สั่ง 29 ธ.ค. 2569)
+  try { fileNameHistory.value = (await api.get('/doc-suggest?kind=filename')).items || []; } catch { fileNameHistory.value = []; }
 
-  addFileRow();
+  /*
+   * แก้ไขรายการ → ดึงไฟล์แนบเดิม + ชื่อไฟล์ที่ตั้งไว้ของหนังสือนี้มาให้จัดการ
+   *   (ดู/แก้ชื่อ/ลบไฟล์เดิม + เพิ่มไฟล์ใหม่) — ผู้ใช้สั่ง 29 ธ.ค. 2569
+   *   ชื่อเก่าที่เป็น "????" (ข้อมูล latin1 เดิม) → เริ่มช่องว่างให้ตั้งชื่อใหม่ ไม่บันทึก "?" ซ้ำ
+   */
+  if (isEdit) {
+    const paths = parseFiles(d.value.file);
+    const names = parseNames(d.value.file_names);
+    oldFileRows.value = paths.map((p, i) => {
+      const raw = String(names[i] || '').trim();
+      const broken = /\?/.test(raw) && !/[A-Za-zก-๙]/.test(raw);
+      return {
+        key: 'old-' + i,
+        path: p,
+        name: broken ? '' : raw,
+        fallbackName: String(p || '').split('/').pop() || '',
+      };
+    });
+  }
+
+  addFileRow(true);
 });
 
 /**
@@ -217,8 +275,27 @@ async function save() {
     fd.append('workgroup', workgroup.value);
     if (isSchoolUser.value) fd.append('assignee', assignee.value);
 
+    /*
+     * ไฟล์แนบ + ชื่อไฟล์ (ผู้ใช้สั่ง 29 ธ.ค. 2569):
+     *   ตอนแก้ไข → ไฟล์เดิมที่เหลือ (keptOldFiles) อยู่ก่อนตามลำดับเดิม แล้วต่อด้วยไฟล์ใหม่
+     *   file_names เรียง index เดียวกันเสมอ (ชื่อไทยเก็บ utf8mb4 ที่เซิร์ฟเวอร์)
+     */
+    const keptOld = keptOldFiles.value.map((o) => ({ path: o.path, name: String(o.name || '').trim() }));
+    const newEntries = [];
     for (const r of fileRows.value) {
-      if (r.file) fd.append('files', r.file);
+      if (!r.file) continue;
+      newEntries.push({ file: r.file, name: String(r.name || '').trim() });
+    }
+    if (keptOld.length + newEntries.length > MAX_FILES) {
+      UI.toast('แนบไฟล์ได้สูงสุด 7 ไฟล์', 'error');
+      return;
+    }
+    for (const en of newEntries) fd.append('files', en.file);
+    fd.append('file_names', JSON.stringify(keptOld.map((o) => o.name).concat(newEntries.map((e) => e.name))));
+    if (d.value.id) {
+      if (removedOld.value.length) fd.append('remove_files', JSON.stringify(removedOld.value));
+      // ให้เซิร์ฟเวอร์เก็บไฟล์เดิมที่เหลือไว้ แล้วต่อท้ายด้วยไฟล์ใหม่ (ไม่แทนที่ทั้งหมด)
+      fd.append('merge_files', '1');
     }
 
     if (d.value.id) await api.putForm('/documents/' + d.value.id, fd);
@@ -344,14 +421,62 @@ async function save() {
       <!-- ---------- แนบไฟล์ ---------- -->
       <div class="form-group full">
         <label>แนบไฟล์</label>
-        <div class="hint" style="margin-bottom: 4px">แต่ละไฟล์ต้องไม่เกิน 20 MB (สูงสุด 7 ไฟล์)</div>
+        <div class="hint" style="margin-bottom: 4px">แต่ละไฟล์ต้องไม่เกิน 20 MB (สูงสุด 7 ไฟล์) — ตั้งชื่อไฟล์เองได้ (ถ้าเว้นว่างจะใช้ชื่อไฟล์จริง)</div>
+        <!-- ชื่อไฟล์แนบที่เคยตั้งไว้ → แนะนำในช่อง "ตั้งชื่อไฟล์" -->
+        <datalist id="of-filename-list">
+          <option v-for="n in fileNameHistory" :key="n" :value="n"></option>
+        </datalist>
         <div style="display: flex; flex-direction: column; gap: 4px">
-          <div v-for="r in fileRows" :key="r.key" style="display: flex; align-items: center; gap: 6px; margin-bottom: 4px">
+          <!-- ไฟล์เดิมของหนังสือ (ตอนแก้ไข): ดู/แก้ชื่อ/ลบได้ — มีผลเมื่อกดบันทึก -->
+          <div
+            v-for="o in keptOldFiles"
+            :key="o.key"
+            style="display: flex; align-items: center; gap: 6px; padding: 4px 0 4px 8px; background: #f0f9ff; border-radius: 4px; flex-wrap: wrap"
+          >
+            <a
+              :href="'/uploads/' + UI.encodePath(o.path)"
+              target="_blank"
+              rel="noopener"
+              style="color: #2563eb; text-decoration: underline; font-size: 13px"
+            >{{ /\.(jpg|jpeg|png|gif|bmp|webp)$/i.test(o.path) ? '🖼️' : '📎' }} {{ o.name || o.fallbackName }}</a>
+            <input
+              v-model="o.name"
+              type="text"
+              list="of-filename-list"
+              autocomplete="off"
+              :placeholder="o.fallbackName || 'ตั้งชื่อไฟล์ (ไม่บังคับ)'"
+              style="flex: 1; min-width: 160px; font-size: 12px; padding: 4px 8px"
+            />
+            <button
+              type="button"
+              style="background: #ef4444; color: #fff; border: none; border-radius: 4px; cursor: pointer; padding: 2px 6px; font-size: 12px; line-height: 1"
+              title="ลบไฟล์นี้ออกจากเอกสาร (มีผลเมื่อกดบันทึก)"
+              @click="removeOldFileRow(o)"
+            >
+              ✕
+            </button>
+          </div>
+
+          <!-- ช่องไฟล์ใหม่ + ช่องตั้งชื่อ (อ่านชื่อไฟล์จริงรวมภาษาไทยมาเติมให้อัตโนมัติ) -->
+          <div
+            v-for="r in fileRows"
+            :key="r.key"
+            style="display: flex; align-items: center; gap: 6px; margin-bottom: 4px; flex-wrap: wrap"
+          >
             <input
               type="file"
-              accept="image/*,.pdf,.doc,.docx,.xls,.xlsx"
-              style="font-size: 13px; flex: 1"
+              accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip"
+              style="font-size: 13px; flex: 1; min-width: 180px"
               @change="pickFile($event, r.key)"
+            />
+            <input
+              v-model="r.name"
+              type="text"
+              list="of-filename-list"
+              autocomplete="off"
+              placeholder="ตั้งชื่อไฟล์ (ไม่บังคับ)"
+              style="flex: 1; min-width: 160px; font-size: 12px; padding: 4px 8px"
+              @input="r.nameAuto = false"
             />
             <button
               type="button"
@@ -365,7 +490,7 @@ async function save() {
           <button
             type="button"
             style="align-self: flex-start; background: #2563eb; color: #fff; border: none; border-radius: 4px; cursor: pointer; padding: 4px 14px; font-size: 13px; margin-top: 4px"
-            @click="addFileRow"
+            @click="addFileRow()"
           >
             เพิ่มไฟล์
           </button>

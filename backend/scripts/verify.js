@@ -473,6 +473,11 @@ async function main() {
     env: { TEST_BASE_URL },
   }));
 
+  console.log('\n[ทดสอบแก้ไขหนังสือส่ง: ดึงไฟล์แนบเดิม + ชื่อไฟล์ · ลบ/เพิ่ม/แก้ชื่อไฟล์ (merge_files) + ฟอร์มส่งไปรษณีย์ตั้งชื่อไฟล์ไทย]');
+  results.push(run('test-outgoing-edit-files', [path.join(__dirname, 'test-outgoing-edit-files.js')], {
+    env: { TEST_BASE_URL },
+  }));
+
   console.log('\n[ทดสอบเจ้าหน้าที่การลาสายสถานศึกษา — ข้อมูล public ต้องแยกสายให้ถูก]');
   results.push(run('test-leave-approvers-public', [path.join(__dirname, 'test-leave-approvers-public.js')], {
     env: { TEST_BASE_URL },

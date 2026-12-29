@@ -341,11 +341,11 @@ function displayName(given, path) {
 }
 
 /**
- * ดึงไฟล์แนบของหนังสือจากเซิร์ฟเวอร์กลับมาเป็น File object
- * (หน้าต่าง "ส่งไปรษณีย์ภายในเขต" รับได้เฉพาะ File — จึงต้องดาวน์โหลดมาก่อน)
+ * ดึงไฟล์แนบของหนังสือจากเซิร์ฟเวอร์กลับมาเป็น File object + ชื่อที่ผู้ใช้ตั้งไว้
+ * (หน้าต่าง "ส่งไปรษณีย์ภายในเขต" รับได้ทั้ง File และ { file, givenName } — จึงต้องดาวน์โหลดมาก่อน)
  * ไฟล์ที่โหลดไม่ได้จะถูกข้าม ไม่ทำให้การบันทึก/ส่งต่อพัง
  */
-async function loadAttachmentsAsFiles(paths, names) {
+async function loadAttachmentEntries(paths, names) {
   const out = [];
   const list = Array.isArray(paths) ? paths : [];
   for (let i = 0; i < list.length; i += 1) {
@@ -355,7 +355,10 @@ async function loadAttachmentsAsFiles(paths, names) {
       const res = await fetch('/uploads/' + UI.encodePath(p));
       if (!res.ok) continue;
       const blob = await res.blob();
-      out.push(new File([blob], displayName(names[i], p), { type: blob.type || 'application/octet-stream' }));
+      out.push({
+        file: new File([blob], displayName(names[i], p), { type: blob.type || 'application/octet-stream' }),
+        givenName: String(names[i] || '').trim(),
+      });
     } catch (e) {
       /* ข้ามไฟล์ที่โหลดไม่ได้ */
     }
@@ -501,9 +504,12 @@ async function save() {
      */
     const savedPaths = Array.isArray(res && res.files) ? res.files : [];
     const savedNames = parseFileNames(res && res.file_names);
-    const allFiles = await loadAttachmentsAsFiles(savedPaths, savedNames);
+    // เก็บทั้ง File + ชื่อที่ผู้ใช้ตั้งไว้ (ส่งเข้า openPostalForm เพื่อเติมช่อง "ตั้งชื่อไฟล์" ของเดิม)
+    const allEntries = await loadAttachmentEntries(savedPaths, savedNames);
     emit('open-postal', {
-      files: allFiles.length ? allFiles : files,
+      files: allEntries.length
+        ? allEntries
+        : entries.map((e) => ({ file: e.file, givenName: String(e.name || '').trim() })),
       /*
        * ส่งเลขที่หนังสือ/เลขหนังสือรับของต้นฉบับไปด้วย (ผู้ใช้แจ้ง 3 ธ.ค. 2569)
        *   → ใบส่งต่อที่สร้างจากหน้าส่งไปรษณีย์จะแสดงเลขรับเดียวกันในรายการของกลุ่ม
@@ -643,7 +649,7 @@ async function save() {
       <!-- ---------- แนบไฟล์ + ลงเลขหนังสือรับ ---------- -->
       <div class="form-group full">
         <label>แนบไฟล์</label>
-        <div class="hint" style="margin-bottom: 4px">แต่ละไฟล์ต้องไม่เกิน 20 MB (สูงสุด 7 ไฟล์)</div>
+        <div class="hint" style="margin-bottom: 4px">แต่ละไฟล์ต้องไม่เกิน 20 MB (สูงสุด 7 ไฟล์) — ตั้งชื่อไฟล์เองได้ (ถ้าเว้นว่างจะใช้ชื่อไฟล์จริง)</div>
         <div style="display: flex; flex-direction: column; gap: 4px">
           <!-- ไฟล์เดิม + ช่องตั้งชื่อ -->
           <div

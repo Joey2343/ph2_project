@@ -141,10 +141,10 @@ check(/stampRowKey\.value = row\.key/.test(inc) && /stampFile\.value = row\.file
   'DocumentsIncomingFormModal: ปั้มจากไฟล์ที่เพิ่งเลือก → แทนที่ไฟล์ในแถวนั้น (ไม่แทนที่ไฟล์เดิมของเอกสาร)');
 check(/const savedPaths\s*=\s*Array\.isArray\(res\s*&&\s*res\.files\)\s*\?\s*res\.files\s*:\s*\[\]/.test(inc),
   'DocumentsIncomingFormModal: อ่านรายการไฟล์แนบทั้งหมดจากผลบันทึก (res.files)');
-check(/loadAttachmentsAsFiles\(savedPaths,\s*savedNames\)/.test(inc),
-  'DocumentsIncomingFormModal: ดาวน์โหลดไฟล์แนบเดิมกลับมาเป็น File');
-check(/files:\s*allFiles\.length\s*\?\s*allFiles\s*:\s*files/.test(inc),
-  'DocumentsIncomingFormModal: ส่งไฟล์ทั้งหมด (ไม่ใช่แค่ไฟล์ที่เพิ่งอัปโหลด) เข้า open-postal');
+check(/loadAttachmentEntries\(savedPaths,\s*savedNames\)/.test(inc),
+  'DocumentsIncomingFormModal: ดาวน์โหลดไฟล์แนบเดิมกลับมาเป็น File + ชื่อที่ตั้งไว้');
+check(/files:\s*allEntries\.length\s*\n?\s*\?\s*allEntries\s*\n?\s*:\s*entries\.map\(\(e\) => \(\{ file: e\.file, givenName: String\(e\.name \|\| ''\)\.trim\(\) \}\)\)/.test(inc),
+  'DocumentsIncomingFormModal: ส่งไฟล์ทั้งหมดพร้อมชื่อเข้า open-postal (ทั้งไฟล์เดิมและไฟล์ใหม่)');
 
 const docsPageSrc = readFileSync(join(ROOT, 'src', 'pages', 'DocumentsPage.vue'), 'utf8')
   .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -153,8 +153,8 @@ check(/DocumentsView\.openPostalForm\(files\s*\|\|\s*\[\],\s*prefill\s*\|\|\s*\{
   'DocumentsPage: เปิดหน้าส่งไปรษณีย์พร้อมไฟล์ที่ได้รับจากฟอร์ม');
 
 const viewSrc = readFileSync(join(ROOT, 'src', 'views', 'DocumentsView.js'), 'utf8');
-check(/prefilledFiles\.slice\(0,\s*7\)\.forEach\(function\s*\(f\)\s*\{\s*addPostalFileRow\(f\)/.test(viewSrc),
-  'DocumentsView.openPostalForm: เติมไฟล์ที่ส่งมาให้อัตโนมัติ');
+check(/prefilledFiles\.slice\(0,\s*7\)\.forEach\(function \(entry\) \{[\s\S]{0,180}?addPostalFileRow\(entry\.file, entry\.givenName \|\| ''\)/.test(viewSrc),
+  'DocumentsView.openPostalForm: เติมไฟล์ที่ส่งมาให้อัตโนมัติ (รองรับ File และ { file, givenName })');
 
 /* ── ⑦ ตำแหน่งที่เลือกตอน "อนุมัติขั้นต้น" ของสายสถานศึกษา ───────────────
  *
@@ -1980,10 +1980,10 @@ const docsViewBtnsSrc = readFileSync(join(ROOT, 'src', 'views', 'DocumentsView.j
 check(/DocumentsView\.openPostalFromRegistry\(r\)/.test(docsPageBtnsSrc) &&
   /async openPostalFromRegistry\(row\)/.test(docsViewBtnsSrc),
   'ปุ่มซองจดหมายในทะเบียนหนังสือรับ → มีฟังก์ชัน openPostalFromRegistry จริง');
-check(/loadDocAttachmentsAsFiles\(row\)/.test(docsViewBtnsSrc) &&
+check(/loadDocAttachmentEntries\(row\)/.test(docsViewBtnsSrc) &&
   /new File\(\[blob\], postalFileDisplayName/.test(docsViewBtnsSrc) &&
   /await this\.openPostalForm\(files, \{/.test(docsViewBtnsSrc),
-  'openPostalFromRegistry: ดึงไฟล์แนบของหนังสือเป็น File + เติมข้อมูลต้นฉบับแล้วเปิดฟอร์มส่งไปรษณีย์');
+  'openPostalFromRegistry: ดึงไฟล์แนบของหนังสือเป็น File พร้อมชื่อไฟล์ (givenName) + เติมข้อมูลต้นฉบับแล้วเปิดฟอร์มส่งไปรษณีย์');
 check(/currentType\.value === 'incoming' \|\| currentType\.value === 'incoming_reg'/.test(docsPageBtnsSrc) &&
   /String\(row\.sender_type \|\| ''\) === 'school'[\s\S]{0,80}?openIncomingForm\(row\)/.test(docsPageBtnsSrc),
   'ปุ่ม ✎ ของหนังสือจากโรงเรียนในแท็บหนังสือรับ/ทะเบียนหนังสือรับ → เปิดฟอร์ม ▼ ลงทะเบียนรับหนังสือ');
@@ -2458,8 +2458,8 @@ check(/async openSendFromRegistry\(row\)/.test(docsViewSendRegSrc) &&
   'openSendFromRegistry: เลือก senderType ตามฝั่งผู้ใช้ + ดึงไฟล์แนบ + ส่ง prefill ครบ (เลขที่/วันที่/เรื่อง/ข้อความ/หมายเหตุ/ระดับความสำคัญ/ไฟล์)');
 check(/async function loadDocAttachmentEntries\(row\)/.test(docsViewSendRegSrc) &&
   /givenName: String\(names\[i\] \|\| ''\)\.trim\(\)/.test(docsViewSendRegSrc) &&
-  /entries\.map\(function \(e\) \{ return e\.file; \}\)/.test(docsViewSendRegSrc),
-  'loadDocAttachmentEntries: คงชื่อไฟล์ที่ผู้ใช้ตั้งไว้ต่อไฟล์ และยังใช้กับ openPostalFromRegistry เดิมได้');
+  /async openPostalFromRegistry\(row\)[\s\S]{0,420}?loadDocAttachmentEntries\(row\)/.test(docsViewSendRegSrc),
+  'loadDocAttachmentEntries: คงชื่อไฟล์ที่ผู้ใช้ตั้งไว้ต่อไฟล์ และ openPostalFromRegistry ใช้ฟังก์ชันเดียวกัน');
 check(/async openSendForm\(senderType, prefill\)/.test(docsViewSendRegSrc) &&
   /const pre = prefill \|\| \{\};/.test(docsViewSendRegSrc) &&
   /const prePriority = \['normal', 'urgent', 'very_urgent', 'most_urgent'\]/.test(docsViewSendRegSrc) &&
@@ -2943,6 +2943,69 @@ check(!/setInterval\(/.test(xmasEffectsSvgSrc) &&
   /function stopSanta\(\) \{[\s\S]{0,200}?santaToken \+= 1;[\s\S]{0,160}?clearSantaTimer\(\);[\s\S]{0,260}?old\.cancel\(\)/.test(xmasEffectsSvgSrc) &&
   /onBeforeUnmount\(\(\) => \{[\s\S]{0,180}?stopSanta\(\);/.test(xmasEffectsSvgSrc),
   'ChristmasEffects: เลิกใช้ setInterval เดิม (23/38 วิ) · เปลี่ยนโหมด/ปิดธีม/ออกจากหน้า → stopSanta ยกเลิก timer + แอนิเมชัน + token กันรอบเก่า');
+
+/* ── [97] ✉ ส่งไปรษณีย์ภายในเขต: ตั้งชื่อไฟล์ + อ่านชื่อไฟล์ไทย · ✎ แก้ไขหนังสือราชการ: ดึง/ลบ/เพิ่ม/แก้ชื่อไฟล์ (ผู้ใช้สั่ง 29 ธ.ค. 2569) ── */
+console.log('\n[97] ส่งไปรษณีย์ภายในเขต: ตั้งชื่อไฟล์/อ่านชื่อไฟล์ไทย · แก้ไขหนังสือส่ง: ดึงไฟล์เดิม+ชื่อ แล้วลบ/เพิ่ม/แก้ชื่อได้');
+
+const postalFilesViewSrc = readFileSync(join(ROOT, 'src', 'views', 'DocumentsView.js'), 'utf8');
+const outgoingFilesModalSrc = readFileSync(join(ROOT, 'src', 'components', 'documents', 'DocumentsOutgoingFormModal.vue'), 'utf8');
+const incomingFilesModalSrc = readFileSync(join(ROOT, 'src', 'components', 'documents', 'DocumentsIncomingFormModal.vue'), 'utf8');
+const adminEditFilesSrc = readFileSync(join(ROOT, '..', 'backend', 'routes', 'admin.js'), 'utf8');
+const outgoingEditFilesTestSrc = readFileSync(join(ROOT, '..', 'backend', 'scripts', 'test-outgoing-edit-files.js'), 'utf8');
+
+check(/postalFileNameHistory[\s\S]{0,160}?api\.get\('\/doc-suggest\?kind=filename'\)/.test(postalFilesViewSrc) &&
+  /id: 'postal-filename-list'/.test(postalFilesViewSrc) &&
+  /postalFileNameHistory\.map\(function \(n\) \{ return UI\.h\('option'/.test(postalFilesViewSrc),
+  'DocumentsView (ส่งไปรษณีย์ภายในเขต): โหลดชื่อไฟล์ที่เคยตั้ง + datalist #postal-filename-list');
+check(/function addPostalFileRow\(val, givenName\)/.test(postalFilesViewSrc) &&
+  /nameInp = UI\.h\('input', \{[\s\S]{0,240}?placeholder: 'ตั้งชื่อไฟล์ \(ไม่บังคับ\)'[\s\S]{0,240}?list: 'postal-filename-list'/.test(postalFilesViewSrc) ||
+  /nameInp = UI\.h\('input', \{[\s\S]{0,240}?list: 'postal-filename-list'[\s\S]{0,240}?placeholder: 'ตั้งชื่อไฟล์ \(ไม่บังคับ\)'/.test(postalFilesViewSrc),
+  'DocumentsView (ส่งไปรษณีย์ภายในเขต): แต่ละแถวไฟล์แนบมีช่อง "ตั้งชื่อไฟล์ (ไม่บังคับ)" + datalist');
+check(/inp\.onchange = function \(\) \{[\s\S]{0,360}?docFileSizeError\(f\)[\s\S]{0,320}?nameInp\.value = String\(f\.name \|\| ''\)/.test(postalFilesViewSrc) &&
+  /if \(givenName\) \{[\s\S]{0,140}?nameInp\.value = String\(givenName\)/.test(postalFilesViewSrc),
+  'DocumentsView (ส่งไปรษณีย์ภายในเขต): เลือกไฟล์ → อ่านชื่อไฟล์จริงรวมภาษาไทยมาเติมช่องตั้งชื่อ (เว้นแต่ผู้ใช้แก้ชื่อเอง) + เติมชื่อเดิมจาก prefill');
+check(/var postalFiles = \[\];[\s\S]{0,120}?var postalFileNames = \[\];[\s\S]{0,520}?postalFiles\.push\(f\);[\s\S]{0,120}?postalFileNames\.push\(ni \? ni\.value\.trim\(\) : ''\);/.test(postalFilesViewSrc) &&
+  /postalFiles\.forEach\(function\(f\) \{ fd\.append\('files', f\); \}\);/.test(postalFilesViewSrc) &&
+  /fd\.append\('file_names', JSON\.stringify\(postalFileNames\)\);/.test(postalFilesViewSrc),
+  'DocumentsView (ส่งไปรษณีย์ภายในเขต): ตอนบันทึกส่ง files + file_names ตรงกันเฉพาะแถวที่มีไฟล์จริง');
+check(/if \(entry && entry\.file\) addPostalFileRow\(entry\.file, entry\.givenName \|\| ''\);/.test(postalFilesViewSrc) &&
+  /async openPostalFromRegistry\(row\)[\s\S]{0,420}?loadDocAttachmentEntries\(row\)[\s\S]{0,240}?await this\.openPostalForm\(files, \{/.test(postalFilesViewSrc),
+  'DocumentsView: prefill ไฟล์จากทะเบียน/ลงทะเบียนรับ ส่งทั้ง File + ชื่อไฟล์เดิม (givenName) เข้าฟอร์มส่งไปรษณีย์');
+
+check(/const oldFileRows = ref\(\[\]\);/.test(outgoingFilesModalSrc) &&
+  /const removedOld = ref\(\[\]\);/.test(outgoingFilesModalSrc) &&
+  /if \(isEdit\) \{\s*\n\s*const paths = parseFiles\(d\.value\.file\);[\s\S]{0,180}?const names = parseNames\(d\.value\.file_names\);/.test(outgoingFilesModalSrc) &&
+  /oldFileRows\.value = paths\.map\(\(p, i\) => \{/.test(outgoingFilesModalSrc),
+  'DocumentsOutgoingFormModal (✎ แก้ไขหนังสือราชการ): ตอนแก้ไขดึงไฟล์แนบเดิม + ชื่อไฟล์ (file_names) ของหนังสือนั้นเข้ามา');
+check(/v-for="o in keptOldFiles"/.test(outgoingFilesModalSrc) &&
+  /v-model="o\.name"/.test(outgoingFilesModalSrc) &&
+  /@click="removeOldFileRow\(o\)"/.test(outgoingFilesModalSrc) &&
+  /v-for="r in fileRows"/.test(outgoingFilesModalSrc) &&
+  /v-model="r\.name"/.test(outgoingFilesModalSrc) &&
+  /@input="r\.nameAuto = false"/.test(outgoingFilesModalSrc) &&
+  /<datalist id="of-filename-list">/.test(outgoingFilesModalSrc),
+  'DocumentsOutgoingFormModal: มีแถวไฟล์เดิม (แก้ชื่อ/ลบ) + แถวไฟล์ใหม่ (เลือกไฟล์/ตั้งชื่อ/ลบ) + datalist ชื่อไฟล์');
+check(/row\.name = String\(f\.name \|\| ''\)\.trim\(\)/.test(outgoingFilesModalSrc) &&
+  /if \(f && \(!String\(row\.name \|\| ''\)\.trim\(\) \|\| row\.nameAuto\)\)/.test(outgoingFilesModalSrc),
+  'DocumentsOutgoingFormModal: เลือกไฟล์ใหม่ → อ่านชื่อไฟล์จริง (รวมภาษาไทย) มาเติมช่องตั้งชื่ออัตโนมัติ');
+check(/const keptOld = keptOldFiles\.value\.map\(\(o\) => \(\{ path: o\.path, name: String\(o\.name \|\| ''\)\.trim\(\) \}\)\);/.test(outgoingFilesModalSrc) &&
+  /fd\.append\('file_names', JSON\.stringify\(keptOld\.map\(\(o\) => o\.name\)\.concat\(newEntries\.map\(\(e\) => e\.name\)\)\)\);/.test(outgoingFilesModalSrc) &&
+  /fd\.append\('remove_files', JSON\.stringify\(removedOld\.value\)\);/.test(outgoingFilesModalSrc) &&
+  /fd\.append\('merge_files', '1'\);/.test(outgoingFilesModalSrc),
+  'DocumentsOutgoingFormModal: ส่ง file_names เรียง [ไฟล์เดิมที่เหลือ, ไฟล์ใหม่] + remove_files + merge_files=1 (เฉพาะตอนแก้ไข)');
+check(/async function loadAttachmentEntries\(paths, names\)/.test(incomingFilesModalSrc) &&
+  /givenName: String\(names\[i\] \|\| ''\)\.trim\(\)/.test(incomingFilesModalSrc) &&
+  /files: allEntries\.length[\s\S]{0,180}?entries\.map\(\(e\) => \(\{ file: e\.file, givenName: String\(e\.name \|\| ''\)\.trim\(\) \}\)\)/.test(incomingFilesModalSrc),
+  'DocumentsIncomingFormModal: ส่งไฟล์ + ชื่อไฟล์เดิม (givenName) ต่อเข้า openPostalForm ครบทั้งไฟล์เดิมและใหม่');
+check(/const mergeKeepOld = b\.merge_files === true \|\| b\.merge_files === '1'/.test(adminEditFilesSrc) &&
+  /if \(\(Number\(b\.is_registered\) === 1 && row\.file\) \|\| mergeKeepOld\) \{/.test(adminEditFilesSrc) &&
+  /var oldFiles = allOldFiles\.filter\(function \(f\) \{ return !removePaths\.includes\(f\); \}\);/.test(adminEditFilesSrc) &&
+  /var mergedFiles = oldFiles\.concat\(restFiles\.filter\(function\(f\) \{ return !oldFiles\.includes\(f\); \}\)\);/.test(adminEditFilesSrc),
+  'admin.js PUT /documents/:id: merge_files=1 → เก็บไฟล์เดิมที่เหลือ (ตัดเฉพาะ remove_files) + ต่อไฟล์ใหม่ท้ายสุด · ลบไฟล์ที่เอาออกเฉพาะหลัง UPDATE สำเร็จ');
+check(/merge_files=1: ลบไฟล์ A \+ แนบไฟล์ C \+ เปลี่ยนชื่อที่เหลือ/.test(outgoingEditFilesTestSrc) &&
+  /merge_files=1: ลบไฟล์ทั้งหมด/.test(outgoingEditFilesTestSrc) &&
+  /ส่งไปรษณีย์ภายในเขตมีช่องตั้งชื่อไฟล์/.test(outgoingEditFilesTestSrc),
+  'มีเทสต์ test-outgoing-edit-files (เพิ่ม/ลบ/แก้ชื่อไฟล์ + merge_files + ฟอร์มส่งไปรษณีย์ตั้งชื่อไฟล์ไทย)');
 
 console.log('');
 console.log(`ผ่าน ${pass} · ไม่ผ่าน ${fail}`);

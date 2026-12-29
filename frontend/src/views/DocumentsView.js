@@ -16,6 +16,7 @@ import { UI } from '../ui/ui.js';
 import api from '../api/client.js';
 import { Auth } from '../stores/auth.js';
 import { CONSTANTS } from '../constants/index.js';
+import { docFileSizeError } from '../lib/documents.js';
 import * as PDFLib from 'pdf-lib';
 
 /**
@@ -79,12 +80,6 @@ async function loadDocAttachmentEntries(row) {
   }
   return out;
 }
-/** ดาวน์โหลดไฟล์แนบของหนังสือกลับมาเป็น File object (หน้าส่งไปรษณีย์รับได้เฉพาะ File) */
-async function loadDocAttachmentsAsFiles(row) {
-  const entries = await loadDocAttachmentEntries(row);
-  return entries.map(function (e) { return e.file; });
-}
-
 export const DocumentsView = {
   async openSendForm(senderType, prefill) {
     const pre = prefill || {};
@@ -696,8 +691,9 @@ export const DocumentsView = {
    */
   async openPostalFromRegistry(row) {
     if (!row) return;
+    // ส่งทั้ง File และชื่อไฟล์ที่ผู้ใช้ตั้งไว้ (givenName) → หน้าส่งไปรษณีย์นำมาเติมช่อง "ตั้งชื่อไฟล์" ได้
     let files = [];
-    try { files = await loadDocAttachmentsAsFiles(row); } catch (_e) { files = []; }
+    try { files = await loadDocAttachmentEntries(row); } catch (_e) { files = []; }
     await this.openPostalForm(files, {
       title: row.title || '',
       message: row.body_text || '',
@@ -729,6 +725,12 @@ export const DocumentsView = {
       const d = await api.get('/doc-suggest?kind=note');
       postalNoteHistory = (d && d.items) || [];
     } catch (_e) { postalNoteHistory = []; }
+    /* ชื่อไฟล์แนบที่เคยตั้งไว้ → แนะนำในช่อง "ตั้งชื่อไฟล์" (ผู้ใช้สั่ง 29 ธ.ค. 2569) */
+    let postalFileNameHistory = [];
+    try {
+      const d = await api.get('/doc-suggest?kind=filename');
+      postalFileNameHistory = (d && d.items) || [];
+    } catch (_e) { postalFileNameHistory = []; }
     /*
      * เลขที่หนังสือ/เลขหนังสือรับของต้นฉบับ (ผู้ใช้แจ้ง 3 ธ.ค. 2569)
      *   เปิดฟอร์มนี้จากการลงทะเบียนรับหนังสือ → ส่งต่อเลขเดิมมาด้วย
@@ -964,20 +966,56 @@ export const DocumentsView = {
       UI.h('datalist', { id: 'postal-note-list' },
         ...postalNoteHistory.map(function (n) { return UI.h('option', { value: n }); })));
 
-    // === ไฟล์แนบ (ช่องเดียว + ปุ่ม +) ===
+    // === ไฟล์แนบ (ช่องเดียว + ปุ่ม +) — ตั้งชื่อไฟล์ได้ + อ่านชื่อไฟล์จริงรวมภาษาไทย (ผู้ใช้สั่ง 29 ธ.ค. 2569) ===
     const fileRow = UI.h('div', { style: { marginBottom: '10px' } });
     fileRow.append(UI.h('label', { style: { fontSize: '13.5px', fontWeight: '600', color: '#334155', display: 'block', marginBottom: '4px' } }, 'ไฟล์แนบ'));
+    // ชื่อไฟล์แนบที่เคยตั้งไว้ → แนะนำในช่อง "ตั้งชื่อไฟล์"
+    fileRow.append(UI.h('datalist', { id: 'postal-filename-list' },
+      ...postalFileNameHistory.map(function (n) { return UI.h('option', { value: n }); })));
     const fileListWrap = UI.h('div', { id: 'postal-file-list' });
-    function addPostalFileRow(val) {
+    function addPostalFileRow(val, givenName) {
       var cnt = fileListWrap.querySelectorAll('input[type=file]').length;
       if (cnt >= 7) { UI.toast('แนบไฟล์ได้สูงสุด 7 ไฟล์', 'error'); return; }
-      var idx = cnt + 1;
-      var row = UI.h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' } });
-      var inp = UI.h('input', { type: 'file', accept: 'image/*,.pdf,.doc,.docx', style: { fontSize: '13px', flex: '1' } });
+      var row = UI.h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px', flexWrap: 'wrap' } });
+      var inp = UI.h('input', { type: 'file', accept: 'image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip', style: { fontSize: '13px', flex: '1', minWidth: '180px' } });
+      /*
+       * ช่อง "ตั้งชื่อไฟล์" (ไม่บังคับ) — ผู้ใช้สั่ง 29 ธ.ค. 2569
+       *   เลือกไฟล์แล้วอ่านชื่อไฟล์จริง (รองรับชื่อภาษาไทย) มาเติมให้อัตโนมัติถ้ายังว่าง/ยังไม่แก้เอง
+       *   ชื่อที่ได้จะถูกส่งไปกับ file_names (JSON array เรียงตามลำดับไฟล์ที่แนบจริง)
+       */
+      var nameInp = UI.h('input', {
+        type: 'text',
+        list: 'postal-filename-list',
+        autocomplete: 'off',
+        placeholder: 'ตั้งชื่อไฟล์ (ไม่บังคับ)',
+        style: { flex: '1', minWidth: '160px', fontSize: '12px', padding: '4px 8px' },
+      });
+      nameInp.dataset.autofilled = '1';
+      nameInp.oninput = function () { nameInp.dataset.autofilled = '0'; };
+      inp.onchange = function () {
+        var f = (inp.files && inp.files[0]) || null;
+        var err = docFileSizeError(f);
+        if (err) {
+          UI.toast(err, 'error');
+          inp.value = '';
+          return;
+        }
+        if (f && (!String(nameInp.value || '').trim() || nameInp.dataset.autofilled === '1')) {
+          nameInp.value = String(f.name || '');
+          nameInp.dataset.autofilled = '1';
+        }
+      };
       if (val) { var dt = new DataTransfer(); dt.items.add(val); inp.files = dt.files; }
-      var rmBtn = UI.h('button', { style: { background: '#ef4444', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer', padding: '2px 6px', fontSize: '12px', lineHeight: '1' } }, '✕');
+      if (givenName) {
+        nameInp.value = String(givenName);
+        nameInp.dataset.autofilled = '0';
+      } else if (val && val.name) {
+        nameInp.value = String(val.name);
+        nameInp.dataset.autofilled = '1';
+      }
+      var rmBtn = UI.h('button', { type: 'button', style: { background: '#ef4444', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer', padding: '2px 6px', fontSize: '12px', lineHeight: '1' } }, '✕');
       rmBtn.onclick = function() { row.remove(); };
-      row.append(inp, rmBtn);
+      row.append(inp, nameInp, rmBtn);
       fileListWrap.append(row);
     }
     addPostalFileRow();
@@ -994,10 +1032,13 @@ export const DocumentsView = {
     const m = UI.modal({ title: '✉ ส่งไปรษณีย์ภายในเขต', body, footer: foot, size: 'lg' });
     // วันที่ส่ง = จากการลงทะเบียนรับหนังสือ (ถ้ามี) ไม่ใช่วันนี้เสมอ
     document.getElementById('postal-date').value = (prefill && prefill.date) ? UI.isoToBE(prefill.date) : UI.isoToBE(UI.today());
-    // Pre-fill files from registration form
+    // Pre-fill files from registration form / registry (รองรับทั้ง File ธรรมดา และ { file, givenName })
     if (prefilledFiles && prefilledFiles.length > 0) {
       fileListWrap.innerHTML = '';
-      prefilledFiles.slice(0, 7).forEach(function(f) { addPostalFileRow(f); });
+      prefilledFiles.slice(0, 7).forEach(function (entry) {
+        if (entry && entry.file) addPostalFileRow(entry.file, entry.givenName || '');
+        else addPostalFileRow(entry);
+      });
     }
     // ดึง เรื่อง/ข้อความ จากการลงทะเบียนรับหนังสือ (รายการก่อนหน้า) มาแสดง
     if (prefill) {
@@ -1024,8 +1065,17 @@ export const DocumentsView = {
         toOrg = names.join(',');
       }
       if (!toOrg) return UI.toast('กรุณาเลือกส่งถึง', 'error');
-      // รวบรวมไฟล์จากช่องแนบไฟล์จริง
-      var fileArr = [...fileListWrap.querySelectorAll('input[type=file]')].map(function(i) { return i.files[0]; }).filter(Boolean);
+      // รวบรวมไฟล์ + ชื่อไฟล์ที่ตั้ง (ช่อง "ตั้งชื่อไฟล์" ต่อแถว) — เรียงตรงกับลำดับไฟล์ที่แนบจริง
+      var postalFiles = [];
+      var postalFileNames = [];
+      [...fileListWrap.querySelectorAll('input[type=file]')].forEach(function (fi) {
+        var f = fi.files && fi.files[0];
+        if (!f) return;
+        var fr = fi.closest('div');
+        var ni = fr ? fr.querySelector('input[type=text]') : null;
+        postalFiles.push(f);
+        postalFileNames.push(ni ? ni.value.trim() : '');
+      });
       const fd = new FormData();
       fd.append('doc_type', 'outgoing');
       fd.append('sender_type', 'office');
@@ -1047,7 +1097,8 @@ export const DocumentsView = {
       fd.append('body_text', msgEl ? msgEl.value.trim() : '');
       var noteEl = document.getElementById('postal-note');
       fd.append('note', noteEl ? noteEl.value.trim() : '');
-      if (fileArr.length) fileArr.forEach(function(f) { fd.append('files', f); });
+      postalFiles.forEach(function(f) { fd.append('files', f); });
+      fd.append('file_names', JSON.stringify(postalFileNames));
       try {
         const res = await api.postForm('/documents', fd);
         UI.toast(res.message);
